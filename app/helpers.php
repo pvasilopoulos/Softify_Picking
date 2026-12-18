@@ -133,5 +133,5 @@ function icon(string $name, int $size = 18): string
 
 function event(string $type, ?string $ref = null, array $data = []): void
 {
-    App\Core\App::db()->insert('events', ['at' => now(), 'user_id' => Auth::id(), 'type' => $type, 'ref' => $ref, 'data' => $data ? json_encode($data, JSON_UNESCAPED_UNICODE) : null]);
+    App\Core\Audit::log($type, $ref, $data);
 }

@@ -24,7 +24,12 @@
       </div>
       <label class="field"><span>Όνομα χρήστη</span><input class="input" name="username" value="<?= e($username) ?>" required autofocus autocapitalize="none"></label>
       <label class="field"><span id="secretLabel"><?= $mode === 'pin' ? 'PIN' : 'Κωδικός' ?></span><input class="input" type="password" name="secret" required <?= $mode === 'pin' ? 'inputmode="numeric"' : '' ?>></label>
+      <?php foreach ($options as $k => $label): ?>
+        <label class="field" style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="opt[<?= e($k) ?>]" value="1" checked style="margin-top:3px"><span><?= e($label) ?></span></label>
+      <?php endforeach; ?>
       <button class="btn primary lg" style="width:100%;margin-top:6px">Σύνδεση <?= icon('arrow-r', 17) ?></button>
+      <?php if (!$license['licensed']): ?><div class="muted" style="margin-top:14px;font-size:12px">Χωρίς άδεια χρήσης: έως <?= (int) $license['users'] ?> ταυτόχρονοι χρήστες.</div>
+      <?php elseif ($license['customer']): ?><div class="muted" style="margin-top:14px;font-size:12px">Άδεια: <?= e($license['customer']) ?></div><?php endif; ?>
     </form>
   </div>
 </div>

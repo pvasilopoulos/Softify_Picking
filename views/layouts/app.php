@@ -18,8 +18,14 @@ $items = [
     ]],
     ['Σύστημα', [
         ['soft1', '/soft1', 'link', 'SoftOne', can('soft1.monitor'), $problems ?: null],
-        ['users', '/users', 'user', 'Χρήστες', can('users.manage'), null],
         ['settings', '/settings', 'settings', 'Ρυθμίσεις', can('settings.manage'), null],
+    ]],
+    ['Ασφάλεια', [
+        ['users', '/users', 'user', 'Χρήστες', can('users.manage'), null],
+        ['roles', '/roles', 'shield', 'Ρόλοι & δικαιώματα', can('roles.manage'), null],
+        ['sessions', '/sessions', 'monitor', 'Συνδέσεις', can('sessions.manage'), can('sessions.manage') ? (\App\Core\Sessions::usage()['users'] ?: null) : null],
+        ['audit', '/audit', 'activity', 'Audit log', can('audit.view'), null],
+        ['license', '/license', 'key', 'Άδεια χρήσης', can('license.manage'), null],
     ]],
 ];
 $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['name'])[1] ?? '', 0, 1)));
@@ -51,7 +57,7 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
     <div class="side-foot">
       <div class="me">
         <span class="avatar"><?= e($ini) ?></span>
-        <div style="min-width:0"><b><?= e($u['name']) ?></b><small><?= e(Auth::roleLabel($u['role'])) ?></small></div>
+        <a href="/account/password" style="min-width:0;color:inherit" title="Ο λογαριασμός μου · αλλαγή κωδικού"><b><?= e($u['name']) ?></b><small><?= e(Auth::roleLabel($u['role'])) ?></small></a>
         <button class="icon-btn" data-theme-toggle title="Φωτεινό / σκούρο" aria-label="Αλλαγή θέματος"><?= icon('moon', 17) ?></button>
         <form method="post" action="/logout"><?= csrf_field() ?><button class="icon-btn" title="Αποσύνδεση" aria-label="Αποσύνδεση"><?= icon('logout', 17) ?></button></form>
       </div>
@@ -60,6 +66,11 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
     </div>
   </aside>
   <main class="main">
+    <?php $lic = \App\Core\License::info(); if (can('license.manage') && (!$lic['licensed'] || $lic['grace'] || ($lic['days_left'] !== null && $lic['days_left'] <= 14))): ?>
+      <div class="flash <?= $lic['licensed'] && !$lic['grace'] ? 'warning' : 'error' ?>" style="margin:12px 24px 0"><?= icon('key', 16) ?><span>
+        <?= !$lic['licensed'] ? 'Χωρίς έγκυρη άδεια χρήσης' . ($lic['error'] ? ' (' . e($lic['error']) . ')' : '') . ': ισχύουν όρια ' . $lic['users'] . ' χρηστών / ' . $lic['terminals'] . ' τερματικών.' : ($lic['grace'] ? 'Η άδεια έληξε — περίοδος χάριτος ' . (\App\Core\License::GRACE_DAYS + (int) $lic['days_left']) . ' ημερών.' : 'Η άδεια λήγει σε ' . (int) $lic['days_left'] . ' ημέρες.') ?>
+        <a href="/license">Άδεια χρήσης →</a></span></div>
+    <?php endif; ?>
     <?= $content ?>
   </main>
 </div>

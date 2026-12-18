@@ -7,6 +7,10 @@ namespace App\Core;
 final class Router
 {
     private array $routes = [];
+    /** Δικαίωμα του route που εξυπηρετήθηκε (για το audit) */
+    public static ?string $perm = null;
+    /** Σελίδες που επιτρέπονται όσο ο χρήστης πρέπει να αλλάξει κωδικό */
+    private const MUST_CHANGE_OK = ['/account/password', '/logout'];
 
     public function get(string $path, callable|array $h, ?string $perm = null, bool $public = false): void
     {
@@ -26,7 +30,11 @@ final class Router
             if ($m !== $method || !preg_match($re, $path, $mm)) {
                 continue;
             }
+            self::$perm = $perm;
             if (!$public && !Auth::user()) {
+                if (Auth::$endedReason !== null && Auth::$endedReason !== 'missing') {
+                    flash('error', 'Η σύνδεσή σας έκλεισε: ' . Sessions::endReasonText(Auth::$endedReason) . '.');
+                }
                 if (is_json_request()) {
                     abort(401, 'Η σύνδεση έληξε.');
                 }
@@ -39,7 +47,14 @@ final class Router
                     abort(419);
                 }
             }
+            if (!$public && Auth::user() && (int) Auth::user()['must_change'] === 1 && !in_array($path, self::MUST_CHANGE_OK, true)) {
+                if (is_json_request()) {
+                    abort(403, 'Πρέπει πρώτα να αλλάξετε τον κωδικό σας.');
+                }
+                redirect('/account/password');
+            }
             if ($perm !== null && !Auth::can($perm)) {
+                Audit::log('access.denied', mb_substr($path, 0, 60), ['method' => $method, 'perm' => $perm], 'Άρνηση πρόσβασης: ' . Perms::label($perm), 'security', Perms::module($perm));
                 abort(403);
             }
             $args = array_filter($mm, 'is_string', ARRAY_FILTER_USE_KEY);

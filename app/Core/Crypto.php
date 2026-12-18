@@ -6,6 +6,12 @@ namespace App\Core;
 /** Κρυπτογράφηση μυστικών (AES-256-GCM) με κλειδί στο storage/app.key — κρατήστε αντίγραφο του αρχείου. */
 final class Crypto
 {
+    /** Υλικό κλειδιού για παράγωγα (π.χ. Install ID) — ποτέ το ίδιο το κλειδί. */
+    public static function keyMaterial(): string
+    {
+        return hash_hmac('sha256', 'derive', self::key());
+    }
+
     private static function key(): string
     {
         $f = ROOT . '/storage/app.key';

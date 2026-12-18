@@ -429,6 +429,7 @@ try {
     $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE findoc = 2314049'));
     check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
         && (float) $d->value('SELECT qty FROM stock WHERE mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
+    check('Αριθμός παραγγελίας από OrderNo (αλλιώς FINDOC)', $o['fincode'] === '1396870' && $d->value('SELECT fincode FROM orders WHERE findoc = 2314049') === '2314049');
     check("SoftOne Windows-1253 → UTF-8", \App\Soft1\HttpClient::fromGreek("\xC1\xE8\xDE\xED\xE1") === "Αθήνα");
     check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));
     $code = \App\Services\SyncRunner::work('test');
@@ -445,6 +446,72 @@ try {
     Auth::logout();
     $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
     check('Picker χωρίς ρυθμίσεις/εκτέλεση', !Auth::can('settings.manage') && !Auth::can('execute.run') && Auth::can('picking.run'));
+
+    echo "▶ Ρόλοι, συνδέσεις, άδεια, audit\n";
+    $pk = $d->one("SELECT * FROM users WHERE username = 'picker1'");
+    check('Ρόλοι στη βάση (προεπιλεγμένοι)', count(Auth::roles()) === 4 && Auth::roles()['admin'][2] === true);
+    $d->update('users', ['perms' => json_encode(['execute.run' => true, 'picking.run' => false])], 'id = ?', [$pk['id']]);
+    $pk = $d->one('SELECT * FROM users WHERE id = ?', [$pk['id']]);
+    $pp = Auth::permsFor($pk);
+    check('Εξαιρέσεις χρήστη: προσθήκη και αφαίρεση δικαιώματος', in_array('execute.run', $pp, true) && !in_array('picking.run', $pp, true) && in_array('orders.view', $pp, true));
+    check('Διαχειριστής: πάντα όλα', Auth::permsFor(['role' => 'admin', 'perms' => json_encode(['settings.manage' => false])]) === ['*']);
+    $d->update('users', ['perms' => null], 'id = ?', [$pk['id']]);
+    check('Αρχικοί κωδικοί → υποχρεωτική αλλαγή', (int) $d->value("SELECT COUNT(*) FROM users WHERE must_change = 1") === 4);
+    check('Πολιτική κωδικού / PIN', Auth::passwordProblem('admin123') !== null && Auth::passwordProblem('abc') !== null && Auth::passwordProblem('Kalimera2027') === null
+        && Auth::pinProblem('1111') !== null && Auth::pinProblem('1234') !== null && Auth::pinProblem('4071') === null);
+
+    // Άδεια: χωρίς κλειδί ισχύουν 2 χρήστες / 2 τερματικά
+    \App\Core\License::reset();
+    $bad = false;
+    try { \App\Core\License::verify('MYS1.eyJ1c2VycyI6OTl9.AAAA'); } catch (\RuntimeException) { $bad = true; }
+    check('Άδεια: πλαστό κλειδί απορρίπτεται', $bad);
+    $issuer = dirname(ROOT) . '/MYS Licensing/issue.php';
+    if (is_file($issuer)) {
+        $key = trim((string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($issuer) . ' --customer=Test --users=3 --terminals=3'));
+        @file_put_contents(dirname($issuer) . '/issued.log', implode("\n", array_filter(explode("\n", (string) @file_get_contents(dirname($issuer) . '/issued.log')), static fn($l) => !str_contains($l, '"customer":"Test"'))) . "\n");
+        $v = \App\Core\License::verify($key);
+        $tampered = preg_replace('/^MYS1\.[^.]+/', 'MYS1.' . rtrim(strtr(base64_encode(json_encode(['customer' => 'Test', 'users' => 99, 'terminals' => 99])), '+/', '-_'), '='), $key);
+        $ok2 = false;
+        try { \App\Core\License::verify($tampered); } catch (\RuntimeException) { $ok2 = true; }
+        check('Άδεια: έγκυρη υπογραφή, αλλοιωμένα όρια απορρίπτονται', $v['users'] === 3 && $ok2);
+    }
+    check('Χωρίς άδεια: 2 χρήστες / 2 τερματικά', \App\Core\License::info()['users'] === 2 && \App\Core\License::info()['terminals'] === 2);
+
+    $dev = static function (string $id): void { $_COOKIE['mysdev'] = $id; \App\Core\Sessions::resetCache(); $_SESSION = []; };
+    $d->run('DELETE FROM user_sessions'); $d->run('DELETE FROM terminals');
+    $dev(str_repeat('a', 32));
+    $r1 = Auth::attempt('admin', 'admin123', 'password');
+    $dev(str_repeat('b', 32));
+    $r2 = Auth::attempt('picker1', '1111', 'pin');
+    check('Σύνδεση σε 2 τερματικά (εντός άδειας)', $r1['ok'] && $r2['ok'] && \App\Core\Sessions::usage()['users'] === 2, json_encode([$r1, $r2]));
+    $dev(str_repeat('c', 32));
+    $r3 = Auth::attempt('supervisor', 'super123', 'password');
+    check('Όριο τερματικών: 3ο τερματικό απορρίπτεται', !$r3['ok'] && $r3['code'] === 'terminals', json_encode($r3));
+    $dev(str_repeat('b', 32));
+    $r4 = Auth::attempt('supervisor', 'super123', 'password');
+    check('Όριο ταυτόχρονων χρηστών: 3ος χρήστης απορρίπτεται', !$r4['ok'] && $r4['code'] === 'users', json_encode($r4));
+    $dev(str_repeat('a', 32));
+    $r5 = Auth::attempt('picker1', '1111', 'pin');
+    $r6 = Auth::attempt('picker1', '1111', 'pin', ['takeover' => 1]);
+    check('Ίδιος χρήστης σε 2ο τερματικό: ζητά ανάληψη, μετά κλείνει την άλλη', !$r5['ok'] && $r5['code'] === 'user_active' && $r6['ok']
+        && (int) $d->value("SELECT COUNT(*) FROM user_sessions WHERE end_reason = 'takeover'") === 1);
+    $d->update('terminals', ['status' => 'blocked'], 'device = ?', [str_repeat('b', 32)]);
+    $dev(str_repeat('b', 32));
+    $r7 = Auth::attempt('admin', 'admin123', 'password');
+    check('Αποκλεισμένο τερματικό δεν συνδέεται', !$r7['ok'] && $r7['code'] === 'terminal_blocked');
+    for ($i = 0; $i < Auth::MAX_FAILS; $i++) { Auth::attempt('packer1', 'λάθος', 'password'); }
+    $r8 = Auth::attempt('packer1', 'packer123', 'password');
+    check('Κλείδωμα μετά από ' . Auth::MAX_FAILS . ' αποτυχίες', !$r8['ok'] && $r8['code'] === 'locked');
+    check('Audit: αποτυχίες, αρνήσεις, συνδέσεις στο module ασφάλειας',
+        (int) $d->value("SELECT COUNT(*) FROM events WHERE module = 'security' AND type = 'login.failed'") === Auth::MAX_FAILS
+        && (int) $d->value("SELECT COUNT(*) FROM events WHERE type = 'login.denied'") >= 4 && (int) $d->value("SELECT COUNT(*) FROM events WHERE type = 'login.lockout'") === 1
+        && $d->value("SELECT ip FROM events WHERE type = 'login' LIMIT 1") !== false);
+    \App\Core\Settings::set('scan.beep', false);
+    \App\Core\Settings::set('soft1.password_enc', 'v1:xyz');
+    \App\Core\Audit::flush();
+    $ch = (string) $d->value("SELECT data FROM events WHERE type = 'settings.change' ORDER BY id DESC LIMIT 1");
+    check('Audit ρυθμίσεων: τιμές καταγράφονται, μυστικά όχι', str_contains($ch, 'scan.beep') && str_contains($ch, 'soft1.password_enc') && !str_contains($ch, 'xyz'));
+    $_SESSION = []; $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'admin'");
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

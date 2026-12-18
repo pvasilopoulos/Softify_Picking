@@ -21,6 +21,7 @@ final class Settings
 
     public static function set(string $key, mixed $value): void
     {
+        Audit::settingChanged($key, self::get($key), json_decode((string) json_encode($value, JSON_UNESCAPED_UNICODE), true));
         App::db()->upsert('settings', ['k' => $key, 'v' => json_encode($value, JSON_UNESCAPED_UNICODE)], ['k']);
         self::$cache = null;
     }

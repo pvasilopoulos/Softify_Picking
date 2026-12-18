@@ -1,0 +1,301 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\App;
+use App\Core\Audit;
+use App\Core\Auth;
+use App\Core\License;
+use App\Core\Perms;
+use App\Core\Sessions;
+use App\Core\Settings;
+
+/** Ρόλοι, ενεργές συνδέσεις & τερματικά, audit log, άδεια χρήσης. */
+final class SecurityController
+{
+    /* ---------------- Ρόλοι ---------------- */
+
+    public function roles(): string
+    {
+        $counts = [];
+        foreach (App::db()->all('SELECT role, COUNT(*) n FROM users GROUP BY role') as $r) {
+            $counts[$r['role']] = (int) $r['n'];
+        }
+        return view('security/roles', ['title' => 'Ρόλοι & δικαιώματα', 'nav' => 'roles', 'roles' => Auth::roles(), 'counts' => $counts]);
+    }
+
+    public function role(?string $code = null): string
+    {
+        $roles = Auth::roles();
+        if ($code !== null && !isset($roles[$code])) {
+            abort(404);
+        }
+        $copy = (string) input('copy', '');
+        return view('security/role', ['title' => $code ? $roles[$code][0] : 'Νέος ρόλος', 'nav' => 'roles', 'code' => $code,
+            'role' => $code ? $roles[$code] : ['', $roles[$copy][1] ?? [], false]]);
+    }
+
+    public function saveRole(): never
+    {
+        $db = App::db();
+        $code = (string) input('code', '');
+        $isNew = input('new') === '1';
+        $label = trim((string) input('label', ''));
+        $roles = Auth::roles();
+        if ($isNew) {
+            $code = strtolower(trim((string) preg_replace('/[^a-z0-9_]+/i', '_', $code), '_'));
+        }
+        $back = $isNew ? '/roles/new' : '/roles/' . rawurlencode($code);
+        if ($label === '' || ($isNew && ($code === '' || isset($roles[$code])))) {
+            flash('error', $label === '' ? 'Γράψτε όνομα ρόλου.' : 'Ο κωδικός ρόλου είναι κενός ή υπάρχει ήδη.');
+            redirect($back);
+        }
+        if (!$isNew && !isset($roles[$code])) {
+            abort(404);
+        }
+        if (!$isNew && $roles[$code][2]) {
+            flash('error', 'Ο ρόλος Διαχειριστή έχει πάντα όλα τα δικαιώματα και δεν αλλάζει.');
+            redirect('/roles');
+        }
+        $perms = array_values(array_intersect(array_keys(Perms::all()), (array) ($_POST['perms'] ?? [])));
+        $old = $isNew ? [] : $roles[$code][1];
+        if ($isNew) {
+            $db->insert('roles', ['code' => $code, 'label' => $label, 'perms' => json_encode($perms), 'system' => 0, 'created_at' => now()]);
+        } else {
+            $db->update('roles', ['label' => $label, 'perms' => json_encode($perms)], 'code = ?', [$code]);
+        }
+        Auth::resetRoles();
+        Audit::log($isNew ? 'role.create' : 'role.update', $code, ['label' => $label, 'added' => array_values(array_diff($perms, $old)), 'removed' => array_values(array_diff($old, $perms))],
+            ($isNew ? 'Νέος ρόλος ' : 'Αλλαγή ρόλου ') . $label, 'security', 'users');
+        flash('success', 'Ο ρόλος αποθηκεύτηκε.');
+        redirect('/roles');
+    }
+
+    public function deleteRole(string $code): never
+    {
+        $roles = Auth::roles();
+        if (!isset($roles[$code]) || $roles[$code][2]) {
+            abort(404);
+        }
+        $n = (int) App::db()->value('SELECT COUNT(*) FROM users WHERE role = ?', [$code]);
+        if ($n) {
+            flash('error', "Ο ρόλος χρησιμοποιείται από $n χρήστες· αλλάξτε τους ρόλο πρώτα.");
+            redirect('/roles/' . rawurlencode($code));
+        }
+        App::db()->run('DELETE FROM roles WHERE code = ?', [$code]);
+        Auth::resetRoles();
+        Audit::log('role.delete', $code, ['label' => $roles[$code][0], 'perms' => $roles[$code][1]], 'Διαγραφή ρόλου ' . $roles[$code][0], 'security', 'users');
+        flash('success', 'Ο ρόλος διαγράφηκε.');
+        redirect('/roles');
+    }
+
+    /* ---------------- Συνδέσεις & τερματικά ---------------- */
+
+    public function sessions(): string
+    {
+        $db = App::db();
+        $active = Sessions::active();
+        $terminals = $db->all(
+            'SELECT t.*, w.name AS ws_name, u.name AS user_name,
+                    (SELECT COUNT(*) FROM user_sessions s WHERE s.terminal_id = t.id AND s.ended_at IS NULL) AS online
+               FROM terminals t LEFT JOIN workstations w ON w.id = t.workstation_id LEFT JOIN users u ON u.id = t.last_user
+              ORDER BY t.status, t.last_seen DESC',
+        );
+        $recent = $db->all('SELECT s.*, u.name AS user_name, t.name AS terminal_name FROM user_sessions s JOIN users u ON u.id = s.user_id
+                             LEFT JOIN terminals t ON t.id = s.terminal_id WHERE s.ended_at IS NOT NULL ORDER BY s.ended_at DESC LIMIT 30');
+        return view('security/sessions', ['title' => 'Συνδέσεις & τερματικά', 'nav' => 'sessions', 'active' => $active, 'terminals' => $terminals,
+            'recent' => $recent, 'usage' => Sessions::usage(), 'license' => License::info(), 'me' => (int) ($_SESSION['sess'] ?? 0),
+            'myTerminal' => Sessions::terminalIdQuiet(), 'workstations' => \App\Services\Workstations::all()]);
+    }
+
+    public function kick(string $id): never
+    {
+        $s = App::db()->one('SELECT s.*, u.name FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [(int) $id]) ?? abort(404);
+        if ((int) $id === (int) ($_SESSION['sess'] ?? 0)) {
+            flash('error', 'Για τη δική σας σύνδεση χρησιμοποιήστε την Αποσύνδεση.');
+            redirect('/sessions');
+        }
+        Sessions::end((int) $id, 'kicked', Auth::id());
+        Audit::log('session.kick', (string) $id, ['user' => $s['user_id'], 'terminal' => $s['terminal_id']], 'Αποσύνδεση του χρήστη ' . $s['name'], 'security', 'security');
+        flash('success', 'Ο χρήστης ' . $s['name'] . ' αποσυνδέθηκε.');
+        redirect('/sessions');
+    }
+
+    public function terminal(string $id): never
+    {
+        $db = App::db();
+        $t = $db->one('SELECT * FROM terminals WHERE id = ?', [(int) $id]) ?? abort(404);
+        $act = (string) input('action', 'save');
+        $mine = (int) $t['id'] === Sessions::terminalIdQuiet();
+        if ($act === 'delete' || $act === 'block') {
+            if ($mine) {
+                flash('error', 'Δεν μπορείτε να αφαιρέσετε ή να αποκλείσετε το τερματικό από το οποίο είστε συνδεδεμένοι.');
+                redirect('/sessions');
+            }
+            foreach ($db->column('SELECT id FROM user_sessions WHERE terminal_id = ? AND ended_at IS NULL', [$t['id']]) as $sid) {
+                Sessions::end((int) $sid, 'terminal_blocked', Auth::id());
+            }
+        }
+        if ($act === 'delete') {
+            $db->run('DELETE FROM terminals WHERE id = ?', [$t['id']]);
+            Audit::log('terminal.remove', (string) $t['id'], ['name' => $t['name']], 'Αφαίρεση τερματικού «' . $t['name'] . '»', 'security', 'security');
+            flash('success', 'Το τερματικό αφαιρέθηκε· ελευθερώθηκε μία θέση της άδειας.');
+        } elseif ($act === 'block' || $act === 'unblock') {
+            if ($act === 'unblock' && Sessions::usage(null, (int) $t['id'])['terminals'] >= License::info()['terminals']) {
+                flash('error', 'Η άδεια δεν έχει ελεύθερη θέση τερματικού για επανενεργοποίηση.');
+                redirect('/sessions');
+            }
+            $db->update('terminals', ['status' => $act === 'block' ? 'blocked' : 'active'], 'id = ?', [$t['id']]);
+            Audit::log('terminal.' . $act, (string) $t['id'], ['name' => $t['name']], ($act === 'block' ? 'Αποκλεισμός' : 'Επανενεργοποίηση') . ' τερματικού «' . $t['name'] . '»', 'security', 'security');
+            flash('success', $act === 'block' ? 'Το τερματικό αποκλείστηκε.' : 'Το τερματικό ενεργοποιήθηκε.');
+        } else {
+            $name = mb_substr(trim((string) input('name', '')), 0, 80) ?: $t['name'];
+            $ws = (int) input('workstation_id', 0) ?: null;
+            $db->update('terminals', ['name' => $name, 'workstation_id' => $ws], 'id = ?', [$t['id']]);
+            Audit::log('terminal.update', (string) $t['id'], ['name' => ['from' => $t['name'], 'to' => $name], 'workstation' => ['from' => $t['workstation_id'], 'to' => $ws]], 'Μετονομασία τερματικού σε «' . $name . '»', 'info', 'security');
+            flash('success', 'Το τερματικό αποθηκεύτηκε.');
+        }
+        redirect('/sessions');
+    }
+
+    /** Ζωντανή κατάσταση για αυτόματη ανανέωση της σελίδας συνδέσεων. */
+    public function sessionsLive(): never
+    {
+        $rows = array_map(static fn($s) => ['id' => (int) $s['id'], 'last_seen' => $s['last_seen']], Sessions::active());
+        json_out(['usage' => Sessions::usage(), 'sessions' => $rows]);
+    }
+
+    /* ---------------- Audit ---------------- */
+
+    private static function auditFilters(): array
+    {
+        return [
+            'module' => (string) input('module', ''), 'user' => (string) input('user', ''), 'terminal' => (string) input('terminal', ''),
+            'level' => (string) input('level', ''), 'from' => (string) input('from', date('Y-m-d', strtotime('-7 days'))), 'to' => (string) input('to', date('Y-m-d')),
+            'q' => trim((string) input('q', '')), 'type' => (string) input('type', ''),
+        ];
+    }
+
+    private static function auditQuery(array $f): array
+    {
+        $w = ['e.at >= ?', 'e.at <= ?'];
+        $p = [($f['from'] ?: '2000-01-01') . ' 00:00:00', ($f['to'] ?: '2999-12-31') . ' 23:59:59'];
+        if ($f['module'] !== '') {
+            $w[] = 'e.module = ?';
+            $p[] = $f['module'];
+        }
+        if ($f['user'] !== '') {
+            $w[] = 'e.user_id = ?';
+            $p[] = (int) $f['user'];
+        }
+        if ($f['terminal'] !== '') {
+            $w[] = 'e.terminal_id = ?';
+            $p[] = (int) $f['terminal'];
+        }
+        if ($f['level'] !== '') {
+            $w[] = 'e.level = ?';
+            $p[] = $f['level'];
+        }
+        if ($f['type'] !== '') {
+            $w[] = 'e.type = ?';
+            $p[] = $f['type'];
+        }
+        if ($f['q'] !== '') {
+            $w[] = '(e.summary LIKE ? OR e.ref LIKE ? OR e.data LIKE ? OR e.ip LIKE ?)';
+            array_push($p, ...array_fill(0, 4, '%' . $f['q'] . '%'));
+        }
+        return [implode(' AND ', $w), $p];
+    }
+
+    public function audit(): string
+    {
+        $db = App::db();
+        $f = self::auditFilters();
+        [$w, $p] = self::auditQuery($f);
+        $page = max(1, (int) input('page', 1));
+        $per = 100;
+        $total = (int) $db->value("SELECT COUNT(*) FROM events e WHERE $w", $p);
+        $rows = $db->all("SELECT e.*, u.name AS user_name, t.name AS terminal_name FROM events e LEFT JOIN users u ON u.id = e.user_id
+                          LEFT JOIN terminals t ON t.id = e.terminal_id WHERE $w ORDER BY e.id DESC LIMIT $per OFFSET " . (($page - 1) * $per), $p);
+        $byModule = [];
+        foreach ($db->all("SELECT COALESCE(e.module, 'system') m, COUNT(*) n FROM events e WHERE e.at >= ? GROUP BY m", [date('Y-m-d 00:00:00')]) as $r) {
+            $byModule[$r['m']] = (int) $r['n'];
+        }
+        return view('security/audit', ['title' => 'Audit log', 'nav' => 'audit', 'rows' => $rows, 'f' => $f, 'total' => $total, 'page' => $page, 'per' => $per,
+            'users' => $db->all('SELECT id, name FROM users ORDER BY name'), 'terminals' => $db->all('SELECT id, name FROM terminals ORDER BY name'),
+            'types' => $db->column('SELECT DISTINCT type FROM events ORDER BY type'), 'byModule' => $byModule,
+            'security24' => (int) $db->value("SELECT COUNT(*) FROM events WHERE level = 'security' AND type IN ('login.failed','access.denied','login.lockout','login.denied') AND at >= ?", [date('Y-m-d H:i:s', time() - 86400)])]);
+    }
+
+    public function auditCsv(): never
+    {
+        $f = self::auditFilters();
+        [$w, $p] = self::auditQuery($f);
+        $rows = App::db()->all("SELECT e.*, u.username, t.name AS terminal_name FROM events e LEFT JOIN users u ON u.id = e.user_id
+                                LEFT JOIN terminals t ON t.id = e.terminal_id WHERE $w ORDER BY e.id DESC LIMIT 50000", $p);
+        Audit::log('audit.export', null, ['filters' => array_filter($f), 'rows' => count($rows)], 'Εξαγωγή audit log (' . count($rows) . ' εγγραφές)', 'security', 'security');
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="audit-' . date('Ymd-His') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['id', 'at', 'module', 'level', 'type', 'user', 'terminal', 'ip', 'ref', 'summary', 'data'], ';');
+        foreach ($rows as $r) {
+            fputcsv($out, [$r['id'], $r['at'], $r['module'], $r['level'], $r['type'], $r['username'], $r['terminal_name'], $r['ip'], $r['ref'], $r['summary'], $r['data']], ';');
+        }
+        exit;
+    }
+
+    /* ---------------- Άδεια χρήσης & πολιτική ---------------- */
+
+    public function license(): string
+    {
+        return view('security/license', ['title' => 'Άδεια χρήσης & ασφάλεια', 'nav' => 'license', 'license' => License::info(), 'usage' => Sessions::usage(),
+            'named' => (int) App::db()->value('SELECT COUNT(*) FROM users WHERE active = 1'), 'installId' => License::installId(),
+            'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'auditDays' => (int) (Settings::get('audit.days') ?? 365),
+            'levels' => array_combine(array_keys(Perms::moduleLabels()), array_map([Audit::class, 'level'], array_keys(Perms::moduleLabels())))]);
+    }
+
+    public function saveLicense(): never
+    {
+        $key = trim((string) input('key', ''));
+        if (input('remove')) {
+            Settings::forget('license.key');
+            License::reset();
+            Audit::log('license.remove', null, [], 'Αφαίρεση άδειας χρήσης', 'security', 'security');
+            flash('success', 'Η άδεια αφαιρέθηκε· ισχύουν τα όρια χωρίς άδεια.');
+            redirect('/license');
+        }
+        try {
+            $d = License::verify($key);
+        } catch (\RuntimeException $e) {
+            Audit::log('license.invalid', null, ['error' => $e->getMessage()], 'Απόρριψη κλειδιού άδειας', 'security', 'security');
+            flash('error', $e->getMessage());
+            redirect('/license');
+        }
+        if (!empty($d['install']) && $d['install'] !== License::installId()) {
+            flash('error', 'Η άδεια έχει εκδοθεί για άλλη εγκατάσταση (Install ID ' . $d['install'] . ').');
+            redirect('/license');
+        }
+        Settings::set('license.key', preg_replace('/\s+/', '', $key));
+        License::reset();
+        Audit::log('license.install', null, ['customer' => $d['customer'] ?? null, 'users' => $d['users'] ?? null, 'terminals' => $d['terminals'] ?? null, 'expires' => $d['expires'] ?? null], 'Εγκατάσταση άδειας: ' . ($d['customer'] ?? ''), 'security', 'security');
+        flash('success', 'Η άδεια εγκαταστάθηκε.');
+        redirect('/license');
+    }
+
+    public function savePolicy(): never
+    {
+        Settings::set('security.idle_minutes', max(5, min(1440, (int) input('idle_minutes', 30))));
+        Settings::set('security.single_session', (bool) input('single_session'));
+        Settings::set('audit.days', max(0, min(3650, (int) input('audit_days', 365))));
+        $lv = [];
+        foreach (array_keys(Perms::moduleLabels()) as $m) {
+            $v = (string) ($_POST['level'][$m] ?? 'basic');
+            $lv[$m] = isset(Audit::LEVELS[$v]) ? $v : 'basic';
+        }
+        Settings::set('audit.modules', $lv);
+        flash('success', 'Η πολιτική ασφαλείας αποθηκεύτηκε.');
+        redirect('/license#policy');
+    }
+}

@@ -12,7 +12,7 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
     </div>
   </div>
   <div class="grow"></div>
-  <form method="post" action="/orders/sync" data-sync-form><?= csrf_field() ?><button class="btn" data-sync-btn <?= in_array($sync['state'], ['running', 'queued'], true) ? 'disabled' : '' ?>><?= icon('sync', 16) ?><span class="hide-m">Συγχρονισμός</span></button></form>
+  <?php if (can('orders.sync')): ?><form method="post" action="/orders/sync" data-sync-form><?= csrf_field() ?><button class="btn" data-sync-btn <?= in_array($sync['state'], ['running', 'queued'], true) ? 'disabled' : '' ?>><?= icon('sync', 16) ?><span class="hide-m">Συγχρονισμός</span></button></form><?php endif; ?>
   <?php if (can('batches.create')): ?>
     <form method="post" action="/batches/next" class="hide-m" style="display:flex;gap:6px" title="Οι επόμενες κατά τον κανόνα διαθεσιμότητας, με τα φίλτρα της λίστας">
       <?= csrf_field() ?>

@@ -18,16 +18,32 @@ final class Installer
     {
         $db = App::db();
         if ((int) $db->value('SELECT COUNT(*) FROM users') > 0) {
+            self::secureDefaults($db);
             return;
         }
         foreach (self::DEMO_USERS as [$u, $n, $r, $pw, $pin]) {
             $db->insert('users', ['username' => $u, 'name' => $n, 'role' => $r, 'password_hash' => password_hash($pw, PASSWORD_DEFAULT),
                 'pin_hash' => password_hash($pin, PASSWORD_DEFAULT), 'active' => 1, 'created_at' => now()]);
         }
+        self::secureDefaults($db);
         try {
             (new \App\Services\OrderSync())->run();
         } catch (\Throwable $e) {
             error_log('Αρχικός συγχρονισμός: ' . $e->getMessage());
         }
+    }
+    /** Μία φορά: όσοι έχουν ακόμη αρχικό κωδικό/PIN υποχρεώνονται να τον αλλάξουν στην επόμενη σύνδεση. Καθημερινά: εκκαθάριση audit. */
+    private static function secureDefaults(Db $db): void
+    {
+        Auth::roles();
+        if (Settings::meta('defaults_checked') !== '1') {
+            foreach ($db->all('SELECT * FROM users') as $u) {
+                if (Auth::hasDefaultSecret($u)) {
+                    $db->update('users', ['must_change' => 1], 'id = ?', [$u['id']]);
+                }
+            }
+            Settings::setMeta('defaults_checked', '1');
+        }
+        Audit::prune();
     }
 }

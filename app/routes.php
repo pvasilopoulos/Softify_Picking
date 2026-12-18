@@ -17,7 +17,7 @@ $r->get('/dashboard', [App\Controllers\DashboardController::class, 'index'], 'da
 
 $r->get('/orders', [OrdersController::class, 'index'], 'orders.view');
 $r->get('/orders/{findoc}', [OrdersController::class, 'show'], 'orders.view');
-$r->post('/orders/sync', [OrdersController::class, 'sync'], 'orders.view');
+$r->post('/orders/sync', [OrdersController::class, 'sync'], 'orders.sync');
 $r->post('/orders/sync/status', [OrdersController::class, 'syncStatus'], 'orders.view');
 $r->post('/batches', [OrdersController::class, 'createBatch'], 'batches.create');
 $r->post('/batches/next', [OrdersController::class, 'nextBatch'], 'batches.create');
@@ -72,3 +72,23 @@ $r->post('/ws/detect', [App\Controllers\WorkstationController::class, 'detect'])
 $r->post('/ws/pick', [App\Controllers\WorkstationController::class, 'pick']);
 $r->get('/settings/qz/setup', [App\Controllers\WorkstationController::class, 'setupCmd'], 'settings.manage');
 $r->get('/qz/setup/{token}.ps1', [App\Controllers\WorkstationController::class, 'setupScript'], public: true);
+
+// Λογαριασμός, ρόλοι, συνδέσεις & τερματικά, audit, άδεια χρήσης
+use App\Controllers\SecurityController;
+
+$r->get('/account/password', [AuthController::class, 'account']);
+$r->post('/account/password', [AuthController::class, 'savePassword']);
+$r->get('/roles', [SecurityController::class, 'roles'], 'roles.manage');
+$r->get('/roles/new', [SecurityController::class, 'role'], 'roles.manage');
+$r->get('/roles/{code}', [SecurityController::class, 'role'], 'roles.manage');
+$r->post('/roles', [SecurityController::class, 'saveRole'], 'roles.manage');
+$r->post('/roles/{code}/delete', [SecurityController::class, 'deleteRole'], 'roles.manage');
+$r->get('/sessions', [SecurityController::class, 'sessions'], 'sessions.manage');
+$r->post('/sessions/live', [SecurityController::class, 'sessionsLive'], 'sessions.manage');
+$r->post('/sessions/{id}/kick', [SecurityController::class, 'kick'], 'sessions.manage');
+$r->post('/terminals/{id}', [SecurityController::class, 'terminal'], 'sessions.manage');
+$r->get('/audit', [SecurityController::class, 'audit'], 'audit.view');
+$r->get('/audit/export', [SecurityController::class, 'auditCsv'], 'audit.view');
+$r->get('/license', [SecurityController::class, 'license'], 'license.manage');
+$r->post('/license', [SecurityController::class, 'saveLicense'], 'license.manage');
+$r->post('/license/policy', [SecurityController::class, 'savePolicy'], 'license.manage');

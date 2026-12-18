@@ -13,6 +13,11 @@ final class WorkstationController
     public function detect(): never
     {
         $r = Workstations::detect((string) input('hostname', ''), mb_substr((string) input('ip', ''), 0, 60));
+        // Το τερματικό παίρνει το όνομα υπολογιστή και τον σταθμό που αναγνωρίστηκε
+        if ($t = \App\Core\Sessions::terminal()) {
+            $h = mb_substr(trim((string) input('hostname', '')), 0, 100) ?: null;
+            \App\Core\App::db()->update('terminals', ['hostname' => $h, 'workstation_id' => $r['ws']['id'] ?? $t['workstation_id']], 'id = ?', [$t['id']]);
+        }
         json_out(['ok' => (bool) $r['ws'], 'created' => $r['created'], 'print' => Workstations::client(), 'ip' => Workstations::clientIp()]);
     }
 

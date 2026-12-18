@@ -109,6 +109,35 @@ final class Schema
                 'ALTER TABLE orders ADD COLUMN parcels INTEGER NULL',
                 'ALTER TABLE orders ADD COLUMN total DECIMAL(12,2) NULL',
             ],
+            10 => [
+                // Ρόλοι & δικαιώματα επεξεργάσιμα, εξαιρέσεις ανά χρήστη, κλείδωμα μετά από αποτυχίες
+                "CREATE TABLE roles (code VARCHAR(30) PRIMARY KEY, label VARCHAR(80) NOT NULL, perms $txt NOT NULL, system INTEGER NOT NULL DEFAULT 0, created_at DATETIME NOT NULL)",
+                'ALTER TABLE users ADD COLUMN perms TEXT NULL',
+                'ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0',
+                'ALTER TABLE users ADD COLUMN password_changed_at DATETIME NULL',
+                'ALTER TABLE users ADD COLUMN failed_logins INTEGER NOT NULL DEFAULT 0',
+                'ALTER TABLE users ADD COLUMN locked_until DATETIME NULL',
+                // Τερματικά (συσκευές) και ενεργές συνεδρίες — για άδεια χρήσης και έλεγχο συνδέσεων
+                "CREATE TABLE terminals (
+                    id $pk, device VARCHAR(64) NOT NULL UNIQUE, name VARCHAR(80) NULL, ip VARCHAR(45) NULL, user_agent VARCHAR(255) NULL,
+                    hostname VARCHAR(100) NULL, workstation_id INTEGER NULL, status VARCHAR(10) NOT NULL DEFAULT 'active',
+                    first_seen DATETIME NOT NULL, last_seen DATETIME NOT NULL, last_user INTEGER NULL)",
+                "CREATE TABLE user_sessions (
+                    id $pk, sid VARCHAR(64) NOT NULL UNIQUE, user_id INTEGER NOT NULL, terminal_id INTEGER NULL, ip VARCHAR(45) NULL,
+                    user_agent VARCHAR(255) NULL, mode VARCHAR(10) NULL, started_at DATETIME NOT NULL, last_seen DATETIME NOT NULL,
+                    ended_at DATETIME NULL, end_reason VARCHAR(30) NULL, ended_by INTEGER NULL)",
+                'CREATE INDEX ix_sess_open ON user_sessions (ended_at, last_seen)',
+                // Audit ανά module
+                'ALTER TABLE events ADD COLUMN module VARCHAR(20) NULL',
+                'ALTER TABLE events ADD COLUMN level VARCHAR(10) NULL',
+                'ALTER TABLE events ADD COLUMN ip VARCHAR(45) NULL',
+                'ALTER TABLE events ADD COLUMN terminal_id INTEGER NULL',
+                'ALTER TABLE events ADD COLUMN session_id INTEGER NULL',
+                'ALTER TABLE events ADD COLUMN summary VARCHAR(255) NULL',
+                'CREATE INDEX ix_events_at ON events (at)',
+                'CREATE INDEX ix_events_mod ON events (module, at)',
+                'CREATE INDEX ix_events_user ON events (user_id, at)',
+            ],
         ];
     }
 

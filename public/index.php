@@ -20,6 +20,13 @@ session_name('mys2');
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
 session_start();
 
+$t0 = microtime(true);
+register_shutdown_function(static function () use ($t0) {
+    try {
+        App\Core\Audit::request($_SERVER['REQUEST_METHOD'] ?? 'GET', rtrim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/') ?: '/', Router::$perm, http_response_code() ?: 200, (microtime(true) - $t0) * 1000);
+    } catch (Throwable) {
+    }
+});
 try {
     Installer::ensure();
     $r = new Router();

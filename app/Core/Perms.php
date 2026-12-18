@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Core;
+
+/** Κατάλογος δικαιωμάτων ανά module (για ρόλους, εξαιρέσεις χρηστών και audit). */
+final class Perms
+{
+    /** module → [ετικέτα, [δικαίωμα → ετικέτα]] */
+    public const MODULES = [
+        'dashboard' => ['Dashboard', ['dashboard.view' => 'Προβολή dashboard']],
+        'orders'    => ['Παραγγελίες', [
+            'orders.view'      => 'Προβολή παραγγελιών και αποθέματος',
+            'orders.sync'      => 'Χειροκίνητος συγχρονισμός με SoftOne',
+            'batches.create'   => 'Δημιουργία picking (batches)',
+            'batches.view_all' => 'Προβολή picking όλων των χρηστών',
+        ]],
+        'picking'   => ['Picking', ['picking.run' => 'Συλλογή με scanner']],
+        'execute'   => ['Εκτέλεση', ['execute.run' => 'Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις']],
+        'soft1'     => ['SoftOne', ['soft1.monitor' => 'Παρακολούθηση κλήσεων και εκκρεμοτήτων']],
+        'settings'  => ['Ρυθμίσεις', ['settings.manage' => 'Αλλαγή ρυθμίσεων (SoftOne, μεταφορείς, εκτυπωτές)']],
+        'users'     => ['Χρήστες & ρόλοι', [
+            'users.manage' => 'Διαχείριση χρηστών',
+            'roles.manage' => 'Διαχείριση ρόλων και δικαιωμάτων',
+        ]],
+        'security'  => ['Ασφάλεια', [
+            'sessions.manage' => 'Ενεργές συνδέσεις και τερματικά (αποσύνδεση, αποκλεισμός)',
+            'audit.view'      => 'Προβολή audit log',
+            'license.manage'  => 'Άδεια χρήσης',
+        ]],
+    ];
+
+    /** Προεπιλεγμένοι ρόλοι (δημιουργούνται στην πρώτη εκκίνηση· εκτός του admin, επεξεργάσιμοι). */
+    public const DEFAULT_ROLES = [
+        'admin'      => ['Διαχειριστής', ['*']],
+        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'orders.sync', 'batches.create', 'batches.view_all', 'picking.run', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view']],
+        'picker'     => ['Picker', ['orders.view', 'batches.create', 'picking.run']],
+        'packer'     => ['Packer / εκτέλεση', ['orders.view', 'picking.run', 'execute.run']],
+    ];
+
+    /** @return array<string, string> δικαίωμα → ετικέτα */
+    public static function all(): array
+    {
+        $out = [];
+        foreach (self::MODULES as [, $perms]) {
+            $out += $perms;
+        }
+        return $out;
+    }
+
+    public static function label(string $perm): string
+    {
+        return self::all()[$perm] ?? $perm;
+    }
+
+    /** Module ενός δικαιώματος ή τύπου συμβάντος (π.χ. 'execute.run' → execute, 'user_save' → users). */
+    public static function module(string $key): string
+    {
+        foreach (self::MODULES as $m => [, $perms]) {
+            if (isset($perms[$key])) {
+                return $m;
+            }
+        }
+        $p = strtolower((string) preg_split('/[._]/', $key)[0]);
+        return match ($p) {
+            'login', 'logout', 'session', 'terminal', 'license', 'access', 'password', 'audit' => 'security',
+            'user', 'role', 'users', 'roles' => 'users',
+            'batch', 'batches', 'sync', 'order', 'orders' => 'orders',
+            'pick', 'picking', 'scan', 'shortage' => 'picking',
+            'execute', 'voucher', 'vouchers', 'convert', 'print', 'carrier', 'carriers' => 'execute',
+            'setting', 'settings', 'ws', 'qz' => 'settings',
+            'soft1', 'outbox' => 'soft1',
+            default => array_key_exists($p, self::MODULES) ? $p : 'system',
+        };
+    }
+
+    /** Ετικέτες module για φίλτρα audit (+ «Σύστημα»). */
+    public static function moduleLabels(): array
+    {
+        return array_map(static fn($m) => $m[0], self::MODULES) + ['system' => 'Σύστημα'];
+    }
+}

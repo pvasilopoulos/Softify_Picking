@@ -449,3 +449,18 @@ kbd{display:inline-block;min-width:18px;padding:1px 5px;border:1px solid var(--l
 /* Κωδικοί SoftOne επεξεργάσιμοι στη γραμμή του μεταφορέα */
 .sum-edit{display:inline-flex;align-items:center;gap:6px;margin-left:auto;color:var(--muted,#8a94a6);font-size:13px;cursor:text}
 .sum-edit .input.sm{width:130px;height:30px;padding:4px 8px;font-size:13px}
+
+/* Ασφάλεια: δικαιώματα, συνδέσεις, audit */
+.perm-mod td{background:var(--bg-soft,rgba(127,127,127,.06));padding-top:10px}
+.perm-tbl td.c,.perm-matrix td.c,.perm-matrix th.c{text-align:center}
+.perm-matrix th a{color:inherit}
+.select.sm,.input.sm{height:32px;padding:4px 8px;font-size:13px}
+.lic-bar{display:block;height:6px;border-radius:4px;background:rgba(127,127,127,.18);margin-top:6px;overflow:hidden}
+.lic-bar i{display:block;height:100%;border-radius:4px}
+.term-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.term-row .input{max-width:220px}
+.audit-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:12px 14px}
+.audit-filters .f{min-width:130px}
+.audit-filters .f.grow{flex:1;min-width:200px}
+.audit-data pre{margin:0;max-height:320px;overflow:auto}
+.chip.on{background:var(--brand-soft);color:var(--brand);border-color:transparent}
