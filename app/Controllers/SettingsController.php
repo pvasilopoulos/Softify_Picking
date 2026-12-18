@@ -12,7 +12,7 @@ use App\Soft1\HttpClient;
 final class SettingsController
 {
     private const SOFT1 = ['url', 'username', 'appId', 'company', 'branch', 'module', 'refid', 'timeout', 'pending_sql', 'api', 'auth'];
-    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'general'];
+    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'keys', 'general'];
 
     public function index(): string
     {
@@ -163,6 +163,9 @@ final class SettingsController
         }
         Settings::set('soft1.execute', ['object' => trim((string) input('exec_object', 'SALDOC')) ?: 'SALDOC', 'series' => (int) input('exec_series', 0),
             'header' => $header === '' ? [] : json_decode($header, true), 'voucher_field' => mb_substr(trim((string) input('voucher_field', '')), 0, 60)]);
+        if (isset($_POST['kb'])) {
+            Settings::set('app.shortcuts', \App\Services\Shortcuts::fromInput((array) $_POST['kb']));
+        }
         if (isset($_POST['pm'])) {
             Settings::set('soft1.payload', \App\Services\PayloadMap::fromInput((array) $_POST['pm']));
         }

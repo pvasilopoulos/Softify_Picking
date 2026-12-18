@@ -1,3 +1,77 @@
+/* ---------- Συντομεύσεις πληκτρολογίου (Ρυθμίσεις → Συντομεύσεις) ---------- */
+window.KB = (function () {
+  var C = window.KEYS || { keys: {}, rules: { enabled: true, hints: true }, labels: {} };
+  var NAMED = { Enter: 1, Escape: 1, Tab: 1, Backspace: 1, Delete: 1, Insert: 1, Home: 1, End: 1, PageUp: 1, PageDown: 1, ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1 };
+  var last = 0, burst = false;
+  // Πλήκτρο από το συμβάν: γράμματα/ψηφία από τη φυσική θέση (δουλεύει και με ελληνικά), σημεία στίξης όπως πληκτρολογούνται
+  var combo = function (e) {
+    var k = e.code || '', key;
+    if (/^Key[A-Z]$/.test(k)) { key = k.slice(3); }
+    else if (/^Digit\d$/.test(k)) { key = k.slice(5); }
+    else if (/^Numpad\d$/.test(k)) { key = k.slice(6); }
+    else if (/^F\d{1,2}$/.test(e.key)) { key = e.key; }
+    else if (e.key === ' ' || k === 'Space') { key = 'Space'; }
+    else if (NAMED[e.key]) { key = e.key; }
+    else if (e.key === 'NumpadEnter' || k === 'NumpadEnter') { key = 'Enter'; }
+    else if (e.key && e.key.length === 1) { key = e.key.toUpperCase(); return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + key; }   // στίξη: το Shift είναι μέρος του χαρακτήρα
+    else { return ''; }
+    return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') + key;
+  };
+  var typing = function () {
+    var a = document.activeElement;
+    return a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable);
+  };
+  // Ριπή barcode scanner: πλήκτρα με απόσταση < 35ms
+  document.addEventListener('keydown', function (e) {
+    var t = e.timeStamp || Date.now(); burst = t - last < 35; last = t;
+  }, true);
+  var pretty = function (k) {
+    return String(k || '').replace('ArrowDown', '↓').replace('ArrowUp', '↑').replace('ArrowLeft', '←').replace('ArrowRight', '→').replace('Space', 'Κενό');
+  };
+  var api = {
+    cfg: C,
+    combo: combo,
+    pretty: pretty,
+    key: function (a) { return C.keys[a] || ''; },
+    /** <kbd> για κουμπιά (κενό αν δεν υπάρχει πλήκτρο ή οι ενδείξεις είναι κλειστές) */
+    kbd: function (a) { var k = C.keys[a]; return k && C.rules.hints !== false && C.rules.enabled !== false ? '<kbd>' + pretty(k).replace(/</g, '&lt;') + '</kbd>' : ''; },
+    /** Ποια ενέργεια (από τη λίστα) αντιστοιχεί στο συμβάν, με τους κανόνες */
+    action: function (e, list) {
+      if (C.rules.enabled === false || e.repeat && !/Arrow/.test(e.key)) { return null; }
+      var c = combo(e); if (!c) { return null; }
+      var fkey = /(^|\+)F\d{1,2}$/.test(c);
+      if (typing() && !(fkey && C.rules.fkeys_in_input !== false)) { return null; }
+      if (C.rules.scanner_guard !== false && burst && !typing()) { return null; }
+      for (var i = 0; i < list.length; i++) { if (C.keys[list[i]] && C.keys[list[i]] === c) { return list[i]; } }
+      return null;
+    },
+    is: function (e, a) { return api.action(e, [a]) === a; },
+    rule: function (r) { return C.rules[r] !== false && !!C.rules[r]; }
+  };
+  // Γενικές ενέργειες: μετάβαση σε σελίδες, λίστα συντομεύσεων
+  var GO = { go_dashboard: '/dashboard', go_orders: '/orders', go_picking: '/picking', go_execute: '/execute' };
+  var help = function () {
+    var old = document.querySelector('.kb-help'); if (old) { old.remove(); return; }
+    var rows = Object.keys(C.labels).filter(function (a) { return C.keys[a]; }).map(function (a) {
+      return '<tr><td>' + C.labels[a] + '</td><td class="r"><kbd>' + pretty(C.keys[a]).replace(/</g, '&lt;') + '</kbd></td></tr>';
+    }).join('');
+    var d = document.createElement('div'); d.className = 'kb-help';
+    d.innerHTML = '<div class="kb-box"><div class="kb-h"><b>⌨ Συντομεύσεις πληκτρολογίου</b><button type="button" class="icon-btn" data-kb-close>✕</button></div>' +
+      '<table class="tbl">' + rows + '</table><div class="kb-f muted">Αλλάζουν στις Ρυθμίσεις → Συντομεύσεις · <kbd>Esc</kbd> κλείσιμο</div></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (e) { if (e.target === d || e.target.closest('[data-kb-close]')) { d.remove(); } });
+  };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { var h = document.querySelector('.kb-help'); if (h) { h.remove(); return; } }
+    var a = api.action(e, ['help', 'go_dashboard', 'go_orders', 'go_picking', 'go_execute']);
+    if (!a) { return; }
+    e.preventDefault();
+    if (a === 'help') { help(); } else { location.href = GO[a]; }
+  });
+  api.help = help;
+  return api;
+})();
+
 /* Softify Picking v2 — client */
 (function () {
   'use strict';
@@ -20,7 +94,7 @@
     if (e.target.closest('[data-side-toggle]')) { $('#side').classList.toggle('open'); }
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+    if (KB.is(e, 'search')) {
       var s = $('[data-autofocus-key="/"]'); if (s) { e.preventDefault(); s.focus(); s.select(); }
     }
   });
@@ -649,7 +723,7 @@ document.addEventListener('change', function (e) {
       if (e.key === 'Enter') { var first = rowsBox.querySelector('.batch-row:not([hidden]) .batch-head'); if (first) { location.href = first.href; } }
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); search.focus(); search.select(); }
+      if (KB.is(e, 'search')) { e.preventDefault(); search.focus(); search.select(); }
     });
   }
   bys.forEach(function (s) { s.addEventListener('change', apply); });
@@ -892,3 +966,15 @@ function thumbImg(t) {
   // η μικρογραφία ξαναζωγραφίστηκε (π.χ. μετά από scan): κλείσιμο
   setInterval(function () { if (cur && !cur.isConnected) { hide(); } }, 400);
 })();
+
+// Αποδέσμευση μίας παραγγελίας από το batch (πάνελ παραγγελίας)
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-od-unbatch]'); if (!b) { return; }
+  if (!confirm('Αποδέσμευση της παραγγελίας ' + b.dataset.fincode + ' από το batch;\nΕπιστρέφει στις εκκρεμείς και μηδενίζονται οι συλλεγμένες ποσότητες της.')) { return; }
+  b.disabled = true;
+  var body = new URLSearchParams({ _csrf: (document.querySelector('meta[name=csrf]') || {}).content || '' });
+  fetch('/execute/' + b.dataset.odUnbatch + '/unbatch', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch', 'X-CSRF-Token': body.get('_csrf') } })
+    .then(function (r) { return r.json(); }).then(function (j) {
+      if (j.ok) { location.reload(); } else { b.disabled = false; alert(j.error || 'Σφάλμα'); }
+    }).catch(function (err) { b.disabled = false; alert(err); });
+});

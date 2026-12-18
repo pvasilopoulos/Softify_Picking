@@ -120,7 +120,8 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
       <div class="od-kv"><span>Πληρωμή</span><b><?= e($o['payment_name'] ?: '—') ?></b></div>
       <?php if (!empty($o['series'])): ?><div class="od-kv"><span>Σειρά</span><b class="num"><?= (int) $o['series'] ?></b></div><?php endif; ?>
       <div class="od-kv"><span>Ημερομηνία</span><b class="num"><?= e(dt($o['trndate'], 'd/m/Y H:i')) ?></b></div>
-      <?php if ($o['batch_code']): ?><div class="od-kv"><span>Batch</span><b><a href="/execute/batch/<?= (int) $o['batch_id'] ?>"><?= e($o['batch_code']) ?></a> · τελάρο T<?= (int) $o['tote'] ?></b></div><?php endif; ?>
+      <?php if ($o['batch_code']): ?><div class="od-kv"><span>Batch</span><b><a href="/execute/batch/<?= (int) $o['batch_id'] ?>"><?= e($o['batch_code']) ?></a> · τελάρο T<?= (int) $o['tote'] ?></b>
+        <?php if ($o['status'] === 'batched' && empty($o['packed_at']) && can('execute.run')): ?><button type="button" class="btn ghost sm" data-od-unbatch="<?= (int) $o['findoc'] ?>" data-fincode="<?= e($o['fincode']) ?>">↩ Αποδέσμευση</button><?php endif; ?></div><?php endif; ?>
       <?php if ($o['erp_doc']): ?><div class="od-kv"><span>Παραστατικό</span><b<?= cp_attr($o['erp_doc'], 'Παραστατικό') ?>><?= e($o['erp_doc']) ?></b><em><?= e(dt($o['executed_at'])) ?></em></div><?php endif; ?>
     </div>
     <?php if ($o['comments']): ?><div class="od-note"><?= icon('info', 14) ?> <span><?= nl2br(e($o['comments'])) ?></span></div><?php endif; ?>

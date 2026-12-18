@@ -14,6 +14,7 @@ $panes = [
     ['exec', 'play', 'Εκτέλεση', 'Αυτοματισμοί · έλεγχος'],
     ['carriers', 'truck', 'Μεταφορείς', 'Voucher · API'],
     ['printing', 'printer', 'Εκτυπωτές', 'Σταθμοί εργασίας'],
+    ['keys', 'key', 'Συντομεύσεις', 'Πλήκτρα · κανόνες'],
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
 ];
 ?>
@@ -590,6 +591,44 @@ $cards = [
   </section>
 </div>
 
+<!-- ============ Συντομεύσεις πληκτρολογίου ============ -->
+<?php $KB = \App\Services\Shortcuts::config(); $KBd = \App\Services\Shortcuts::defaults(); $KBc = \App\Services\Shortcuts::conflicts($KB['keys']); ?>
+<div class="set-pane" id="pane-keys">
+  <h2>Συντομεύσεις πληκτρολογίου</h2>
+  <p class="lead">Ορίστε ποιο πλήκτρο κάνει κάθε ενέργεια και πώς συμπεριφέρονται οι συντομεύσεις. Κάντε κλικ σε ένα πλήκτρο και πατήστε τον νέο συνδυασμό (π.χ. <kbd>F8</kbd>, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>)· <kbd>Backspace</kbd> το καταργεί. Ισχύει για όλους τους χρήστες της εταιρείας.</p>
+  <section class="card">
+    <div class="card-h"><?= icon('key') ?> Κανόνες</div>
+    <div class="fgrid">
+      <?php foreach (\App\Services\Shortcuts::RULES as $rk => [$rl, $rd]): ?>
+        <label class="f toggle"><input type="checkbox" name="kb[rules][<?= $rk ?>]" value="1" <?= $chk($KB['rules'][$rk]) ?>><span><b><?= e($rl) ?></b><small><?= e($rd) ?></small></span></label>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <?php foreach (\App\Services\Shortcuts::ACTIONS as $grp => $acts): ?>
+  <section class="card">
+    <div class="card-h"><?= icon('key') ?> <?= e($grp) ?></div>
+    <div class="kb-list">
+      <?php foreach ($acts as $ak => [$al, $adef]): $cur = $KB['keys'][$ak]; ?>
+        <div class="kb-row" data-kb-row>
+          <span class="kb-l"><b><?= e($al) ?></b><?php if ($adef !== ''): ?><small>προεπιλογή <kbd><?= e($adef) ?></kbd></small><?php else: ?><small>χωρίς προεπιλογή</small><?php endif; ?></span>
+          <button type="button" class="kb-cap <?= $cur === '' ? 'empty' : '' ?> <?= isset($KBc[$cur]) ? 'clash' : '' ?>" data-kb-cap title="Κλικ και πατήστε τον νέο συνδυασμό"><?= $cur === '' ? '—' : e($cur) ?></button>
+          <input type="hidden" name="kb[keys][<?= $ak ?>]" value="<?= e($cur) ?>" data-kb-val data-def="<?= e($adef) ?>">
+          <button type="button" class="btn ghost sm" data-kb-reset <?= $cur === $adef ? 'hidden' : '' ?>>Επαναφορά</button>
+          <button type="button" class="icon-btn" data-kb-clear title="Χωρίς πλήκτρο" <?= $cur === '' ? 'hidden' : '' ?>><?= icon('x', 14) ?></button>
+        </div>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <?php endforeach; ?>
+  <div class="kb-tools">
+    <span class="kb-warn" data-kb-warn <?= $KBc ? '' : 'hidden' ?>>⚠ Το ίδιο πλήκτρο σε περισσότερες ενέργειες — ισχύει μόνο η πρώτη.</span>
+    <div class="grow"></div>
+    <button type="button" class="btn ghost" onclick="KB.help()"><?= icon('key', 15) ?> Λίστα συντομεύσεων</button>
+    <button type="button" class="btn" data-kb-defaults>Επαναφορά όλων στις προεπιλογές</button>
+  </div>
+  <div class="f-hint">Δεσμευμένα από τον browser και καλύτερα να αποφεύγονται: <kbd>Ctrl</kbd>+<kbd>W</kbd>/<kbd>T</kbd>/<kbd>N</kbd>/<kbd>R</kbd>, <kbd>F5</kbd>, <kbd>F11</kbd>, <kbd>Alt</kbd>+<kbd>F4</kbd>. Τα γράμματα ταιριάζουν με τη θέση του πλήκτρου, άρα δουλεύουν και με ελληνικό πληκτρολόγιο. Οι αλλαγές ισχύουν μετά την αποθήκευση.</div>
+</div>
+
 <!-- ============ 7. Γενικά ============ -->
 <div class="set-pane" id="pane-general">
   <h2>Γενικά</h2>
@@ -686,7 +725,7 @@ $cards = [
       setTimeout(function () { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); first.classList.add('set-flash'); setTimeout(function () { first.classList.remove('set-flash'); }, 1600); }, 60);
     }
   });
-  document.addEventListener('keydown', function (e) { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
+  document.addEventListener('keydown', function (e) { if (window.KB ? KB.is(e, 'search') : e.key === '/') { e.preventDefault(); q.focus(); } });
 })();
 // Κανόνας κατανομής: προσομοίωση με τις τιμές της φόρμας (χωρίς αποθήκευση)
 (function () {
@@ -781,6 +820,49 @@ $cards = [
       }).catch(function (e) { pre.textContent = '✕ ' + e; });
   });
 })();
+// Συντομεύσεις: καταγραφή πλήκτρου, επαναφορά, έλεγχος διπλοεγγραφών (μετά το app.js, που ορίζει το KB)
+document.addEventListener("DOMContentLoaded", function () {
+  var pane = document.getElementById('pane-keys'); if (!pane || !window.KB) { return; }
+  var RESERVED = ['Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+R', 'F5', 'F11', 'Alt+F4', 'Ctrl+Tab', 'Ctrl+L'];
+  var setVal = function (row, v) {
+    var inp = row.querySelector('[data-kb-val]'), cap = row.querySelector('[data-kb-cap]');
+    inp.value = v; cap.textContent = v || '—'; cap.classList.toggle('empty', !v);
+    row.querySelector('[data-kb-reset]').hidden = v === inp.dataset.def;
+    row.querySelector('[data-kb-clear]').hidden = !v;
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+    clashes();
+  };
+  var clashes = function () {
+    var by = {}, any = false;
+    pane.querySelectorAll('[data-kb-row]').forEach(function (r) { var v = r.querySelector('[data-kb-val]').value; if (v) { (by[v] = by[v] || []).push(r); } });
+    pane.querySelectorAll('[data-kb-cap]').forEach(function (c) { c.classList.remove('clash'); });
+    Object.keys(by).forEach(function (k) { if (by[k].length > 1) { any = true; by[k].forEach(function (r) { r.querySelector('[data-kb-cap]').classList.add('clash'); }); } });
+    pane.querySelector('[data-kb-warn]').hidden = !any;
+  };
+  var rec = null;
+  var stop = function () { if (rec) { rec.classList.remove('rec'); var v = rec.closest('[data-kb-row]').querySelector('[data-kb-val]').value; rec.textContent = v || '—'; rec = null; } };
+  pane.addEventListener('click', function (e) {
+    var cap = e.target.closest('[data-kb-cap]'), row = e.target.closest('[data-kb-row]');
+    if (cap) { if (rec === cap) { stop(); return; } stop(); rec = cap; cap.classList.add('rec'); cap.textContent = 'Πατήστε πλήκτρο…'; return; }
+    if (e.target.closest('[data-kb-reset]')) { setVal(row, row.querySelector('[data-kb-val]').dataset.def); }
+    if (e.target.closest('[data-kb-clear]')) { setVal(row, ''); }
+    if (e.target.closest('[data-kb-defaults]') && confirm('Επαναφορά όλων των συντομεύσεων στις προεπιλογές;')) {
+      pane.querySelectorAll('[data-kb-row]').forEach(function (r) { setVal(r, r.querySelector('[data-kb-val]').dataset.def); });
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!rec) { return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (/^(Control|Shift|Alt|Meta)$/.test(e.key)) { return; }
+    if (e.key === 'Escape') { stop(); return; }
+    var row = rec.closest('[data-kb-row]');
+    if (e.key === 'Backspace' || e.key === 'Delete') { stop(); setVal(row, ''); return; }
+    var c = KB.combo(e); if (!c) { return; }
+    if (RESERVED.indexOf(c) >= 0 && !confirm('Το ' + c + ' χρησιμοποιείται από τον browser. Να οριστεί παρ’ όλα αυτά;')) { stop(); return; }
+    rec.classList.remove('rec'); rec = null; setVal(row, c);
+  }, true);
+  document.addEventListener('click', function (e) { if (rec && !e.target.closest('[data-kb-cap]')) { stop(); } });
+});
 // Συγχρονισμός: γρήγορες επιλογές + ανθρώπινη μορφή
 (function () {
   var inp = document.querySelector('[data-sync-sec]'); if (!inp) { return; }

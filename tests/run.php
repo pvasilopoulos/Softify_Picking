@@ -546,6 +546,10 @@ try {
         && $PM::shape($pd, true, $PM::fromInput([]))['ITELINES'][0] === $sd['ITELINES'][0], json_encode([$pa['SALDOC'], $ps['ITELINES'][0] ?? null], JSON_UNESCAPED_UNICODE));
     $all = $PM::shape($pd, false, $PM::fromInput(['lines' => 'all', 'softify' => 1]));
     check('Σύνθεση payload: «όλα» στο custom WS κρατά όλα τα πεδία γραμμών και το SOFTIFY', isset($all['SOFTIFY'], $all['ITELINES'][0]['BARCODE']));
+    $SC = \App\Services\Shortcuts::class;
+    $scc = $SC::fromInput(["keys" => ["run" => "ctrl + enter", "voucher" => "f8", "label" => "F8", "bogus" => "X", "slip" => ""], "rules" => ["enabled" => 1]]);
+    check("Συντομεύσεις: κανονική μορφή, κενό = χωρίς πλήκτρο, διπλοεγγραφές, κανόνες", $scc["keys"]["run"] === "Ctrl+Enter" && $scc["keys"]["voucher"] === "F8" && $scc["keys"]["slip"] === "" && !isset($scc["keys"]["bogus"])
+        && $scc["keys"]["next"] === "ArrowDown" && $SC::normalize("shift+alt+v") === "Alt+Shift+V" && $SC::conflicts($scc["keys"]) === ["F8" => ["voucher", "label"]] && $scc["rules"]["enabled"] && !$scc["rules"]["hints"], json_encode($scc));
     echo "▶ Εικόνες ειδών από binary του SoftOne\n";
     $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
     $raw = base64_decode($png);

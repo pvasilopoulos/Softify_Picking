@@ -55,10 +55,13 @@ $js = [
   <div class="card xhead">
     <div class="xprog"><span class="num"><b data-done>0</b><span>/<?= count($data) ?></span></span><div class="progress"><i data-bar></i></div></div>
     <div class="xkpis" data-kpis></div>
+    <?php $kb = \App\Services\Shortcuts::config(); if ($kb['rules']['enabled'] && $kb['rules']['hints']): $pk = static fn($k) => e(strtr($k, ['ArrowDown' => '↓', 'ArrowUp' => '↑', 'Space' => 'Κενό'])); ?>
     <div class="xkeys">
-      <span><kbd>Enter</kbd> εκτέλεση</span><span><kbd>V</kbd> voucher</span><span><kbd>L</kbd> ετικέτα</span><span><kbd>D</kbd> δελτίο</span>
-      <span><kbd>S</kbd> SoftOne</span><span><kbd>R</kbd> απόδειξη</span><span><kbd>↑</kbd><kbd>↓</kbd> επιλογή</span>
+      <?php foreach (['run' => 'εκτέλεση', 'voucher' => 'voucher', 'label' => 'ετικέτα', 'slip' => 'δελτίο', 'softone' => 'SoftOne', 'doc' => 'απόδειξη', 'check' => 'scan', 'unbatch' => 'αποδέσμευση'] as $ka => $kl): if ($kb['keys'][$ka] === '') { continue; } ?><span><kbd><?= $pk($kb['keys'][$ka]) ?></kbd> <?= e($kl) ?></span><?php endforeach; ?>
+      <?php if ($kb['keys']['prev'] !== '' || $kb['keys']['next'] !== ''): ?><span><?php if ($kb['keys']['prev'] !== ''): ?><kbd><?= $pk($kb['keys']['prev']) ?></kbd><?php endif; ?><?php if ($kb['keys']['next'] !== ''): ?><kbd><?= $pk($kb['keys']['next']) ?></kbd><?php endif; ?> επιλογή</span><?php endif; ?>
+      <?php if ($kb['keys']['help'] !== ''): ?><button type="button" class="xkeys-more" onclick="KB.help()"><kbd><?= $pk($kb['keys']['help']) ?></kbd> όλες</button><?php endif; ?>
     </div>
+    <?php endif; ?>
   </div>
 
   <div class="card conv-bar" id="convBar" hidden></div>
