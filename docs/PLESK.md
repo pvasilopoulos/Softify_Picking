@@ -1,43 +1,56 @@
-# Εγκατάσταση σε Plesk (MySQL / MariaDB)
+# Εγκατάσταση σε Plesk
+
+Χρόνος: ~15 λεπτά. Χωρίς SSH: όλα γίνονται από το Plesk και τον οδηγό εγκατάστασης του browser.
+
+## 0. Πακέτα (στον τωρινό υπολογιστή)
+```
+php bin/build-plesk.php               → dist/mys-picking-plesk-<ημ/νία>.zip   (κώδικας)
+php bin/build-plesk.php --with-data   → + dist/mys-picking-data-<ημ/νία>.zip  (βάση + κλειδί, για μεταφορά δεδομένων)
+```
+Το πακέτο δεδομένων περιέχει στοιχεία πελατών και το κλειδί κρυπτογράφησης `storage/app.key`: ανεβάστε το μόνο στον δικό σας server και σβήστε το μετά.
+Το `private.key` των αδειών δεν μπαίνει ποτέ σε πακέτο ή server.
 
 ## 1. Domain και PHP
-- **Websites & Domains → Hosting Settings**: Document root = `httpdocs/public` (μόνο ο φάκελος `public/` είναι δημόσιος).
-- **PHP Settings**: PHP 8.3, FPM. Επεκτάσεις: `pdo_mysql`, `curl`, `mbstring`, `openssl`, `sodium` (άδεια χρήσης), `soap` (ΕΛΤΑ / Γενική).
-- `memory_limit` ≥ 256M, `max_execution_time` ≥ 120.
-- SSL (Let's Encrypt) ενεργό: το cookie σύνδεσης γίνεται αυτόματα `secure`.
+- **Websites & Domains → Hosting & DNS → Hosting Settings**
+  - Document root: **`httpdocs/public`** (προτείνεται). Αν μείνει `httpdocs`, το `.htaccess` της ρίζας στέλνει όλα στο `public/` και κλειδώνει τους υπόλοιπους φακέλους.
+- **PHP Settings**: PHP 8.3 (FPM). Επεκτάσεις: `pdo_mysql`, `curl`, `mbstring`, `openssl`, `sodium` — και `soap` για ΕΛΤΑ / Γενική / Speedex.
+  `memory_limit` ≥ 256M, `max_execution_time` ≥ 120.
+- **SSL/TLS Certificates**: Let's Encrypt + «Redirect from http to https».
 
 ## 2. Βάση
-- **Databases → Add Database**: όνομα π.χ. `mys_picking`, νέος χρήστης με δικό του κωδικό.
-- Collation: `utf8mb4_unicode_ci` (οι πίνακες δημιουργούνται έτσι κι αλλιώς).
-- Υποστηρίζονται MySQL 8.x και MariaDB 10.6+.
+- **Databases → Add Database**: π.χ. `mys_picking`, νέος χρήστης με δικό του δυνατό κωδικό. MySQL 8 ή MariaDB 10.6+.
+- Μεταφορά δεδομένων: **Import Dump** → `mys_picking.sql` από το πακέτο δεδομένων.
 
 ## 3. Αρχεία
-Ανεβάστε το repository στο `httpdocs/` (Git στο Plesk ή αρχεία). Ο φάκελος `storage/` πρέπει να είναι εγγράψιμος.
-Αντιγράψτε τα εξής από την τρέχουσα εγκατάσταση (δεν είναι στο git):
-- `config/config.php` και αλλάξτε το `db`:
-  ```php
-  'db' => [
-      'driver' => 'mysql',
-      'mysql'  => ['host' => 'localhost', 'port' => 3306, 'database' => 'mys_picking', 'username' => '…', 'password' => '…'],
-  ],
-  ```
-- `storage/app.key` — **απαραίτητο**: με αυτό είναι κρυπτογραφημένοι οι κωδικοί SoftOne / μεταφορέων στη βάση.
-- `storage/qz/` (πιστοποιητικό QZ Tray), αν χρησιμοποιείται.
-- `private.key` των αδειών **δεν** ανεβαίνει ποτέ σε server.
+- **Files** → `httpdocs/` → Upload του `mys-picking-plesk-….zip` → **Extract**.
+- Μεταφορά δεδομένων: ανεβάστε και το `storage/` του πακέτου δεδομένων μέσα στο `httpdocs/storage/` (κλειδί + πιστοποιητικό QZ).
+  Με το ίδιο `app.key` ισχύουν οι αποθηκευμένοι κωδικοί SoftOne / μεταφορέων **και η ίδια άδεια χρήσης** (ίδιο Install ID).
+- Οι φάκελοι `storage/` και `config/` πρέπει να είναι εγγράψιμοι από το site (στο Plesk συνήθως είναι ήδη).
 
-## 4. Δεδομένα
-- Από την τοπική MySQL: `mysqldump --single-transaction --routines mys_picking > mys.sql` και εισαγωγή από **Databases → Import Dump**.
-- Από SQLite: ανεβάστε το `storage/app.sqlite` και τρέξτε (SSH / Scheduled Task, μία φορά):
-  `php bin/migrate-to-mysql.php` (με `'driver' => 'sqlite'` και τα στοιχεία `mysql` συμπληρωμένα), μετά αλλάξτε σε `'driver' => 'mysql'`.
-- Νέα εγκατάσταση χωρίς δεδομένα: οι πίνακες δημιουργούνται αυτόματα στο πρώτο άνοιγμα.
+## 4. Οδηγός εγκατάστασης
+Ανοίξτε `https://<domain>/` → ανοίγει αυτόματα το `/setup`:
+1. **Κωδικός εγκατάστασης** — βρίσκεται στο `storage/setup-token.txt` (Plesk → Files). Προστατεύει από τρίτους μέχρι να ολοκληρωθεί η εγκατάσταση.
+2. **Έλεγχος & βάση** — έλεγχος PHP / επεκτάσεων / δικαιωμάτων, στοιχεία της βάσης του βήματος 2.
+3. **Δεδομένα** — *Νέα εγκατάσταση*, *Υπάρχοντα δεδομένα* (μετά το Import Dump) ή *Εισαγωγή από SQLite* (αρχείο `.sqlite` στο `storage/`).
+4. **Διαχειριστής** — μόνο σε νέα εγκατάσταση (δεν δημιουργούνται demo χρήστες).
+5. **Ολοκλήρωση** — γράφεται το `config/config.php`, δημιουργούνται οι πίνακες, σβήνεται ο κωδικός εγκατάστασης και ο οδηγός κλείνει μόνιμα.
+   Εμφανίζει την εντολή cron και το Install ID.
 
 ## 5. Συγχρονισμός (Scheduled Tasks)
-Η εφαρμογή ξεκινά τον συγχρονισμό σε ξεχωριστή διεργασία· στο Plesk ορίστε και cron ώστε να τρέχει και χωρίς ανοιχτό browser:
-- **Tools & Settings → Scheduled Tasks → Add Task → Run a PHP script**
-- Script: `httpdocs/bin/sync.php`, Arguments: `cron`, PHP 8.3, κάθε 2 λεπτά (`*/2 * * * *`).
-- Αν το Plesk δεν βρίσκει μόνο του το PHP CLI, ορίστε στο config: `'app' => ['php_cli' => '/opt/plesk/php/8.3/bin/php']`.
+**Websites & Domains → Scheduled Tasks → Add Task → Run a command**, κάθε 2 λεπτά (`*/2 * * * *`), με την εντολή που έδωσε ο οδηγός, π.χ.:
+```
+/opt/plesk/php/8.3/bin/php /var/www/vhosts/<domain>/httpdocs/bin/sync.php cron
+```
 
-## 6. Έλεγχος
-- Ανοίξτε το site → σύνδεση → **Ρυθμίσεις → SoftOne → Δοκιμή σύνδεσης**.
-- **Άδεια χρήσης**: το αναγνωριστικό εγκατάστασης αλλάζει σε νέο server — εκδώστε νέα άδεια για αυτό.
-- Backup: Plesk **Backup Manager** (περιλαμβάνει βάση και αρχεία· βεβαιωθείτε ότι μπαίνει και το `storage/`).
+## 6. Μετά
+- **Ρυθμίσεις → SoftOne → Δοκιμή σύνδεσης** (σε νέα εγκατάσταση και στοιχεία σύνδεσης).
+- **Άδεια χρήσης**: νέα εγκατάσταση → στείλτε το Install ID για έκδοση άδειας.
+- **Backup Manager** του Plesk: προγραμματισμένο backup με βάση και αρχεία (και το `storage/`). Κρατήστε επιπλέον αντίγραφο του `storage/app.key`.
+- Ενημέρωση έκδοσης: ανεβάστε νέο πακέτο κώδικα πάνω από το παλιό (δεν περιέχει `config.php` ούτε `storage/`)· οι αλλαγές βάσης γίνονται αυτόματα.
+
+## Μόνο nginx (χωρίς Apache)
+**Apache & nginx Settings → Additional nginx directives**:
+```
+location / { try_files $uri /index.php$is_args$args; }
+location ~ ^/(app|bin|config|storage|tests|docs)/ { deny all; }
+```

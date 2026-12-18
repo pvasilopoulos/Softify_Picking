@@ -370,6 +370,32 @@ try {
     (new Batches())->release($bd['id']);
     (new Batches())->release($other['id']);
 
+    echo "▶ Εγκατάσταση (Plesk)\n";
+    $php = \App\Services\Setup::configPhp(['host' => 'localhost', 'port' => 3306, 'database' => "mys'db", 'username' => 'u', 'password' => "p'\\\$x"], ['timezone' => 'Europe/Athens']);
+    $tmpCfg = ROOT . '/storage/test-config.php';
+    file_put_contents($tmpCfg, $php);
+    $parsed = require $tmpCfg;
+    unlink($tmpCfg);
+    check('Οδηγός: config.php έγκυρο, MySQL, χωρίς debug, κωδικός με ειδικούς χαρακτήρες', $parsed['db']['driver'] === 'mysql' && $parsed['db']['mysql']['password'] === "p'\\\$x"
+        && $parsed['db']['mysql']['database'] === "mys'db" && $parsed['app']['debug'] === false && isset($parsed['soft1']['execute']));
+    $hadTok = is_file(\App\Services\Setup::tokenFile());
+    $tok = \App\Services\Setup::ensureToken();
+    check('Οδηγός: κωδικός εγκατάστασης (πεζά/κενά δεκτά, λάθος απορρίπτεται)', (bool) preg_match('/^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/', (string) $tok)
+        && \App\Services\Setup::checkToken(strtolower(str_replace('-', ' ', (string) $tok))) && !\App\Services\Setup::checkToken('AAAA-BBBB-CCCC-DDDD') && !\App\Services\Setup::checkToken(''));
+    if (!$hadTok) {
+        unlink(\App\Services\Setup::tokenFile());
+    }
+    $rq = \App\Services\Setup::requirements();
+    check('Οδηγός: έλεγχος server και λάθος σύνδεση βάσης', count($rq) >= 10 && \App\Services\Setup::requirementsOk() === (bool) array_product(array_map(static fn($r) => !$r['required'] || $r['ok'], $rq))
+        && \App\Services\Setup::testDb(['host' => '127.0.0.1', 'port' => 1, 'database' => 'x', 'username' => 'x', 'password' => 'x'])['ok'] === false);
+    if ($d->driver === 'mysql') {
+        $fh = fopen('php://temp', 'w+');
+        $dc = \App\Services\DbMigrator::dumpSql($d, $fh);
+        rewind($fh);
+        $sqlDump = stream_get_contents($fh);
+        check('Dump MySQL για Plesk: όλοι οι πίνακες με τις εγγραφές τους', $dc['orders'] === (int) $d->value('SELECT COUNT(*) FROM orders') && str_contains($sqlDump, 'CREATE TABLE `order_lines`') && !str_contains($sqlDump, 'uca1400'));
+    }
+
     echo "▶ Ανάλυση αποθέματος, custom SoftOne, σταθμοί εργασίας\n";
     (new \App\Services\Fifo())->run();
     $plan = (new \App\Services\Fifo())->plan();

@@ -20,6 +20,29 @@ session_name('mys2');
 session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
 session_start();
 
+// Οδηγός εγκατάστασης (π.χ. πρώτο άνοιγμα σε Plesk): όσο δεν υπάρχει config/config.php δεν αγγίζεται βάση
+if (\App\Services\Setup::active()) {
+    header('Cache-Control: no-store');
+    if ((rtrim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/') ?: '/') !== '/setup') {
+        redirect('/setup');
+    }
+    try {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            if (!hash_equals(csrf_token(), (string) ($_POST['_csrf'] ?? ''))) {
+                redirect('/setup');
+            }
+            echo (new \App\Controllers\SetupController())->post();
+        } else {
+            echo (new \App\Controllers\SetupController())->show();
+        }
+    } catch (Throwable $e) {
+        error_log((string) $e);
+        http_response_code(500);
+        echo '<h1>Σφάλμα εγκατάστασης</h1><p>' . htmlspecialchars($e->getMessage()) . '</p>';
+    }
+    exit;
+}
+
 $t0 = microtime(true);
 register_shutdown_function(static function () use ($t0) {
     try {

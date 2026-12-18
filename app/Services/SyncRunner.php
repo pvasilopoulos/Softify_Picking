@@ -17,7 +17,10 @@ final class SyncRunner
 
     public static function lockFile(): string
     {
-        return ROOT . '/storage/sync.lock';
+        // Ένα κλείδωμα ανά βάση: δύο εγκαταστάσεις / τα tests στον ίδιο φάκελο δεν μπλοκάρουν η μία την άλλη
+        $db = (array) App::config('db', []);
+        $id = ($db['driver'] ?? '') === 'mysql' ? 'mysql:' . ($db['mysql']['host'] ?? '') . ':' . ($db['mysql']['port'] ?? '') . '/' . ($db['mysql']['database'] ?? '') : 'sqlite:' . ($db['sqlite'] ?? '');
+        return ROOT . '/storage/sync-' . substr(sha1($id), 0, 10) . '.lock';
     }
 
     /** Τρέχει τώρα συγχρονισμός; (δοκιμή κλειδώματος χωρίς αναμονή) */

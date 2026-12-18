@@ -4,6 +4,7 @@ config/config.php
 # Βάση, κλειδιά, πιστοποιητικά QZ, ετικέτες, backups
 storage/*
 !storage/.gitkeep
+!storage/.htaccess
 
 # Τοπικά του Claude Code
 .claude/settings.local.json
@@ -11,3 +12,6 @@ storage/*
 *.log
 Thumbs.db
 .DS_Store
+
+# Πακέτα εγκατάστασης (μπορεί να περιέχουν δεδομένα)
+dist/

@@ -26,6 +26,11 @@ final class Settings
         self::$cache = null;
     }
 
+    public static function reset(): void
+    {
+        self::$cache = null;
+    }
+
     public static function forget(string $key): void
     {
         App::db()->run('DELETE FROM settings WHERE k = ?', [$key]);

@@ -58,6 +58,14 @@ final class App
             : new DemoClient();
     }
 
+    /** Νέες ρυθμίσεις (π.χ. μετά τον οδηγό εγκατάστασης): νέα σύνδεση στη βάση. */
+    public static function reboot(array $config): void
+    {
+        self::boot($config);
+        self::$db = null;
+        self::$soft1 = null;
+    }
+
     public static function resetSoft1(): void
     {
         self::$soft1 = null;

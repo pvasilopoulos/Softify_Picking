@@ -1,23 +1,42 @@
 {
-  "version": "0.0.1",
-  "configurations": [
-    {
-      "name": "mys-picking",
-      "runtimeExecutable": "php",
-      "runtimeArgs": ["-d", "extension=pdo_sqlite", "-S", "localhost:8080", "-t", "public", "public/index.php"],
-      "port": 8080
-    },
-    {
-      "name": "pos-demo",
-      "runtimeExecutable": "php",
-      "runtimeArgs": ["-S", "localhost:8090", "-t", "C:/Users/Administrator/Documents/Claude/POS"],
-      "port": 8090
-    },
-    {
-      "name": "mys-licensing",
-      "runtimeExecutable": "php",
-      "runtimeArgs": ["-S", "127.0.0.1:8095", "-t", "C:/Users/Administrator/Documents/Claude/MYS Licensing/web", "C:/Users/Administrator/Documents/Claude/MYS Licensing/web/index.php"],
-      "port": 8095
-    }
-  ]
+    "version": "0.0.1",
+    "configurations": [
+        {
+            "name": "mys-picking",
+            "runtimeExecutable": "php",
+            "runtimeArgs": [
+                "-d",
+                "extension=pdo_sqlite",
+                "-S",
+                "localhost:8080",
+                "-t",
+                "public",
+                "public/index.php"
+            ],
+            "port": 8080
+        },
+        {
+            "name": "pos-demo",
+            "runtimeExecutable": "php",
+            "runtimeArgs": [
+                "-S",
+                "localhost:8090",
+                "-t",
+                "C:/Users/Administrator/Documents/Claude/POS"
+            ],
+            "port": 8090
+        },
+        {
+            "name": "mys-licensing",
+            "runtimeExecutable": "php",
+            "runtimeArgs": [
+                "-S",
+                "127.0.0.1:8095",
+                "-t",
+                "C:/Users/Administrator/Documents/Claude/MYS Licensing/web",
+                "C:/Users/Administrator/Documents/Claude/MYS Licensing/web/index.php"
+            ],
+            "port": 8095
+        }
+    ]
 }
