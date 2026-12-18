@@ -169,6 +169,9 @@ final class Setup
     /** Πιθανή διαδρομή του PHP CLI για το cron (Plesk: /opt/plesk/php/X.Y/bin/php). */
     public static function phpCli(): string
     {
+        if (PHP_SAPI !== 'cli') {
+            return SyncRunner::phpBinary();
+        }
         $v = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
         foreach (["/opt/plesk/php/$v/bin/php", '/usr/bin/php' . $v, '/usr/bin/php'] as $p) {
             if (@is_file($p)) {

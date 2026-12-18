@@ -45,6 +45,7 @@ $r->post('/settings/test', [SettingsController::class, 'test'], 'settings.manage
 $r->get('/soft1', [SettingsController::class, 'monitor'], 'soft1.monitor');
 $r->get('/soft1/log/{id}', [SettingsController::class, 'logEntry'], 'soft1.monitor');
 $r->post('/soft1/jobs/{id}', [SettingsController::class, 'resolve'], 'execute.run');
+$r->post('/soft1/sync-now', [SettingsController::class, 'syncNow'], 'orders.sync');
 
 $r->get('/users', [UsersController::class, 'index'], 'users.manage');
 $r->get('/users/new', [UsersController::class, 'form'], 'users.manage');

@@ -19,6 +19,38 @@ $avgMs = $log ? (int) round(array_sum(array_map(static fn($l) => (int) $l['ms'],
     <div class="kpi"><span class="kpi-ic"><?= icon('clock', 18) ?></span><div><small>Σε αναμονή</small><b class="num"><?= $pendN ?></b></div></div>
     <div class="kpi <?= $log && $okLog < count($log) ? 'warn' : '' ?>"><span class="kpi-ic"><?= icon('activity', 18) ?></span><div><small>Επιτυχείς κλήσεις · μέσος χρόνος</small><b class="num"><?= $log ? round(100 * $okLog / count($log)) . '%' : '—' ?></b> <span class="muted num"><?= $avgMs ?> ms</span></div></div>
   </div>
+  <?php
+  $D = $diag; $sst = (array) ($D['state'] ?? []); $m = (array) ($D['method'] ?? []);
+  $stOk = ($sst['state'] ?? '') === 'done'; $stErr = ($sst['state'] ?? '') === 'error';
+  $cronOk = $D['last_cron'] && time() - strtotime((string) $D['last_cron']) < 900;
+  $row = static fn(string $k, string $v, string $tone = '') => '<div class="dg-row"><span>' . e($k) . '</span><b class="' . $tone . '">' . $v . '</b></div>';
+  ?>
+  <section class="card" id="sync-diag" style="margin-bottom:16px">
+    <div class="card-h"><?= icon('sync', 16) ?><div class="h-t"><b>Διάγνωση συγχρονισμού παραγγελιών</b><small>Πώς ξεκινά ο συγχρονισμός σε αυτόν τον server και ποιο ήταν το τελευταίο αποτέλεσμα</small></div>
+      <div class="grow"></div>
+      <?php if (can('orders.sync')): ?><form method="post" action="/soft1/sync-now" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').lastChild.textContent=' Συγχρονισμός…'"><?= csrf_field() ?><button class="btn primary sm"><?= icon('sync', 14) ?> Συγχρονισμός τώρα</button></form><?php endif; ?>
+    </div>
+    <?php if ($stErr): ?><div class="err-clamp dg-err"><?= icon('alert', 14) ?><span><b>Τελευταίο σφάλμα (<?= e(dt((string) ($sst['at'] ?? ''), 'd/m H:i:s')) ?>):</b> <?= e((string) ($sst['error'] ?? '')) ?></span></div><?php endif; ?>
+    <div class="dg">
+      <div>
+        <?= $row('Τελευταίος επιτυχής', $D['last_sync'] ? e(dt((string) $D['last_sync'], 'd/m H:i:s')) . ' · ' . e(ago((string) $D['last_sync'])) : '—', $D['last_sync'] ? '' : 'bad') ?>
+        <?= $row('Κατάσταση', e($D['running'] ? 'τρέχει τώρα' : (string) ($sst['state'] ?? '—')) . (!empty($sst['by']) ? ' <small class="muted">(' . e((string) $sst['by']) . ')</small>' : ''), $stErr ? 'bad' : ($stOk ? 'ok' : '')) ?>
+        <?= $row('Τρόπος εκκίνησης', ($m['method'] ?? '') === 'inline' ? 'μέσα στο αίτημα' . (!empty($m['why']) ? ' <small class="muted">— ' . e((string) $m['why']) . '</small>' : '') : (($m['method'] ?? '') === 'background' ? 'διεργασία background' : '—')) ?>
+        <?= $row('Cron (Scheduled Task)', $D['last_cron'] ? e(ago((string) $D['last_cron'])) : 'δεν έχει τρέξει ποτέ', $cronOk ? 'ok' : 'warn') ?>
+      </div>
+      <div>
+        <?= $row('PHP web', e((string) $D['sapi']) . ' · ' . e((string) $D['php_version'])) ?>
+        <?= $row('PHP CLI', '<span class="mono">' . e((string) $D['php_cli']) . '</span>') ?>
+        <?= $row('Εκκίνηση διεργασιών (exec)', $D['can_spawn'] ? 'επιτρέπεται' : 'απενεργοποιημένη', $D['can_spawn'] ? 'ok' : 'warn') ?>
+        <?= $row('open_basedir', $D['open_basedir'] !== '' ? 'ενεργό' : 'όχι', '') ?>
+      </div>
+    </div>
+    <?php if (!$cronOk): ?>
+      <p class="note dg-note"><?= icon('info', 15) ?><span>Για σταθερό συγχρονισμό σε Plesk, ορίστε <b>Websites &amp; Domains → Scheduled Tasks → Run a command</b> κάθε 2 λεπτά:<br><code class="mono"><?= e((string) $D['php_cli']) ?> <?= e(ROOT) ?>/bin/sync.php cron</code><?= $D['bg_failed'] ? '<br>Η διεργασία background απέτυχε (' . e(ago((string) $D['bg_failed'])) . ')· αν το PHP CLI δεν είναι σωστό, ορίστε <code>app.php_cli</code> στο config/config.php.' : '' ?></span></p>
+    <?php endif; ?>
+    <?php if ($D['log']): ?><details class="dg-log"><summary>Μηνύματα διεργασίας (storage/sync-launch.log)</summary><pre class="test-out"><?= e(implode("\n", $D['log'])) ?></pre></details><?php endif; ?>
+  </section>
+
   <div class="card" style="margin-bottom:16px">
     <div class="card-h"><?= icon('zap', 16) ?><div class="h-t"><b>Κινήσεις εκτέλεσης</b><small>Μετασχηματισμοί παραγγελιών σε παραστατικά</small></div></div>
     <div class="tbl-wrap"><table class="tbl">

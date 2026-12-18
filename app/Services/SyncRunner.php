@@ -45,29 +45,99 @@ final class SyncRunner
             return true;
         }
         Settings::setMeta('sync_state', json_encode(['state' => 'queued', 'by' => $by, 'at' => now()]));
+        // Αν η εκκίνηση διεργασίας απέτυχε πρόσφατα (π.χ. Plesk χωρίς exec ή χωρίς σωστό CLI), τρέχει απευθείας
+        $failed = (string) Settings::meta('sync_bg_failed');
+        if (!self::canSpawn()) {
+            return self::inline($by, 'η εκκίνηση διεργασιών (exec) δεν επιτρέπεται στον server');
+        }
+        if ($failed !== '' && time() - strtotime($failed) < 3600) {
+            return self::inline($by, 'η διεργασία background απέτυχε πρόσφατα');
+        }
         $php = self::phpBinary();
         $script = ROOT . '/bin/sync.php';
-        $ext = '';
-        foreach (['pdo_sqlite', 'pdo_mysql', 'curl', 'mbstring', 'openssl'] as $x) {
-            if (extension_loaded($x)) {
-                $ext .= ' -d extension=' . $x;   // όπως στη διεργασία του server (το «ήδη φορτωμένο» προειδοποιεί μόνο)
-            }
-        }
         if (PHP_OS_FAMILY === 'Windows') {
+            $ext = '';
+            foreach (['pdo_sqlite', 'pdo_mysql', 'curl', 'mbstring', 'openssl'] as $x) {
+                if (extension_loaded($x)) {
+                    $ext .= ' -d extension=' . $x;   // όπως στη διεργασία του server (το «ήδη φορτωμένο» προειδοποιεί μόνο)
+                }
+            }
             $cmd = 'start "" /B "' . $php . '"' . $ext . ' -d display_errors=0 "' . $script . '" ' . escapeshellarg($by) . ' > NUL 2>&1';
             $p = @popen($cmd, 'r');
             if ($p === false) {
-                return self::inline($by);
+                return self::inline($by, 'popen απέτυχε');
             }
             pclose($p);
         } else {
-            $cmd = escapeshellarg($php) . $ext . ' -d display_errors=0 ' . escapeshellarg($script) . ' ' . escapeshellarg($by) . ' > /dev/null 2>&1 &';
-            if (!function_exists('exec')) {
-                return self::inline($by);
+            // Τα μηνύματα της διεργασίας κρατούνται στο storage/sync-launch.log για τη διάγνωση
+            $log = self::launchLog();
+            if (is_file($log) && filesize($log) > 200000) {
+                @unlink($log);
             }
-            exec($cmd);
+            @file_put_contents($log, '[' . now() . "] $php bin/sync.php $by\n", FILE_APPEND);
+            $cmd = escapeshellarg($php) . ' -d display_errors=stderr ' . escapeshellarg($script) . ' ' . escapeshellarg($by)
+                . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
+            $out = [];
+            $rc = 0;
+            @exec($cmd, $out, $rc);
+            if ($rc !== 0) {
+                Settings::setMeta('sync_bg_failed', now());
+                return self::inline($by, "exec επέστρεψε κωδικό $rc");
+            }
         }
-        return true;
+        Settings::setMeta('sync_method', json_encode(['method' => 'background', 'php' => $php, 'at' => now()]));
+        // Έλεγχος ότι η διεργασία όντως ξεκίνησε· αλλιώς συγχρονισμός απευθείας
+        $until = microtime(true) + 4.0;
+        while (microtime(true) < $until) {
+            usleep(150000);
+            if (self::running() || (self::state()['state'] ?? 'queued') !== 'queued') {
+                if ($failed !== '') {
+                    Settings::setMeta('sync_bg_failed', '');
+                }
+                return true;
+            }
+        }
+        Settings::setMeta('sync_bg_failed', now());
+        return self::inline($by, 'η διεργασία background δεν ξεκίνησε με ' . $php);
+    }
+
+    public static function launchLog(): string
+    {
+        return ROOT . '/storage/sync-launch.log';
+    }
+
+    /** Επιτρέπεται εκκίνηση διεργασίας από τον web server; */
+    public static function canSpawn(): bool
+    {
+        $off = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+        $fn = PHP_OS_FAMILY === 'Windows' ? 'popen' : 'exec';
+        return function_exists($fn) && !in_array($fn, $off, true);
+    }
+
+    /** Πληροφορίες για τη διάγνωση. @return array<string, mixed> */
+    public static function diagnostics(): array
+    {
+        $log = self::launchLog();
+        return [
+            'sapi' => PHP_SAPI, 'php_binary' => PHP_BINARY, 'php_cli' => self::phpBinary(), 'php_version' => PHP_VERSION, 'can_spawn' => self::canSpawn(),
+            'open_basedir' => (string) ini_get('open_basedir'), 'max_exec' => (int) ini_get('max_execution_time'),
+            'method' => json_decode((string) Settings::meta('sync_method'), true) ?: [],
+            'bg_failed' => Settings::meta('sync_bg_failed') ?: null, 'last_cron' => Settings::meta('last_cron'),
+            'last_sync' => Settings::meta('last_sync'), 'state' => self::state(), 'running' => self::running(),
+            'log' => is_file($log) ? array_slice(file($log, FILE_IGNORE_NEW_LINES) ?: [], -15) : [],
+        ];
+    }
+
+    /** Συγχρονισμός μέσα στο ίδιο αίτημα (κουμπί διάγνωσης). @return array{ok:bool, ms:int, result:mixed, error:?string} */
+    public static function runNow(string $by = 'manual'): array
+    {
+        @set_time_limit(300);
+        $t = microtime(true);
+        $code = self::work($by);
+        $st = self::state();
+        $busy = $code === 0 && ($st['state'] ?? '') !== 'done';
+        return ['ok' => $code === 0 && !$busy, 'ms' => (int) round((microtime(true) - $t) * 1000), 'result' => $st['result'] ?? null,
+            'error' => $busy ? 'Τρέχει ήδη άλλος συγχρονισμός.' : ($code !== 0 ? (string) ($st['error'] ?? 'Άγνωστο σφάλμα') : null)];
     }
 
     /** Ξεκινά αν πέρασαν > $sec από τον τελευταίο (για αυτόματη ανανέωση χωρίς cron). */
@@ -142,24 +212,43 @@ final class SyncRunner
         ];
     }
 
-    private static function phpBinary(): string
+    /** Το εκτελέσιμο PHP CLI (σε php-fpm / Plesk το PHP_BINARY είναι το php-fpm, όχι το CLI). */
+    public static function phpBinary(): string
     {
-        $b = PHP_BINARY;
-        // Σε php-fpm / php-cgi το PHP_BINARY δεν είναι το CLI
-        if (preg_match('/(fpm|cgi)[^\\\\\/]*$/i', $b)) {
-            $cli = preg_replace('/php-(fpm|cgi)([^\\\\\/]*)$/i', 'php$2', $b);
-            if (is_file((string) $cli)) {
-                return (string) $cli;
-            }
-            return (string) (App::config('app.php_cli') ?: 'php');
+        $conf = (string) (App::config('app.php_cli') ?: '');
+        if ($conf !== '') {
+            return $conf;
         }
-        return $b;
+        $b = PHP_BINARY;
+        if (PHP_SAPI === 'cli' || !preg_match('/(fpm|cgi)[^\\\\\/]*$/i', $b)) {
+            return $b;
+        }
+        $v = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+        $exe = PHP_OS_FAMILY === 'Windows' ? '.exe' : '';
+        $cands = array_unique([
+            PHP_BINDIR . '/php' . $exe,                                        // Plesk: /opt/plesk/php/8.3/bin/php
+            dirname($b, 2) . '/bin/php' . $exe,                                // …/sbin/php-fpm → …/bin/php
+            (string) preg_replace('/php-(fpm|cgi)([^\\\\\/]*)$/i', 'php$2', $b),
+            "/opt/plesk/php/$v/bin/php", "/usr/bin/php$v", '/usr/local/bin/php', '/usr/bin/php',
+        ]);
+        foreach ($cands as $c) {
+            if (@is_file($c) && @is_executable($c)) {
+                return $c;
+            }
+        }
+        // Το open_basedir μπορεί να κρύβει τα αρχεία: το PHP_BINDIR είναι η πιο πιθανή σωστή διαδρομή
+        return PHP_OS_FAMILY === 'Windows' ? 'php' : PHP_BINDIR . '/php';
     }
 
-    /** Όταν δεν επιτρέπεται εκκίνηση διεργασίας: τρέχει μετά την αποστολή της απάντησης. */
-    private static function inline(string $by): bool
+    /** Όταν δεν ξεκινά διεργασία: ο συγχρονισμός τρέχει μετά την αποστολή της απάντησης στον browser. */
+    private static function inline(string $by, string $why = ''): bool
     {
+        Settings::setMeta('sync_method', json_encode(['method' => 'inline', 'why' => $why, 'at' => now()]));
         register_shutdown_function(static function () use ($by) {
+            ignore_user_abort(true);
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
             if (function_exists('fastcgi_finish_request')) {
                 fastcgi_finish_request();
             }

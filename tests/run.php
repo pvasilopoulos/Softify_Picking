@@ -522,6 +522,13 @@ try {
     $busy = \App\Services\SyncRunner::running() && \App\Services\SyncRunner::status()['state'] === 'running';
     flock($lk, LOCK_UN); fclose($lk);
     check('Συγχρονισμός background: δεν τρέχουν δύο ταυτόχρονα', $busy && !\App\Services\SyncRunner::running());
+    $rn = \App\Services\SyncRunner::runNow('test');
+    $dg = \App\Services\SyncRunner::diagnostics();
+    \App\Core\Settings::set('app.php_cli', '/opt/custom/php');
+    $cli = \App\Services\SyncRunner::phpBinary();
+    \App\Core\Settings::set('app.php_cli', null);
+    check('Συγχρονισμός τώρα (διάγνωση) και επιλογή PHP CLI για Plesk', $rn['ok'] && $rn['error'] === null && ($rn['result']['orders'] ?? 0) === 2
+        && $cli === '/opt/custom/php' && isset($dg['php_cli'], $dg['can_spawn'], $dg['log']) && \App\Services\SyncRunner::phpBinary() === PHP_BINARY, json_encode([$rn, $cli], JSON_UNESCAPED_UNICODE));
     App::resetSoft1();
     echo "▶ Ασφάλεια\n";
     check('Κρυπτογράφηση κωδικού', Crypto::decrypt(Crypto::encrypt('μυστικό')) === 'μυστικό' && Crypto::decrypt('v1:xx') === null);

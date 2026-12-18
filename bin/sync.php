@@ -9,4 +9,13 @@ if (PHP_SAPI !== 'cli') {
 }
 require dirname(__DIR__) . '/app/bootstrap.php';
 
-exit(App\Services\SyncRunner::work($argv[1] ?? 'cron'));
+$by = $argv[1] ?? 'cron';
+if ($by === 'cron') {
+    App\Core\Settings::setMeta('last_cron', date('Y-m-d H:i:s'));
+}
+$code = App\Services\SyncRunner::work($by);
+if ($code !== 0) {
+    // Καταγράφεται και στο storage/sync-launch.log όταν ξεκινά από τον web server
+    fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] Σφάλμα συγχρονισμού: ' . (App\Services\SyncRunner::state()['error'] ?? '?') . "\n");
+}
+exit($code);

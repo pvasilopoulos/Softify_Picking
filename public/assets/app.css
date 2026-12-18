@@ -1155,3 +1155,17 @@ td.ord{min-width:190px}
 .save-state.dirty i{background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft);animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 6px var(--warn-soft)}}
 @media (max-width:900px){.set-nav{top:auto;padding:6px}.set-nav a>svg.ic{width:28px;height:28px;padding:6px}.save-state span{display:none}}
+/* Διάγνωση συγχρονισμού */
+.dg{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;padding:8px 18px 14px}
+.dg-row{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid var(--line-2);font-size:13px}
+.dg-row>span{color:var(--text-2)}
+.dg-row>b{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere}
+.dg-row>b.ok{color:var(--ok)}.dg-row>b.bad{color:var(--bad)}.dg-row>b.warn{color:var(--warn)}
+.dg-err{margin:14px 18px 0}
+.dg-err>span{-webkit-line-clamp:4}
+.dg-note{margin:0 18px 16px}
+.dg-note code{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:7px;background:var(--surface);border:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}
+.dg-log{margin:0 18px 16px}
+.dg-log summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text-2)}
+.dg-log .test-out{margin:8px 0 0;max-height:240px;overflow:auto}
+@media (max-width:860px){.dg{grid-template-columns:1fr}}

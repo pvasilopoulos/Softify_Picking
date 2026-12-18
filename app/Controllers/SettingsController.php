@@ -210,7 +210,21 @@ final class SettingsController
             'jobs' => $db->all("SELECT x.*, o.fincode FROM outbox x LEFT JOIN orders o ON o.findoc = x.findoc ORDER BY CASE x.status WHEN 'uncertain' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END, x.id DESC LIMIT 100"),
             'log' => $db->all('SELECT id, at, service, ok, ms, error FROM soft1_log ORDER BY id DESC LIMIT 100'),
             'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),
+            'diag' => \App\Services\SyncRunner::diagnostics(),
         ]);
+    }
+
+    /** Συγχρονισμός μέσα στο αίτημα, για διάγνωση (δείχνει το πραγματικό σφάλμα). */
+    public function syncNow(): never
+    {
+        $r = \App\Services\SyncRunner::runNow('manual');
+        if ($r['ok']) {
+            $res = (array) ($r['result'] ?? []);
+            flash('success', 'Ο συγχρονισμός ολοκληρώθηκε σε ' . round($r['ms'] / 1000, 1) . '″' . ($res ? ' · ' . implode(' · ', array_map(static fn($k, $v) => $k . ': ' . (is_scalar($v) ? $v : json_encode($v, JSON_UNESCAPED_UNICODE)), array_keys($res), $res)) : ''));
+        } else {
+            flash('error', 'Ο συγχρονισμός απέτυχε: ' . $r['error']);
+        }
+        redirect('/soft1#sync-diag');
     }
 
     public function logEntry(string $id): never
