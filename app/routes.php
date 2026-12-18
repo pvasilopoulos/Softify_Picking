@@ -101,6 +101,7 @@ $r->post('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'li
 $r->post('/tenants/{id}/brand', [App\Controllers\TenantsController::class, 'brand'], 'tenants.manage');
 $r->get('/tenants/{id}/logo', [App\Controllers\TenantsController::class, 'logo'], 'tenants.manage');
 $r->post('/license/issuer/vault', [SecurityController::class, 'issuerVault'], 'license.issue');
+$r->post('/license/issuer/generate', [SecurityController::class, 'issuerGenerate'], 'license.issue');
 $r->post('/license/issuer/vault/remove', [SecurityController::class, 'issuerVaultRemove'], 'license.issue');
 $r->get('/license', [SecurityController::class, 'license']);   // license.manage ή license.issue (έλεγχος στον controller)
 $r->post('/license', [SecurityController::class, 'saveLicense'], 'license.manage');

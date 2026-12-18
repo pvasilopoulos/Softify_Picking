@@ -259,7 +259,7 @@ final class SecurityController
             'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'auditDays' => (int) (Settings::get('audit.days') ?? 365),
             'levels' => array_combine(array_keys(Perms::moduleLabels()), array_map([Audit::class, 'level'], array_keys(Perms::moduleLabels()))),
             'issuer' => LicenseIssuer::eligible() ? [
-                'available' => LicenseIssuer::available(), 'mode' => LicenseIssuer::folderMode() ? 'folder' : 'server',
+                'available' => LicenseIssuer::available(), 'vault' => LicenseIssuer::vaultInfo(), 'mode' => LicenseIssuer::folderMode() ? 'folder' : 'server',
                 'password' => LicenseIssuer::hasPassword(), 'unlocked' => LicenseIssuer::unlocked(), 'minutes' => LicenseIssuer::minutesLeft(),
                 'history' => LicenseIssuer::unlocked() ? LicenseIssuer::history() : [], 'issued' => LicenseIssuer::unlocked() ? ($_SESSION['lic_issued'] ?? null) : null,
                 'verify' => $_SESSION['lic_verify'] ?? null, 'old' => $_SESSION['lic_old'] ?? [],
@@ -300,6 +300,16 @@ final class SecurityController
         }
         $err = LicenseIssuer::createVault((string) input('private_key', ''), (string) input('passphrase', ''), (string) input('passphrase2', ''));
         flash($err ? 'error' : 'success', $err ?? 'Η έκδοση αδειών ενεργοποιήθηκε σε αυτόν τον server. Το κλειδί αποθηκεύτηκε κρυπτογραφημένο· φυλάξτε τη φράση έκδοσης.');
+        redirect('/license#issuer');
+    }
+
+    public function issuerGenerate(): never
+    {
+        if (!LicenseIssuer::eligible()) {
+            abort(403);
+        }
+        $err = LicenseIssuer::generateVault((string) input('passphrase', ''), (string) input('passphrase2', ''));
+        flash($err ? 'error' : 'success', $err ?? 'Δημιουργήθηκε νέο κλειδί έκδοσης αδειών και η έκδοση είναι ξεκλείδωτη. Φυλάξτε τη φράση έκδοσης: χωρίς αυτήν δεν βγαίνουν νέες άδειες.');
         redirect('/license#issuer');
     }
 

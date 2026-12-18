@@ -1326,3 +1326,4 @@ td.ord{min-width:190px}
 .ws-last[open] summary .ic{transform:rotate(90deg)}
 .ws-err{margin:0 16px;padding:8px 12px;border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:12.5px}
 @media (max-width:900px){.ws-grid{grid-template-columns:minmax(0,1fr)}}
+.vault-paste{padding:0 18px 16px}.vault-paste .vault-setup{padding:10px 0 0}

@@ -61,6 +61,46 @@ final class License
         return base64_decode(self::PUBLIC_KEY);
     }
 
+    /** Αρχείο με δημόσια κλειδιά που δημιουργήθηκαν σε αυτόν τον server (κοινό για όλες τις εταιρείες). */
+    public static function trustFile(): string
+    {
+        return ROOT . '/storage/license-trust.json';
+    }
+
+    /**
+     * Έμπιστα δημόσια κλειδιά: το ενσωματωμένο και όσα δημιουργήθηκαν από τις Ρυθμίσεις αυτού του server.
+     * @return list<string> bytes
+     */
+    public static function trustedKeys(): array
+    {
+        $keys = [self::publicKey()];
+        foreach ((array) (json_decode((string) @file_get_contents(self::trustFile()), true)['keys'] ?? []) as $k) {
+            $b = base64_decode((string) ($k['pub'] ?? ''), true);
+            if (is_string($b) && strlen($b) === SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+                $keys[] = $b;
+            }
+        }
+        return array_values(array_unique($keys));
+    }
+
+    /** Προσθήκη δημόσιου κλειδιού στα έμπιστα (τα παλιά μένουν, ώστε να ισχύουν όσες άδειες έχουν εκδοθεί). */
+    public static function trust(string $pub, string $by = ''): void
+    {
+        $d = (array) json_decode((string) @file_get_contents(self::trustFile()), true);
+        $d['keys'] = (array) ($d['keys'] ?? []);
+        $d['keys'][] = ['pub' => base64_encode($pub), 'created' => date('c'), 'by' => $by];
+        if (@file_put_contents(self::trustFile(), json_encode($d, JSON_PRETTY_PRINT), LOCK_EX) === false) {
+            throw new \RuntimeException('Δεν ήταν δυνατή η εγγραφή στο storage/.');
+        }
+        self::$cache = null;
+    }
+
+    /** Σύντομο αποτύπωμα δημόσιου κλειδιού για εμφάνιση. */
+    public static function fingerprint(string $pub): string
+    {
+        return strtoupper(implode('-', str_split(substr(hash('sha256', $pub), 0, 16), 4)));
+    }
+
     /** Επαλήθευση κλειδιού· επιστρέφει τα δεδομένα ή πετά εξαίρεση. */
     public static function verify(string $key): array
     {
@@ -71,8 +111,16 @@ final class License
         }
         $json = self::b64d($p[1]);
         $sig = self::b64d($p[2]);
-        if ($json === '' || strlen($sig) !== SODIUM_CRYPTO_SIGN_BYTES
-            || !sodium_crypto_sign_verify_detached($sig, 'MYS1.' . $p[1], base64_decode(self::PUBLIC_KEY))) {
+        $valid = false;
+        if ($json !== '' && strlen($sig) === SODIUM_CRYPTO_SIGN_BYTES) {
+            foreach (self::trustedKeys() as $pub) {
+                if (sodium_crypto_sign_verify_detached($sig, 'MYS1.' . $p[1], $pub)) {
+                    $valid = true;
+                    break;
+                }
+            }
+        }
+        if (!$valid) {
             throw new \RuntimeException('Η υπογραφή της άδειας δεν είναι έγκυρη.');
         }
         $d = json_decode($json, true);

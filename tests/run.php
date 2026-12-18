@@ -687,6 +687,32 @@ try {
     check('Κλειδί έκδοσης άλλου εκδότη απορρίπτεται· η φράση έχει κανόνες', ($wrong === 'skip' || str_contains((string) $wrong, 'άλλος εκδότης'))
         && \App\Core\LicenseIssuer::passphraseProblem('short1', 'short1') !== null && \App\Core\LicenseIssuer::passphraseProblem('Fraseis-ekdosis-2026', 'x') !== null
         && !is_file(\App\Core\LicenseIssuer::vaultFile()) || \App\Core\LicenseIssuer::folderMode());
+    // Δημιουργία κλειδιού στην εφαρμογή (μόνο αν δεν υπάρχει ήδη vault σε αυτόν τον υπολογιστή)
+    $LI = \App\Core\LicenseIssuer::class; $vf = $LI::vaultFile(); $tf = \App\Core\License::trustFile();
+    if (!is_file($vf)) {
+        $tfBak = is_file($tf) ? (string) file_get_contents($tf) : null;
+        $sfBak = is_file(ROOT . '/storage/license-vault.state.json') ? (string) file_get_contents(ROOT . '/storage/license-vault.state.json') : null;
+        $liPrev = \App\Core\Settings::get('app.license_issuer');
+        \App\Core\Settings::set('app.license_issuer', ROOT . '/storage/_no_issuer_test');
+        try {
+            $g = $LI::generateVault('Fraseis-ekdosis-2026', 'Fraseis-ekdosis-2026');
+            $g2 = $LI::generateVault('Fraseis-ekdosis-2026', 'Fraseis-ekdosis-2026');
+            $vi = $LI::vaultInfo();
+            $iss = $g === null ? $LI::issue(['customer' => 'GenTest', 'users' => 4, 'terminals' => 4]) : null;
+            $ver = $iss ? \App\Core\License::verify($iss['key']) : [];
+            $LI::lock();
+            $bad = $LI::unlock('lathos-fraseis-2026');
+            check('Softify Licensing: νέο κλειδί στην εφαρμογή, άδεια επαληθεύεται, κρυπτογραφημένο', $g === null && $g2 !== null && $vi['generated'] && $vi['fingerprint'] !== ''
+                && ($ver['users'] ?? 0) === 4 && $bad !== null && !str_contains((string) file_get_contents($vf), (string) $iss['key']), json_encode([$g, $g2, $vi]));
+        } finally {
+            $LI::removeVault();
+            $tfBak === null ? @unlink($tf) : file_put_contents($tf, $tfBak);
+            \App\Core\Settings::set('app.license_issuer', $liPrev ?? '');
+            \App\Core\License::reset();
+            $sfx = ROOT . '/storage/license-vault.state.json';
+            $sfBak === null ? @unlink($sfx) : file_put_contents($sfx, $sfBak);
+        }
+    }
     // Συγχρονισμός ανά εταιρεία: ξεχωριστό κλείδωμα
     $l1 = \App\Services\SyncRunner::lockFile();
     $l2 = $T::as($t2, static fn() => \App\Services\SyncRunner::lockFile());

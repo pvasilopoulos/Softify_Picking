@@ -113,7 +113,7 @@ final class LicenseIssuer
         if ($kp === false || strlen($kp) !== SODIUM_CRYPTO_SIGN_KEYPAIRBYTES) {
             return 'Το κλειδί δεν έχει τη μορφή του αρχείου private.key (ανοίξτε το με Σημειωματάριο και επικολλήστε όλο το περιεχόμενο).';
         }
-        if (!hash_equals(License::publicKey(), sodium_crypto_sign_publickey($kp))) {
+        if (!in_array(sodium_crypto_sign_publickey($kp), License::trustedKeys(), true)) {
             sodium_memzero($kp);
             return 'Το κλειδί δεν αντιστοιχεί στο δημόσιο κλειδί της εφαρμογής (άλλος εκδότης).';
         }
@@ -121,6 +121,49 @@ final class LicenseIssuer
             sodium_memzero($kp);
             return $e;
         }
+        return self::writeVault($kp, $pw, false);
+    }
+
+    /**
+     * Δημιουργία νέου ζεύγους κλειδιών υπογραφής μέσα στην εφαρμογή: το ιδιωτικό μπαίνει κατευθείαν
+     * κρυπτογραφημένο στο θησαυροφυλάκιο και το δημόσιο στα έμπιστα κλειδιά αυτού του server.
+     */
+    public static function generateVault(string $pw, string $pw2): ?string
+    {
+        if (!self::eligible()) {
+            return 'Μόνο ο Διαχειριστής της εταιρείας super admin.';
+        }
+        if (self::available()) {
+            return 'Υπάρχει ήδη κλειδί έκδοσης σε αυτόν τον server· αφαιρέστε το πρώτα για να δημιουργήσετε νέο.';
+        }
+        if ($e = self::passphraseProblem($pw, $pw2)) {
+            return $e;
+        }
+        $kp = sodium_crypto_sign_keypair();
+        try {
+            License::trust(sodium_crypto_sign_publickey($kp), (string) (Auth::user()['username'] ?? ''));
+        } catch (\RuntimeException $e) {
+            sodium_memzero($kp);
+            return $e->getMessage();
+        }
+        return self::writeVault($kp, $pw, true);
+    }
+
+    /** Αποτύπωμα του κλειδιού του θησαυροφυλακίου και αν δημιουργήθηκε εδώ. */
+    public static function vaultInfo(): ?array
+    {
+        if (!self::vaultMode()) {
+            return null;
+        }
+        $v = self::vault();
+        $pub = base64_decode((string) ($v['pub'] ?? ''), true);
+        return ['generated' => !empty($v['generated']), 'created' => (string) ($v['created'] ?? ''),
+            'fingerprint' => is_string($pub) && $pub !== '' ? License::fingerprint($pub) : ''];
+    }
+
+    private static function writeVault(string $kp, string $pw, bool $generated): ?string
+    {
+        $pub = sodium_crypto_sign_publickey($kp);
         $salt = random_bytes(SODIUM_CRYPTO_PWHASH_SALTBYTES);
         $ops = SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE;
         $mem = SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE * 2;
@@ -129,14 +172,16 @@ final class LicenseIssuer
         $box = sodium_crypto_secretbox($kp, $nonce, $k);
         sodium_memzero($kp);
         $json = json_encode(['v' => 1, 'alg' => 'argon2id+xsalsa20poly1305', 'ops' => $ops, 'mem' => $mem, 'salt' => base64_encode($salt),
-            'nonce' => base64_encode($nonce), 'box' => base64_encode($box), 'created' => date('c'), 'by' => Auth::user()['username'] ?? null]);
+            'nonce' => base64_encode($nonce), 'box' => base64_encode($box), 'created' => date('c'), 'by' => Auth::user()['username'] ?? null,
+            'pub' => base64_encode($pub), 'generated' => $generated]);
         if (@file_put_contents(self::vaultFile(), $json, LOCK_EX) === false) {
             return 'Δεν ήταν δυνατή η εγγραφή στο storage/.';
         }
         @chmod(self::vaultFile(), 0600);
         $_SESSION['lic_vk'] = base64_encode($k);
         $_SESSION['lic_unlock'] = time();
-        Audit::log('license.vault_create', null, [], 'Ενεργοποίηση έκδοσης αδειών στον server (κρυπτογραφημένο κλειδί)', 'security', 'security');
+        Audit::log($generated ? 'license.keys_generate' : 'license.vault_create', null, ['fingerprint' => License::fingerprint($pub)],
+            $generated ? 'Δημιουργία νέου κλειδιού έκδοσης αδειών στον server' : 'Ενεργοποίηση έκδοσης αδειών στον server (κρυπτογραφημένο κλειδί)', 'security', 'security');
         return null;
     }
 
