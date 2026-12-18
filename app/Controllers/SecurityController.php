@@ -251,6 +251,9 @@ final class SecurityController
 
     public function license(): string
     {
+        if (!Auth::can('license.manage') && !LicenseIssuer::allowed()) {
+            abort(403);
+        }
         return view('security/license', ['title' => 'Άδεια χρήσης & ασφάλεια', 'nav' => 'license', 'license' => License::info(), 'usage' => Sessions::usage(),
             'named' => (int) App::db()->value('SELECT COUNT(*) FROM users WHERE active = 1'), 'installId' => License::installId(),
             'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'auditDays' => (int) (Settings::get('audit.days') ?? 365),
@@ -267,7 +270,7 @@ final class SecurityController
     private static function issuerGuard(bool $needUnlock = true): void
     {
         if (!LicenseIssuer::allowed()) {
-            abort(403, 'Η έκδοση αδειών επιτρέπεται μόνο σε Διαχειριστή, στον υπολογιστή του εκδότη.');
+            abort(403, 'Η έκδοση αδειών επιτρέπεται μόνο με το δικαίωμα «Έκδοση αδειών», στον υπολογιστή του εκδότη.');
         }
         if ($needUnlock && !LicenseIssuer::unlocked()) {
             flash('error', 'Η έκδοση αδειών κλείδωσε· δώστε ξανά τον κωδικό super admin.');
@@ -310,7 +313,7 @@ final class SecurityController
         $r = LicenseIssuer::issue($in);
         $_SESSION['lic_issued'] = $r;
         // Προαιρετικά: εγκατάσταση αμέσως σε αυτή την εγκατάσταση
-        if (input('install_here') && (empty($r['data']['install']) || $r['data']['install'] === License::installId())) {
+        if (input('install_here') && Auth::can('license.manage') && (empty($r['data']['install']) || $r['data']['install'] === License::installId())) {
             Settings::set('license.key', $r['key']);
             License::reset();
             Audit::log('license.install', null, ['customer' => $r['data']['customer'], 'users' => $r['data']['users'], 'terminals' => $r['data']['terminals'], 'expires' => $r['data']['expires']], 'Εγκατάσταση άδειας: ' . $r['data']['customer'], 'security', 'security');

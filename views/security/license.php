@@ -8,6 +8,7 @@ $row = static fn(string $k, string $v) => '<div class="kv"><span>' . e($k) . '</
 <div class="topbar"><div><h1>Άδεια χρήσης & ασφάλεια</h1><div class="sub"><?= $L['licensed'] ? 'Αδειοδοτημένο: ' . e((string) $L['customer']) : 'Χωρίς έγκυρη άδεια' ?></div></div></div>
 <div class="content">
   <?= partial('partials/flashes') ?>
+  <?php if (can('license.manage')): ?>
   <div class="split" style="align-items:start">
     <section class="card">
       <div class="card-h"><?= icon('key') ?> Άδεια χρήσης</div>
@@ -53,6 +54,7 @@ $row = static fn(string $k, string $v) => '<div class="kv"><span>' . e($k) . '</
       </form>
     </section>
   </div>
+  <?php endif; ?>
 <?php if ($issuer): ?>
   <?= partial('security/_issuer', ['I' => $issuer, 'installId' => $installId]) ?>
 <?php endif; ?>

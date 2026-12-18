@@ -25,7 +25,7 @@ $items = [
         ['roles', '/roles', 'shield', 'Ρόλοι & δικαιώματα', can('roles.manage'), null],
         ['sessions', '/sessions', 'monitor', 'Συνδέσεις', can('sessions.manage'), can('sessions.manage') ? (\App\Core\Sessions::usage()['users'] ?: null) : null],
         ['audit', '/audit', 'activity', 'Audit log', can('audit.view'), null],
-        ['license', '/license', 'key', 'Άδεια χρήσης', can('license.manage'), null],
+        ['license', '/license', 'key', 'Άδεια χρήσης', can('license.manage') || \App\Core\LicenseIssuer::allowed(), null],
     ]],
 ];
 $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['name'])[1] ?? '', 0, 1)));

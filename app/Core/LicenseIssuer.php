@@ -26,11 +26,10 @@ final class LicenseIssuer
         return is_file(self::dir() . '/private.key') && is_file(self::dir() . '/lib.php');
     }
 
-    /** Μόνο Διαχειριστής (όλα τα δικαιώματα) σε υπολογιστή με εκδότη. */
+    /** Δικαίωμα «Έκδοση αδειών» σε υπολογιστή με εκδότη. */
     public static function allowed(): bool
     {
-        $u = Auth::user();
-        return $u !== null && self::available() && in_array('*', Auth::permsFor($u), true);
+        return self::available() && Auth::can('license.issue');
     }
 
     public static function hasPassword(): bool

@@ -48,7 +48,7 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
         <label class="f wide"><span>Install ID πελάτη (κενό = οποιαδήποτε εγκατάσταση)</span><input class="input mono" name="install" placeholder="XXXX-XXXX-XXXX-XXXX" pattern="[0-9A-Fa-f]{4}(-?[0-9A-Fa-f]{4}){3}" value="<?= $v('install') ?>">
           <small><button type="button" class="chip" data-install="<?= e($installId) ?>">Αυτή η εγκατάσταση (<?= e($installId) ?>)</button></small></label>
         <label class="f wide"><span>Σημείωση (μόνο για εσάς)</span><input class="input" name="note" maxlength="200" placeholder="π.χ. τιμολόγιο 123, ανανέωση" value="<?= $v('note') ?>"></label>
-        <label class="f toggle wide"><input type="checkbox" name="install_here" value="1"><span><b>Εγκατάσταση και σε αυτή την εφαρμογή</b><small>Μόνο αν το Install ID είναι κενό ή αυτής της εγκατάστασης.</small></span></label>
+        <?php if (can('license.manage')): ?><label class="f toggle wide"><input type="checkbox" name="install_here" value="1"><span><b>Εγκατάσταση και σε αυτή την εφαρμογή</b><small>Μόνο αν το Install ID είναι κενό ή αυτής της εγκατάστασης.</small></span></label><?php endif; ?>
       </div>
       <div class="save-row"><button class="btn primary"><?= icon('key', 16) ?> Έκδοση άδειας</button></div>
     </form>

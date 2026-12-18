@@ -89,10 +89,10 @@ $r->post('/sessions/{id}/kick', [SecurityController::class, 'kick'], 'sessions.m
 $r->post('/terminals/{id}', [SecurityController::class, 'terminal'], 'sessions.manage');
 $r->get('/audit', [SecurityController::class, 'audit'], 'audit.view');
 $r->get('/audit/export', [SecurityController::class, 'auditCsv'], 'audit.view');
-$r->get('/license', [SecurityController::class, 'license'], 'license.manage');
+$r->get('/license', [SecurityController::class, 'license']);   // license.manage ή license.issue (έλεγχος στον controller)
 $r->post('/license', [SecurityController::class, 'saveLicense'], 'license.manage');
 $r->post('/license/policy', [SecurityController::class, 'savePolicy'], 'license.manage');
-$r->post('/license/issuer/auth', [SecurityController::class, 'issuerAuth'], 'license.manage');
-$r->post('/license/issuer/lock', [SecurityController::class, 'issuerLock'], 'license.manage');
-$r->post('/license/issuer/issue', [SecurityController::class, 'issuerIssue'], 'license.manage');
-$r->post('/license/issuer/verify', [SecurityController::class, 'issuerVerify'], 'license.manage');
+$r->post('/license/issuer/auth', [SecurityController::class, 'issuerAuth'], 'license.issue');
+$r->post('/license/issuer/lock', [SecurityController::class, 'issuerLock'], 'license.issue');
+$r->post('/license/issuer/issue', [SecurityController::class, 'issuerIssue'], 'license.issue');
+$r->post('/license/issuer/verify', [SecurityController::class, 'issuerVerify'], 'license.issue');
