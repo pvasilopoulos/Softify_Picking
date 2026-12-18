@@ -30,6 +30,46 @@ $ctag = static fn(string $c): string => $c === '' ? '<span class="ctag none"><i>
     <div class="kpi <?= $errs ? 'bad' : '' ?>"><span class="kpi-ic"><?= icon('alert', 18) ?></span><div><small>Σφάλματα SoftOne</small><b class="num"><?= $errs ?></b></div></div>
   </div>
 
+  <?php
+    $dTot = (int) $stats['executed'] + $left;
+    $dPct = $dTot ? (int) floor(100 * $stats['executed'] / $dTot) : 0;
+    $hrs = $day['first'] ? max(0.25, (time() - strtotime((string) $day['first'])) / 3600) : 0;
+    $rate = $hrs && $stats['executed'] >= 2 ? $stats['executed'] / $hrs : 0;
+    $ob = $day['outbox'];
+  ?>
+  <div class="card xday">
+    <div class="xday-ring">
+      <div class="pk-ring" style="--p:<?= $dPct ?>"><b class="num"><?= $dPct ?>%</b><small>της ημέρας</small></div>
+      <div class="xday-t">
+        <b>Σήμερα</b>
+        <span><b class="num"><?= (int) $stats['executed'] ?></b> εκτελέστηκαν · <b class="num"><?= $left ?></b> απομένουν σε batches</span>
+        <span class="muted"><?= qty($day['pieces']) ?> τεμάχια<?= $rate ? ' · ' . number_format($rate, 1, ',', '') . ' παραγγελίες/ώρα' . ($left ? ' · ~' . (int) ceil(60 * $left / $rate) . '′ για τις υπόλοιπες' : '') : '' ?></span>
+      </div>
+    </div>
+    <div class="xday-col">
+      <small>Vouchers ανά μεταφορέα</small>
+      <div class="xday-carriers">
+        <?php foreach ($day['carriers'] as $c): ?>
+          <span class="xdc"><?= $ctag((string) $c['carrier']) ?><b class="num"><?= (int) $c['n'] ?></b><?php if ((int) $c['test']): ?><em title="Δοκιμαστικά vouchers">test <?= (int) $c['test'] ?></em><?php endif; ?><?php if ((float) $c['cod'] > 0): ?><em title="Αντικαταβολές"><?= money($c['cod']) ?></em><?php endif; ?></span>
+        <?php endforeach; ?>
+        <?php if (!$day['carriers']): ?><span class="muted">Κανένα voucher ακόμη σήμερα.</span><?php endif; ?>
+      </div>
+    </div>
+    <div class="xday-col xday-checks">
+      <small>Πριν το κλείσιμο της ημέρας</small>
+      <a class="xchk <?= $day['packed_nov'] ? 'warn' : 'ok' ?>" href="#" data-bfilter-go="ready"><?= $day['packed_nov'] ? '⚠' : '✓' ?> <span><?= $day['packed_nov'] ? $day['packed_nov'] . ' συσκευασμένες χωρίς voucher' : 'Όλες οι συσκευασμένες έχουν voucher' ?></span></a>
+      <a class="xchk <?= ($ob['failed'] ?? 0) + ($ob['uncertain'] ?? 0) ? 'bad' : (($ob['pending'] ?? 0) ? 'warn' : 'ok') ?>" href="/soft1"><?= ($ob['failed'] ?? 0) + ($ob['uncertain'] ?? 0) ? '✕' : (($ob['pending'] ?? 0) ? '⏳' : '✓') ?> <span><?= ($ob['failed'] ?? 0) + ($ob['uncertain'] ?? 0) ? (($ob['failed'] ?? 0) + ($ob['uncertain'] ?? 0)) . ' κινήσεις SoftOne με σφάλμα' : (($ob['pending'] ?? 0) ? (int) $ob['pending'] . ' κινήσεις SoftOne σε αναμονή' : 'Ουρά SoftOne καθαρή') ?></span></a>
+      <a class="xchk <?= $errs ? 'bad' : 'ok' ?>" href="#" data-bfilter-go="error"><?= $errs ? '✕' : '✓' ?> <span><?= $errs ? $errs . ' παραγγελίες με σφάλμα σε batches' : 'Κανένα σφάλμα σε batches' ?></span></a>
+    </div>
+  </div>
+  <script>
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-bfilter-go]'); if (!a) { return; }
+    e.preventDefault();
+    var b = document.querySelector('[data-bfilter="' + a.dataset.bfilterGo + '"]');
+    if (b && !b.disabled) { b.click(); b.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  });
+  </script>
   <div class="card list-card" data-blist="exec">
     <div class="card-h"><?= icon('play', 16) ?><div class="h-t"><b>Batches</b><small>Πατήστε ένα batch για έλεγχο, voucher, παραστατικό και εκτύπωση</small></div><div class="grow"></div>
       <label class="fsel"><span>Σειρά</span><select data-bsort>

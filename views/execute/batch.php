@@ -47,13 +47,18 @@ $js = [
   <a class="btn sm" href="/print/batch/<?= (int) $b['id'] ?>/labels" target="_blank"><?= icon('truck', 15) ?> Όλες οι ετικέτες</a>
   <?php if ($b['status'] === 'open' && can('picking.run') && !$b['picked_at']): ?><a class="btn sm" href="/pick/<?= (int) $b['id'] ?>"><?= icon('scan', 15) ?> Picking με scan</a><?php endif; ?>
   <?php if ($b['status'] === 'open'): ?>
-    <form method="post" action="/execute/batch/<?= (int) $b['id'] ?>/release" onsubmit="return confirm('Οι παραγγελίες που δεν εκτελέστηκαν (και δεν έχουν συσκευαστεί) επιστρέφουν στις εκκρεμείς. Συνέχεια;')"><?= csrf_field() ?><button class="btn danger sm">Αποδέσμευση υπολοίπων</button></form>
+    <details class="xmore"><summary class="btn sm" title="Περισσότερες ενέργειες">⋯</summary><div class="xmore-m">
+      <form method="post" action="/execute/batch/<?= (int) $b['id'] ?>/release" onsubmit="return confirm('Οι παραγγελίες που δεν εκτελέστηκαν (και δεν έχουν συσκευαστεί) επιστρέφουν στις εκκρεμείς. Συνέχεια;')"><?= csrf_field() ?><button class="xm-item bad"><?= icon('undo', 15) ?><span><b>Αποδέσμευση υπολοίπων</b><small>Όσες δεν εκτελέστηκαν/συσκευάστηκαν επιστρέφουν στις εκκρεμείς</small></span></button></form>
+    </div></details>
   <?php endif; ?>
 </div>
 <div class="content">
   <?= partial('partials/flashes') ?>
   <div class="card xhead">
-    <div class="xprog"><span class="num"><b data-done>0</b><span>/<?= count($data) ?></span></span><div class="progress"><i data-bar></i></div></div>
+    <div class="xprog"><span class="num"><b data-done>0</b><span>/<?= count($data) ?></span></span>
+      <div class="xprog-m"><div class="xseg" data-seg></div>
+        <div class="xleg"><span><i class="s-ex"></i>SoftOne</span><span><i class="s-pk"></i>συσκευασμένες</span><span><i class="s-vo"></i>voucher</span><span><i class="s-er"></i>σφάλμα</span><em data-eta></em></div></div>
+      <b class="xpct num" data-pct>0%</b></div>
     <div class="xkpis" data-kpis></div>
     <?php $kb = \App\Services\Shortcuts::config(); if ($kb['rules']['enabled'] && $kb['rules']['hints']): $pk = static fn($k) => e(strtr($k, ['ArrowDown' => '↓', 'ArrowUp' => '↑', 'Space' => 'Κενό'])); ?>
     <div class="xkeys">

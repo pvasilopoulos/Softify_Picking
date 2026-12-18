@@ -72,8 +72,15 @@ final class ExecuteController
             'executed' => (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'executed' AND executed_at >= ?", [$today]),
             'vouchers' => (int) $db->value("SELECT COUNT(*) FROM vouchers WHERE tenant_id = {T} AND status = 'active' AND created_at >= ?", [$today]),
         ];
+        $day = [
+            'carriers' => $db->all("SELECT carrier, COUNT(*) AS n, SUM(CASE WHEN test = 1 THEN 1 ELSE 0 END) AS test, COALESCE(SUM(cod), 0) AS cod FROM vouchers WHERE tenant_id = {T} AND status = 'active' AND created_at >= ? GROUP BY carrier ORDER BY n DESC", [$today]),
+            'packed_nov' => (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'batched' AND packed_at IS NOT NULL AND (voucher IS NULL OR voucher = '')"),
+            'outbox' => array_column($db->all("SELECT status, COUNT(*) AS n FROM outbox WHERE tenant_id = {T} AND status IN ('pending', 'failed', 'uncertain') GROUP BY status"), 'n', 'status'),
+            'pieces' => (float) $db->value("SELECT COALESCE(SUM(l.qty_picked), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status = 'executed' AND o.executed_at >= ?", [$today]),
+            'first' => $db->value("SELECT MIN(executed_at) FROM orders WHERE tenant_id = {T} AND status = 'executed' AND executed_at >= ?", [$today]),
+        ];
         $cfg = \App\Carriers\Carriers::config();
-        return view('execute/index', ['title' => 'Εκτέλεση', 'nav' => 'execute', 'batches' => $batches, 'days' => $days, 'stats' => $stats, 'ustats' => can('batches.view_all') ? \App\Services\UserStats::period($days) : [],
+        return view('execute/index', ['day' => $day, 'title' => 'Εκτέλεση', 'nav' => 'execute', 'batches' => $batches, 'days' => $days, 'stats' => $stats, 'ustats' => can('batches.view_all') ? \App\Services\UserStats::period($days) : [],
             'acsLive' => ($cfg['ACS']['mode'] ?? '') === 'live', 'genikiLive' => ($cfg['GENIKI']['mode'] ?? '') === 'live', 'pickupLists' => CarriersController::todayPickupLists()]);
     }
 

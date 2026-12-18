@@ -102,7 +102,25 @@
     }).join('') || '<div class="qempty">Καμία παραγγελία σε αυτή την προβολή.</div>';
     var on = q.querySelector('.on'); if (on) { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     var done = orders.filter(isDone).length;
-    $('[data-done]').textContent = done; $('[data-bar]').style.width = Math.round(100 * done / Math.max(1, orders.length)) + '%';
+    $('[data-done]').textContent = done;
+    (function () {
+      var tot = Math.max(1, orders.length), ex = 0, pk = 0, vo = 0, er = 0;
+      orders.forEach(function (o) { if (o.error) { er++; } else if (executed(o)) { ex++; } else if (o.packed) { pk++; } else if (o.voucher) { vo++; } });
+      var w = function (k) { return (100 * k / tot).toFixed(2) + '%'; };
+      var seg = $('[data-seg]');
+      if (seg) {
+        seg.innerHTML = '<i class="s-ex" style="width:' + w(ex) + '" title="' + ex + ' στο SoftOne"></i><i class="s-pk" style="width:' + w(pk) + '" title="' + pk + ' συσκευασμένες"></i>' +
+          '<i class="s-vo" style="width:' + w(vo) + '" title="' + vo + ' με voucher"></i><i class="s-er" style="width:' + w(er) + '" title="' + er + ' σφάλματα"></i>';
+      }
+      var pct = $('[data-pct]'); if (pct) { pct.textContent = Math.floor(100 * done / tot) + '%'; }
+      // ρυθμός: ολοκληρώσεις σε αυτή τη σελίδα → εκτίμηση για τις υπόλοιπες
+      window.__xr = window.__xr || { t0: Date.now(), d0: done, last: done };
+      var xr = window.__xr, eta = $('[data-eta]');
+      if (eta) {
+        var mins = (Date.now() - xr.t0) / 60000, made = done - xr.d0, rest = orders.length - done;
+        eta.textContent = !rest ? '✓ ολοκληρώθηκε' : (made >= 2 && mins > 0.2 ? '~' + Math.max(1, Math.round(rest / (made / mins))) + '′ για ' + rest + ' ακόμη · ' + (made / mins).toFixed(1).replace('.', ',') + '/λεπτό' : rest + ' απομένουν');
+      }
+    })();
     var n = function (f) { return orders.filter(f).length; };
     $('[data-kpis]').innerHTML =
       '<span><b>' + n(function (o) { return o.status === 'batched' && !o.packed; }) + '</b> εκκρεμούν</span>' +
