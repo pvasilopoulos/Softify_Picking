@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\App;
+use App\Services\Picking;
+
+final class PickingController
+{
+    public const GROUPS = ['model' => 'Ανά είδος (χρώματα / μεγέθη)', 'category' => 'Ανά κατηγορία', 'bin' => 'Ανά θέση ραφιού (διαδρομή)'];
+
+    public function index(): string
+    {
+        $mine = can('batches.view_all') ? '' : ' AND (b.user_id = ? OR b.user_id IS NULL)';
+        $p = can('batches.view_all') ? [] : [\App\Core\Auth::id()];
+        $batches = App::db()->all(
+            "SELECT b.*, u.name AS user_name,
+                    (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status = 'batched') AS n_orders,
+                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.batch_id = b.id AND o.status = 'batched') AS qty,
+                    (SELECT COALESCE(SUM(l.qty_picked + l.qty_short), 0) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.batch_id = b.id AND o.status = 'batched') AS done
+               FROM batches b LEFT JOIN users u ON u.id = b.user_id WHERE b.status = 'open'$mine ORDER BY b.id DESC",
+            $p,
+        );
+        return view('picking/index', ['title' => 'Picking', 'nav' => 'picking', 'batches' => $batches]);
+    }
+
+    public function show(string $id): string
+    {
+        $s = (new Picking())->state((int) $id);
+        return view('picking/show', ['title' => 'Picking ' . $s['batch']['code'], 'nav' => 'picking', 's' => $s]);
+    }
+
+    public function state(string $id): never
+    {
+        json_out((new Picking())->state((int) $id));
+    }
+
+    public function scan(string $id): never
+    {
+        $r = (new Picking())->scan((int) $id, (string) input('code', ''), 1.0);
+        json_out($r + ['state' => (new Picking())->state((int) $id)]);
+    }
+
+    public function shortage(string $id): never
+    {
+        $n = (new Picking())->shortage((int) $id, (int) input('mtrl', 0));
+        json_out(['ok' => $n > 0, 'state' => (new Picking())->state((int) $id)]);
+    }
+
+    public function undo(string $id): never
+    {
+        $ok = (new Picking())->undo((int) $id);
+        json_out(['ok' => $ok, 'message' => $ok ? 'Αναιρέθηκε το τελευταίο scan.' : 'Δεν υπάρχει scan για αναίρεση.', 'state' => (new Picking())->state((int) $id)]);
+    }
+
+    public function finish(string $id): never
+    {
+        (new Picking())->finish((int) $id);
+        flash('success', 'Το picking ολοκληρώθηκε. Συνεχίστε με την Εκτέλεση.');
+        redirect('/execute/batch/' . (int) $id);
+    }
+
+    /** Εκτύπωση picking list (διαδρομή ανά ράφι με ανάλυση ανά τελάρο). */
+    public function printList(string $id): string
+    {
+        $s = (new Picking())->state((int) $id);
+        $orders = App::db()->all("SELECT o.tote, o.fincode, o.customer_name, o.courier_name, o.priority, o.comments,
+                                         (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS pieces
+                                    FROM orders o WHERE o.batch_id = ? AND o.status = 'batched' AND o.packed_at IS NULL ORDER BY o.tote", [(int) $id]);
+        $group = (string) (input('group') ?: App::config('app.picklist_group', 'model'));
+        $group = array_key_exists($group, self::GROUPS) ? $group : 'model';
+        return view('picking/print', ['title' => 'Picking list ' . $s['batch']['code'], 's' => $s, 'orders' => $orders, 'group' => $group], 'print');
+    }
+}

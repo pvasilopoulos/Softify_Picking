@@ -1,0 +1,69 @@
+<?php
+use App\Core\App;
+use App\Core\Auth;
+
+$u = user();
+$db = App::db();
+$nOpen = (int) $db->value("SELECT COUNT(*) FROM orders WHERE status = 'open'");
+$nBatches = (int) $db->value("SELECT COUNT(*) FROM batches WHERE status = 'open'");
+$nav = $nav ?? '';
+$problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE status IN ('failed','uncertain')");
+$items = [
+    ['', [['dashboard', '/dashboard', 'home', 'Dashboard', can('dashboard.view'), null]]],
+    ['Ροή εργασίας', [
+        ['orders', '/orders', 'orders', 'Παραγγελίες', can('orders.view'), $nOpen],
+        ['picking', '/pick', 'scan', 'Picking', can('picking.run'), null],
+        ['execute', '/execute', 'play', 'Εκτέλεση', can('execute.run'), $nBatches],
+        ['stock', '/stock', 'box', 'Απόθεμα', can('orders.view'), null],
+    ]],
+    ['Σύστημα', [
+        ['soft1', '/soft1', 'link', 'SoftOne', can('soft1.monitor'), $problems ?: null],
+        ['users', '/users', 'user', 'Χρήστες', can('users.manage'), null],
+        ['settings', '/settings', 'settings', 'Ρυθμίσεις', can('settings.manage'), null],
+    ]],
+];
+$ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['name'])[1] ?? '', 0, 1)));
+?><!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title><?= e($title ?? '') ?> · MYS Picking</title>
+<meta name="csrf" content="<?= e(csrf_token()) ?>">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="<?= asset('app.css') ?>">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body <?= can('orders.view') ? 'data-sync-auto' : '' ?>>
+<div class="mobile-bar"><button class="icon-btn" data-side-toggle aria-label="Μενού"><?= icon('menu') ?></button><b><?= e($title ?? '') ?></b></div>
+<div class="shell">
+  <aside class="side" id="side">
+    <div class="brand"><span class="brand-mark"><?= icon('box', 18) ?></span><span>MYS Picking<small><?= App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα' ?></small></span></div>
+    <nav class="nav">
+      <?php foreach ($items as [$label, $links]): ?>
+        <?php if ($label !== '' && array_filter($links, static fn($x) => $x[4])): ?><div class="nav-l"><?= e($label) ?></div><?php endif; ?>
+        <?php foreach ($links as [$key, $href, $ic, $text, $allowed, $cnt]): if (!$allowed) continue; ?>
+          <a href="<?= $href ?>" class="<?= $nav === $key ? 'on' : '' ?>"><?= icon($ic) ?><span><?= e($text) ?></span><?php if ($cnt): ?><span class="pill num"><?= $cnt ?></span><?php endif; ?></a>
+        <?php endforeach; ?>
+      <?php endforeach; ?>
+    </nav>
+    <div class="side-foot">
+      <div class="me">
+        <span class="avatar"><?= e($ini) ?></span>
+        <div style="min-width:0"><b><?= e($u['name']) ?></b><small><?= e(Auth::roleLabel($u['role'])) ?></small></div>
+        <button class="icon-btn" data-theme-toggle title="Φωτεινό / σκούρο" aria-label="Αλλαγή θέματος"><?= icon('moon', 17) ?></button>
+        <form method="post" action="/logout"><?= csrf_field() ?><button class="icon-btn" title="Αποσύνδεση" aria-label="Αποσύνδεση"><?= icon('logout', 17) ?></button></form>
+      </div>
+      <?php $ws = \App\Services\Workstations::current(); ?>
+      <a class="ws-pill" href="/settings#printing" title="Σταθμός εργασίας και εκτυπωτές"><?= icon('printer', 14) ?><span><?= $ws ? e($ws['name']) : 'Χωρίς σταθμό εργασίας' ?></span></a>
+    </div>
+  </aside>
+  <main class="main">
+    <?= $content ?>
+  </main>
+</div>
+<script>window.PRINT = <?= json_encode(\App\Services\Workstations::client(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
+<script src="<?= asset('app.js') ?>"></script>
+</body>
+</html>

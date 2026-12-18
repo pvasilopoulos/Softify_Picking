@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mys-picking",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["-d", "extension=pdo_sqlite", "-S", "localhost:8080", "-t", "public", "public/index.php"],
+      "port": 8080
+    },
+    {
+      "name": "pos-demo",
+      "runtimeExecutable": "php",
+      "runtimeArgs": ["-S", "localhost:8090", "-t", "C:/Users/Administrator/Documents/Claude/POS"],
+      "port": 8090
+    }
+  ]
+}

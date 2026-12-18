@@ -1,0 +1,77 @@
+<?php
+use App\Carriers\Carriers;
+use App\Core\App;
+use App\Services\Execute;
+
+$cfg = Carriers::config();
+$data = [];
+$pieces = 0.0;
+foreach ($orders as $o) {
+    $ls = $lines[$o['findoc']] ?? [];
+    $v = $vouchers[$o['findoc']] ?? null;
+    $cc = Carriers::forOrder($o);
+    $data[] = [
+        'findoc' => (int) $o['findoc'], 'fincode' => $o['fincode'], 'tote' => (int) $o['tote'], 'status' => $o['status'], 'packed' => !empty($o['packed_at']),
+        'doc' => $o['erp_doc'], 'hasErpId' => !empty($o['erp_findoc']), 'date' => dt($o['trndate']),
+        'customer' => $o['customer_name'], 'zip' => $o['ship_zip'], 'cityName' => $o['ship_city'], 'city' => trim($o['ship_zip'] . ' ' . $o['ship_city']),
+        'address' => $o['ship_address'], 'phone' => $o['phone'], 'email' => $o['email'],
+        'courier' => $o['courier_name'], 'payment' => $o['payment_name'], 'comments' => $o['comments'], 'priority' => (int) $o['priority'],
+        'total' => round(array_sum(array_map(static fn($l) => (float) $l['lineval'], $ls)), 2),
+        'job' => $jobs[$o['findoc']] ?? null,
+        'carrier' => $cc, 'carrierName' => $cc ? Carriers::name($cc) : null, 'carrierMode' => $cc ? $cfg[$cc]['mode'] : null, 'carrierOverride' => !empty($o['carrier']) && !$v,
+        'voucher' => $o['voucher'], 'vsrc' => $v['source'] ?? null, 'vparcels' => $v ? (int) $v['parcels'] : null, 'vweight' => $v['weight'] ?? null,
+        'cod' => (float) $o['cod_amount'], 'locker' => $o['locker_id'], 'parcels' => max(1, (int) ($o['parcels'] ?? 1)),
+        'history' => $history[(string) $o['findoc']] ?? [],
+        'lines' => array_map(static function ($l) use ($o, &$pieces) {
+            $q = Execute::qty($o, $l);
+            $pieces += $q;
+            return ['name' => $l['item_name'], 'code' => $l['item_code'], 'barcode' => $l['barcode'], 'color' => $l['color'], 'size' => $l['size'],
+                'var' => trim(($l['color'] ?? '') . ' · ' . ($l['size'] ?? ''), ' ·'), 'img' => $l['image_url'], 'price' => (float) $l['price'],
+                'bin' => $l['bin'], 'qty' => $q, 'alloc' => (float) $l['qty_alloc'], 'checked' => (float) $l['qty_checked'], 'short' => (float) $l['qty_short']];
+        }, $ls),
+    ];
+}
+$printAfter = (string) App::config('app.print_after', 'label');
+$js = [
+    'orders' => $data, 'requireCheck' => Execute::requireCheck(), 'convertMode' => Execute::convertMode(), 'strict' => Execute::reserveMode() === 'strict',
+    'auto' => ['voucher' => (bool) App::config('app.voucher_on_execute', true), 'label' => in_array($printAfter, ['label', 'both'], true),
+        'slip' => in_array($printAfter, ['slip', 'both'], true), 'doc' => (bool) App::config('app.print_doc', false)],
+    'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open',
+];
+?>
+<div class="topbar">
+  <a class="btn ghost sm" href="/execute" aria-label="Πίσω">←</a>
+  <div><h1 class="mono" style="font-family:inherit">Batch <?= e($b['code']) ?></h1><div class="sub"><?= e($b['user_name'] ?: '—') ?> · <?= e(dt($b['created_at'])) ?> · <?= $b['picked_at'] ? 'συλλέχθηκε με scan ' . e(dt($b['picked_at'])) : 'picking εκτός συστήματος' ?> · <?= Execute::convertMode() === 'batch' ? 'μετασχηματισμός στο τέλος του batch' : 'μετασχηματισμός ανά παραγγελία' ?></div></div>
+  <div class="grow"></div>
+  <a class="btn sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank"><?= icon('printer', 15) ?> Picking list</a>
+  <a class="btn sm" href="/print/batch/<?= (int) $b['id'] ?>/labels" target="_blank"><?= icon('truck', 15) ?> Όλες οι ετικέτες</a>
+  <?php if ($b['status'] === 'open' && can('picking.run') && !$b['picked_at']): ?><a class="btn sm" href="/pick/<?= (int) $b['id'] ?>"><?= icon('scan', 15) ?> Picking με scan</a><?php endif; ?>
+  <?php if ($b['status'] === 'open'): ?>
+    <form method="post" action="/execute/batch/<?= (int) $b['id'] ?>/release" onsubmit="return confirm('Οι παραγγελίες που δεν εκτελέστηκαν (και δεν έχουν συσκευαστεί) επιστρέφουν στις εκκρεμείς. Συνέχεια;')"><?= csrf_field() ?><button class="btn danger sm">Αποδέσμευση υπολοίπων</button></form>
+  <?php endif; ?>
+</div>
+<div class="content">
+  <?= partial('partials/flashes') ?>
+  <div class="card xhead">
+    <div class="xprog"><span class="num"><b data-done>0</b><span>/<?= count($data) ?></span></span><div class="progress"><i data-bar></i></div></div>
+    <div class="xkpis" data-kpis></div>
+    <div class="xkeys">
+      <span><kbd>Enter</kbd> εκτέλεση</span><span><kbd>V</kbd> voucher</span><span><kbd>L</kbd> ετικέτα</span><span><kbd>D</kbd> δελτίο</span>
+      <span><kbd>S</kbd> SoftOne</span><span><kbd>R</kbd> απόδειξη</span><span><kbd>↑</kbd><kbd>↓</kbd> επιλογή</span>
+    </div>
+  </div>
+
+  <div class="card conv-bar" id="convBar" hidden></div>
+
+  <div class="queue">
+    <div class="card qlist">
+      <div class="qtabs" data-qtabs>
+        <button data-f="all" class="on">Όλες</button><button data-f="todo">Εκκρεμούν</button><button data-f="done">Έτοιμες</button><button data-f="err">Σφάλματα</button>
+      </div>
+      <div id="queue"></div>
+    </div>
+    <div class="card exec-card" id="current"></div>
+  </div>
+</div>
+<script>window.BATCH = <?= json_encode($js, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script src="<?= asset('exec.js') ?>" defer></script>

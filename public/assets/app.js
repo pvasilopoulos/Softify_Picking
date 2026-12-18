@@ -1,0 +1,397 @@
+/* MYS Picking v2 — client */
+(function () {
+  'use strict';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var csrf = ($('meta[name=csrf]') || {}).content || '';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function post(url, body) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body || '' })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; }); });
+  }
+
+  /* Θέμα & μενού κινητού */
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-theme-toggle]')) {
+      var d = document.documentElement, dark = d.dataset.theme ? d.dataset.theme !== 'dark' : !matchMedia('(prefers-color-scheme: dark)').matches;
+      d.dataset.theme = dark ? 'dark' : 'light';
+      try { localStorage.setItem('theme', d.dataset.theme); } catch (x) {}
+    }
+    if (e.target.closest('[data-side-toggle]')) { $('#side').classList.toggle('open'); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+      var s = $('[data-autofocus-key="/"]'); if (s) { e.preventDefault(); s.focus(); s.select(); }
+    }
+  });
+
+  /* ---------- Παραγγελίες: πάνελ & επιλογή ---------- */
+  var table = $('#ordersTable');
+  if (table) {
+    var panel = $('#panel'), form = $('#batchForm');
+    table.addEventListener('click', function (e) {
+      var tr = e.target.closest('tr[data-findoc]'); if (!tr) { return; }
+      $$('tr.sel', table).forEach(function (x) { x.classList.remove('sel'); });
+      tr.classList.add('sel');
+      if (getComputedStyle(panel).display === 'none') { return; }
+      fetch('/orders/' + tr.dataset.findoc, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) { panel.innerHTML = h; });
+    });
+    var sync = function () {
+      if (!form) { return; }
+      var n = $$('input[name="ids[]"]:checked').length;
+      form.hidden = n === 0; $('[data-sel-count]', form).textContent = n;
+    };
+    document.addEventListener('change', function (e) {
+      if (e.target.matches('[data-check-all]')) { $$('input[name="ids[]"]').forEach(function (c) { c.checked = e.target.checked; }); }
+      sync();
+    });
+    if (form) { $('[data-clear-sel]', form).addEventListener('click', function () { $$('input[name="ids[]"], [data-check-all]').forEach(function (c) { c.checked = false; }); sync(); }); }
+  }
+
+  /* ---------- Εκτέλεση batch ---------- */
+  // Η οθόνη Εκτέλεσης batch βρίσκεται στο exec.js
+})();
+
+/* ---------- Picking με scan ---------- */
+(function () {
+  'use strict';
+  if (!window.PICK) { return; }
+  var P = window.PICK, st = P.state, sel = null, busy = false;
+  var $ = function (s) { return document.querySelector(s); };
+  var csrf = ($('meta[name=csrf]') || {}).content || '';
+  var input = $('#scanInput');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function q(n) { return (Math.round(n * 100) / 100).toString().replace('.', ','); }
+  var ctx = null;
+  function beep(ok) {
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square'; g.gain.value = .08;
+      o.start(); o.stop(ctx.currentTime + (ok ? .09 : .3));
+      if (!ok && navigator.vibrate) { navigator.vibrate([80, 40, 80]); }
+    } catch (e) {}
+  }
+  function post(url, data) {
+    var b = new URLSearchParams(data || {}); b.append('_csrf', csrf);
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, body: b }).then(function (r) { return r.json(); });
+  }
+  function toast(ok, big, small) {
+    var t = $('#toast'); t.hidden = false; t.className = 'pick-toast ' + (ok ? 'ok' : 'err');
+    t.innerHTML = '<b>' + esc(big) + '</b><span>' + esc(small || '') + '</span>';
+    clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, ok ? 2200 : 3500);
+  }
+  function current() {
+    if (sel !== null && st.stops[sel] && !st.stops[sel].done) { return sel; }
+    for (var i = 0; i < st.stops.length; i++) { if (!st.stops[i].done) { return i; } }
+    return -1;
+  }
+  function render() {
+    var c = current(), s = st.stops[c];
+    $('[data-picked]').textContent = q(st.total.picked + st.total.short);
+    $('[data-total]').textContent = q(st.total.qty);
+    $('[data-bar]').style.width = (st.total.qty ? Math.round(100 * (st.total.picked + st.total.short) / st.total.qty) : 0) + '%';
+    var left = st.stops.filter(function (x) { return !x.done; }).length;
+    $('[data-left]').textContent = left + ' στάσεις απομένουν';
+    $('#route').innerHTML = st.stops.map(function (x, i) {
+      return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + '" data-i="' + i + '"><span class="rbin mono">' + esc(x.bin || '—') + '</span>' +
+        '<div style="min-width:0;flex:1"><b>' + esc(x.name) + '</b><small>' + esc([x.color, x.size].filter(Boolean).join(' · ')) + '</small></div>' +
+        '<span class="num">' + (x.done ? (x.short > 0 ? '<span class="badge warn">−' + q(x.short) + '</span>' : '✓') : q(x.picked) + '/' + q(x.qty)) + '</span></div>';
+    }).join('');
+    if (!s) {
+      $('#currentStop').innerHTML = '<div class="empty" style="padding:60px 20px"><div style="font-size:42px">✅</div><b style="font-size:18px">Όλα τα είδη μαζεύτηκαν</b>' +
+        (st.total.short > 0 ? '<div class="muted">Με ' + q(st.total.short) + ' τεμ. σε έλλειψη</div>' : '') + '</div>';
+    } else {
+      var need = s.qty - s.picked - s.short;
+      $('#currentStop').innerHTML =
+        '<div class="stop-top"><div class="stop-bin"><small>ΘΕΣΗ</small><b class="mono">' + esc(s.bin || '—') + '</b></div>' +
+        '<div style="flex:1;min-width:0"><h2>' + esc(s.name) + '</h2><div class="t2">' + esc([s.color, s.size].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="muted mono" style="margin-top:4px">' + esc(s.code) + (s.barcode ? ' · ' + esc(s.barcode) : '') + '</div></div>' +
+        '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small></div></div>' +
+        '<div class="totes">' + s.targets.map(function (t) {
+          var full = t.picked + t.short >= t.qty;
+          return '<div class="tote-chip' + (full ? ' full' : '') + '"><b>T' + t.tote + '</b><span class="num">' + q(t.picked) + '/' + q(t.qty) + '</span><small>' + esc(t.fincode) + '</small></div>';
+        }).join('') + '</div>' +
+        '<div class="exec-actions">' +
+          (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan</button>' : '') +
+          '<button class="btn danger" data-short>Έλλειψη (' + q(need) + ')</button><div class="grow"></div>' +
+          '<button class="btn" data-skip>Παράλειψη →</button></div>';
+    }
+    $('#finishForm').hidden = !(st.total.qty > 0 && st.total.picked + st.total.short >= st.total.qty);
+    $('[data-short-note]').textContent = st.total.short > 0 ? '· ' + q(st.total.short) + ' τεμ. σε έλλειψη' : '';
+  }
+  function apply(r) { if (r && r.state) { st = r.state; } render(); }
+  function scan(code) {
+    if (!code || busy) { return; }
+    busy = true;
+    post('/pick/' + P.id + '/scan', { code: code }).then(function (r) {
+      busy = false; beep(r.ok);
+      if (r.ok) { toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode); sel = null; } else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); }
+      apply(r);
+    }).catch(function () { busy = false; beep(false); toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); });
+  }
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var v = input.value.trim(); input.value = ''; scan(v); } });
+  document.addEventListener('click', function (e) {
+    var t;
+    if ((t = e.target.closest('.rstop'))) { sel = +t.dataset.i; render(); }
+    if (e.target.closest('[data-skip]')) {
+      var c = current(); for (var i = 1; i <= st.stops.length; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done) { sel = j; break; } } render();
+    }
+    if (e.target.closest('[data-manual]')) { var s = st.stops[current()]; if (s) { scan(s.barcode || s.code); } }
+    if (e.target.closest('[data-short]')) {
+      var s2 = st.stops[current()];
+      if (s2 && confirm('Δήλωση έλλειψης για «' + s2.name + '»;')) { post('/pick/' + P.id + '/shortage', { mtrl: s2.mtrl }).then(function (r) { sel = null; apply(r); }); }
+    }
+    if (e.target.closest('[data-undo]')) { post('/pick/' + P.id + '/undo').then(function (r) { toast(r.ok, r.ok ? 'Αναίρεση' : 'Τίποτα για αναίρεση', r.message); apply(r); }); }
+    // Το πεδίο scan κρατά πάντα το focus (scanner σαν πληκτρολόγιο)
+    if (!e.target.closest('input,select,textarea,a,form')) { setTimeout(function () { input.focus(); }, 0); }
+  });
+  render();
+})();
+
+/* Ρυθμίσεις → Μεταφορείς: έλεγχος σύνδεσης με τα αποθηκευμένα στοιχεία */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-carrier-test]'); if (!b) { return; }
+  var msg = b.parentNode.querySelector('[data-carrier-msg]'), csrf = document.querySelector('meta[name=csrf]').content;
+  b.disabled = true; msg.className = 'muted'; msg.textContent = 'Σύνδεση…';
+  fetch('/settings/carriers/' + b.getAttribute('data-carrier-test') + '/test', { method: 'POST', headers: { 'X-CSRF-Token': csrf, 'Accept': 'application/json' } })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { msg.className = j.ok ? 'ok' : 'err'; msg.textContent = j.message; })
+    .catch(function () { msg.className = 'err'; msg.textContent = 'Αποτυχία αιτήματος.'; })
+    .then(function () { b.disabled = false; });
+});
+// Φίλτρα που εφαρμόζονται αμέσως όταν αλλάξουν
+document.addEventListener('change', function (e) {
+  if (e.target.matches && e.target.matches('[data-autosubmit]') && e.target.form) { e.target.form.submit(); }
+});
+
+/* ---------- Εκτύπωση ανά σταθμό εργασίας (παράθυρο / kiosk / QZ Tray) ---------- */
+(function () {
+  'use strict';
+  var P = window.PRINT || { method: 'dialog', printers: {} };
+  var csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  var queue = [], busy = false, qzReady = null;
+
+  var kindOf = function (url) { var m = /\/print\/(label|slip|doc)\//.exec(url); return m ? m[1] : (/\/pick\/\d+\/print/.test(url) ? 'list' : 'doc'); };
+  var note = function (msg, err) {
+    var f = document.createElement('div'); f.className = 'xtoast ' + (err ? 'err' : 'info'); f.textContent = msg;
+    document.body.appendChild(f); setTimeout(function () { f.classList.add('out'); }, 3200); setTimeout(function () { f.remove(); }, 3600);
+  };
+
+  // Παράθυρο browser ή kiosk printing: iframe· με --kiosk-printing το print() τυπώνει χωρίς παράθυρο
+  var viaFrame = function (url) {
+    return new Promise(function (done) {
+      var f = document.getElementById('printFrame'); if (f) { f.remove(); }
+      f = document.createElement('iframe'); f.id = 'printFrame'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+      document.body.appendChild(f);
+      f.onload = function () {
+        try { var d = f.contentDocument; if (d && d.contentType === 'application/pdf') { setTimeout(function () { f.contentWindow.focus(); f.contentWindow.print(); }, 300); } } catch (e) { window.open(url, '_blank'); }
+        setTimeout(done, 2500);
+      };
+      f.src = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'auto=1';
+    });
+  };
+
+  // QZ Tray: φόρτωση βιβλιοθήκης, υπογραφή αιτημάτων από τον server, σύνδεση
+  var loadQz = function () {
+    if (qzReady) { return qzReady; }
+    qzReady = new Promise(function (ok, fail) {
+      var go = function () {
+        var qz = window.qz;
+        qz.security.setCertificatePromise(function (res, rej) { fetch('/print/qz/cert', { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(res, rej); });
+        qz.security.setSignatureAlgorithm('SHA512');
+        qz.security.setSignaturePromise(function (toSign) {
+          return function (res, rej) {
+            fetch('/print/qz/sign', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' }, body: 'request=' + encodeURIComponent(toSign) })
+              .then(function (r) { return r.text(); }).then(res, rej);
+          };
+        });
+        (qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({ retries: 1, delay: 1 })).then(function () { ok(qz); }, fail);
+      };
+      if (window.qz) { return go(); }
+      var s = document.createElement('script'); s.src = P.qzLib; s.onload = go; s.onerror = function () { fail(new Error('Δεν φορτώθηκε η βιβλιοθήκη QZ Tray')); };
+      document.head.appendChild(s);
+    });
+    qzReady.catch(function () { qzReady = null; });
+    return qzReady;
+  };
+  var viaQz = function (url, kind) {
+    return loadQz().then(function (qz) {
+      return fetch(url, { credentials: 'same-origin' }).then(function (r) {
+        var type = r.headers.get('content-type') || '';
+        var printer = (P.printers || {})[kind] || null;
+        var opts = { units: 'mm', scaleContent: true };
+        if (kind === 'label') { var sz = (P.labelPaper || '100x150').split('x'); opts.size = { width: +sz[0], height: +sz[1] }; }
+        var conf = function () { return printer ? Promise.resolve(qz.configs.create(printer, opts)) : qz.printers.getDefault().then(function (d) { return qz.configs.create(d, opts); }); };
+        if (type.indexOf('application/pdf') >= 0) {
+          return r.arrayBuffer().then(function (buf) {
+            var bin = '', b = new Uint8Array(buf); for (var i = 0; i < b.length; i++) { bin += String.fromCharCode(b[i]); }
+            return conf().then(function (c) { return qz.print(c, [{ type: 'pixel', format: 'pdf', flavor: 'base64', data: btoa(bin) }]); });
+          });
+        }
+        return r.text().then(function (html) {
+          html = html.replace('<head>', '<head><base href="' + location.origin + '/">');
+          return conf().then(function (c) { return qz.print(c, [{ type: 'pixel', format: 'html', flavor: 'plain', data: html }]); });
+        });
+      });
+    });
+  };
+
+  var next = function () {
+    var job = queue.shift(); if (!job) { busy = false; return; }
+    busy = true;
+    var p = P.method === 'qz' ? viaQz(job.url, job.kind).catch(function (e) {
+      note('QZ Tray: ' + (e && e.message ? e.message : e) + ' — εκτύπωση με παράθυρο', true);
+      return viaFrame(job.url);
+    }) : viaFrame(job.url);
+    p.then(next, next);
+  };
+
+  /** Εκτύπωση εγγράφου της εφαρμογής με τον τρόπο του σταθμού εργασίας. */
+  window.mysPrint = function (url, kind) { queue.push({ url: url, kind: kind || kindOf(url) }); if (!busy) { next(); } };
+  window.mysQzPrinters = function () { return loadQz().then(function (qz) { return qz.printers.find(); }); };
+
+  var post = function (url, data) {
+    var body = Object.keys(data).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(data[k] == null ? '' : data[k]); }).join('&');
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, body: body })
+      .then(function (r) { return r.json(); });
+  };
+  var applyPrint = function (np) {
+    if (!np) { return; }
+    var changed = JSON.stringify(np.ws) !== JSON.stringify(P.ws);
+    Object.keys(np).forEach(function (k) { P[k] = np[k]; });
+    var pill = document.querySelector('.ws-pill span');
+    if (pill) { pill.textContent = np.ws ? np.ws.name : 'Χωρίς σταθμό'; }
+    return changed;
+  };
+
+  // Όνομα υπολογιστή από το QZ Tray (μόνο τοπική κίνηση: ελέγχει τη σύνδεση προς αυτόν τον server)
+  var qzHost = function () {
+    return loadQz().then(function (qz) {
+      var port = +(location.port || (location.protocol === 'https:' ? 443 : 80));
+      // Το QZ βρίσκει την κάρτα δικτύου συνδεόμενο σε έναν server: πρώτα σε αυτόν τον server, μετά IPv4 localhost, τέλος η προεπιλογή του
+      var tries = [[location.hostname, port]];
+      if (location.hostname === 'localhost') { tries.push(['127.0.0.1', port]); }
+      tries.push([undefined, undefined]);
+      var attempt = function (i) {
+        return qz.networking.device(tries[i][0], tries[i][1]).then(function (d) {
+          return qz.networking.hostname(tries[i][0], tries[i][1]).then(function (h) { return { hostname: h, ip: d && d.ip }; }, function () { return { hostname: d && d.hostname, ip: d && d.ip }; });
+        }, function (err) { if (i + 1 < tries.length) { return attempt(i + 1); } throw err; });
+      };
+      return attempt(0);
+    });
+  };
+  window.mysQzHost = qzHost;
+  var hostEl = document.querySelector('[data-ws-host]');
+  if (hostEl && localStorage.getItem('mys.host')) { hostEl.textContent = localStorage.getItem('mys.host'); }
+
+  // Αυτόματη αναγνώριση σταθμού: μία φορά ανά συνεδρία browser, αν το QZ Tray τρέχει σε αυτόν τον υπολογιστή
+  if (P.detect && !sessionStorage.getItem('mys.wsdet')) {
+    sessionStorage.setItem('mys.wsdet', '1');
+    setTimeout(function () {
+      qzHost().then(function (h) {
+        if (!h || !h.hostname) { return; }
+        localStorage.setItem('mys.host', h.hostname);
+        return post('/ws/detect', { hostname: h.hostname, ip: h.ip || '' }).then(function (r) {
+          if (r && applyPrint(r.print)) { note((r.created ? 'Νέος σταθμός εργασίας: ' : 'Σταθμός εργασίας: ') + (r.print.ws ? r.print.ws.name : '—') + ' (' + h.hostname + ')'); }
+        });
+      }).catch(function () { /* χωρίς QZ Tray: ισχύει η IP ή ο σταθμός του χρήστη */ });
+    }, 400);
+  }
+
+  // Χειροκίνητη επιλογή σταθμού για αυτόν τον υπολογιστή (δένει και το όνομα υπολογιστή, αν είναι γνωστό)
+  document.addEventListener('change', function (e) {
+    if (!e.target.matches || !e.target.matches('[data-ws-pick]')) { return; }
+    post('/ws/pick', { id: e.target.value || 0, hostname: localStorage.getItem('mys.host') || '' }).then(function () { location.reload(); });
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-ws-detect]'); if (!b) { return; }
+    var out = document.querySelector('[data-ws-detect-out]'); if (out) { out.textContent = 'Σύνδεση με QZ Tray…'; }
+    qzHost().then(function (h) {
+      localStorage.setItem('mys.host', h.hostname || '');
+      return post('/ws/detect', { hostname: h.hostname || '', ip: h.ip || '' }).then(function (r) {
+        if (out) { out.textContent = 'Υπολογιστής: ' + h.hostname + ' · IP ' + (h.ip || r.ip) + ' → σταθμός ' + (r.print.ws ? r.print.ws.name : '—'); }
+        setTimeout(function () { location.reload(); }, 900);
+      });
+    }).catch(function (err) { if (out) { out.textContent = 'QZ Tray: ' + (err && err.message ? err.message : err) + ' — είναι εγκατεστημένο και ανοιχτό σε αυτόν τον υπολογιστή;'; } });
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-qz-find]'); if (!b) { return; }
+    var out = document.querySelector('[data-qz-out]'); out.textContent = 'Σύνδεση με QZ Tray…';
+    window.mysQzPrinters().then(function (list) { out.textContent = 'Εκτυπωτές: ' + (list || []).join(' · '); }, function (err) { out.textContent = 'QZ Tray: ' + (err && err.message ? err.message : err); });
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-test-print]'); if (!b) { return; }
+    window.mysPrint(b.dataset.testPrint, b.dataset.kind);
+  });
+})();
+
+/* ---------- Συγχρονισμός παραγγελιών στο background ---------- */
+(function () {
+  'use strict';
+  var csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  if (!csrf || !document.body.hasAttribute('data-sync-auto')) { return; }   // μόνο για χρήστες με πρόσβαση στις παραγγελίες
+  var label = document.querySelector('[data-sync-label]');
+  var btn = document.querySelector('[data-sync-btn]');
+  var pageLast = label ? label.dataset.last : null;
+  var timer = null, stopped = false;
+
+  function post(url, body) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body || '' })
+      .then(function (r) { if (r.status === 401 || r.status === 403) { stopped = true; throw new Error('forbidden'); } return r.json(); });
+  }
+  function ago(ts) {
+    if (!ts) { return 'ποτέ'; }
+    var s = Math.max(0, Math.round((Date.now() - new Date(ts.replace(' ', 'T')).getTime()) / 1000));
+    return s < 60 ? 'μόλις τώρα' : s < 3600 ? 'πριν ' + Math.round(s / 60) + ' λεπτά' : 'πριν ' + Math.round(s / 3600) + ' ώρες';
+  }
+  function busyUi() {
+    var table = document.getElementById('ordersTable');
+    var checked = table && table.querySelector('input[type=checkbox]:checked');
+    var a = document.activeElement;
+    var typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
+    var panel = document.querySelector('.panel.open, dialog[open], details[open].filters');
+    return !!(checked || typing || panel);
+  }
+  function show(s) {
+    var running = s.state === 'running' || s.state === 'queued';
+    if (label) {
+      label.innerHTML = running ? '<span class="spin"></span> συγχρονισμός' + (s.since > 5 ? ' (' + s.since + '″)' : '') + '…' : 'ενημέρωση ' + ago(s.last_sync);
+    }
+    if (btn) { btn.disabled = running; }
+    var err = document.querySelector('[data-sync-error]');
+    if (err) { err.hidden = !s.error; var m = err.querySelector('[data-sync-msg]'); if (m) { m.textContent = s.error || ''; } }
+    if (!running && s.state === 'done' && label && s.last_sync && s.last_sync !== pageLast) {
+      var r = s.result || {};
+      if (!busyUi()) { location.reload(); return; }
+      var f = document.querySelector('[data-sync-fresh]');
+      if (f) {
+        f.hidden = false;
+        f.querySelector('[data-sync-fresh-msg]').textContent = 'Νέα δεδομένα από το SoftOne: ' + (r.orders || 0) + ' εκκρεμείς' + (r.new ? ', ' + r.new + ' νέες' : '') + (r.closed ? ', ' + r.closed + ' έκλεισαν' : '') + '.';
+      }
+      pageLast = s.last_sync;
+    }
+    return running;
+  }
+  function tick(kick) {
+    if (stopped) { return; }
+    clearTimeout(timer);
+    if (document.hidden && !kick) { timer = setTimeout(function () { tick(true); }, 30000); return; }
+    post('/orders/sync/status', kick ? 'kick=1' : '').then(function (s) {
+      var running = show(s);
+      timer = setTimeout(function () { tick(!running); }, running ? 2000 : 30000);
+    }).catch(function () { if (!stopped) { timer = setTimeout(function () { tick(true); }, 60000); } });
+  }
+  var form = document.querySelector('[data-sync-form]');
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (btn) { btn.disabled = true; }
+      if (label) { label.innerHTML = '<span class="spin"></span> συγχρονισμός…'; }
+      post('/orders/sync').then(function (s) { show(s); clearTimeout(timer); timer = setTimeout(function () { tick(false); }, 1500); })
+        .catch(function () { form.submit(); });
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { tick(true); } });
+  tick(true);
+})();

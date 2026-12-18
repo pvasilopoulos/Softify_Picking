@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Core;
+
+use PDO;
+
+/** Λεπτό wrapper πάνω στο PDO (SQLite για τοπικά, MySQL για παραγωγή). */
+final class Db
+{
+    private function __construct(public readonly PDO $pdo, public readonly string $driver)
+    {
+    }
+
+    public static function connect(array $c): self
+    {
+        if (($c['driver'] ?? 'sqlite') === 'mysql') {
+            $m = $c['mysql'];
+            $pdo = new PDO("mysql:host={$m['host']};port={$m['port']};dbname={$m['database']};charset=utf8mb4", $m['username'], $m['password']);
+            $driver = 'mysql';
+        } else {
+            if (!extension_loaded('pdo_sqlite')) {
+                throw new \RuntimeException('Λείπει η επέκταση pdo_sqlite (php -d extension=pdo_sqlite …).');
+            }
+            $path = $c['sqlite'];
+            if (!is_dir(dirname($path))) {
+                mkdir(dirname($path), 0775, true);
+            }
+            $pdo = new PDO('sqlite:' . $path);
+            $pdo->exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
+            $driver = 'sqlite';
+        }
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        return new self($pdo, $driver);
+    }
+
+    public function run(string $sql, array $p = []): \PDOStatement
+    {
+        $st = $this->pdo->prepare($sql);
+        $st->execute(array_values($p) === $p ? $p : $p);
+        return $st;
+    }
+
+    public function all(string $sql, array $p = []): array
+    {
+        return $this->run($sql, $p)->fetchAll();
+    }
+
+    public function one(string $sql, array $p = []): ?array
+    {
+        $r = $this->run($sql, $p)->fetch();
+        return $r === false ? null : $r;
+    }
+
+    public function value(string $sql, array $p = []): mixed
+    {
+        $v = $this->run($sql, $p)->fetchColumn();
+        return $v === false ? null : $v;
+    }
+
+    public function column(string $sql, array $p = []): array
+    {
+        return $this->run($sql, $p)->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    public function insert(string $table, array $data): int
+    {
+        $cols = array_keys($data);
+        $this->run('INSERT INTO ' . $table . ' (' . implode(',', $cols) . ') VALUES (' . implode(',', array_fill(0, count($cols), '?')) . ')', array_values($data));
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    public function update(string $table, array $data, string $where, array $p = []): int
+    {
+        $set = implode(', ', array_map(static fn($c) => "$c = ?", array_keys($data)));
+        return $this->run("UPDATE $table SET $set WHERE $where", [...array_values($data), ...$p])->rowCount();
+    }
+
+    /** INSERT ή UPDATE με βάση το πρωτεύον κλειδί. */
+    public function upsert(string $table, array $data, array $keys): void
+    {
+        $cols = array_keys($data);
+        $ph = implode(',', array_fill(0, count($cols), '?'));
+        $upd = array_diff($cols, $keys);
+        if ($this->driver === 'mysql') {
+            $sql = "INSERT INTO $table (" . implode(',', $cols) . ") VALUES ($ph) ON DUPLICATE KEY UPDATE "
+                . implode(', ', array_map(static fn($c) => "$c = VALUES($c)", $upd));
+        } else {
+            $sql = "INSERT INTO $table (" . implode(',', $cols) . ") VALUES ($ph) ON CONFLICT(" . implode(',', $keys) . ') DO UPDATE SET '
+                . implode(', ', array_map(static fn($c) => "$c = excluded.$c", $upd));
+        }
+        $this->run($sql, array_values($data));
+    }
+
+    /** Συναλλαγή· στο SQLite με εγγυημένο κλείδωμα εγγραφής από την αρχή. */
+    public function tx(callable $fn): mixed
+    {
+        if ($this->driver === 'sqlite') {
+            $this->pdo->exec('BEGIN IMMEDIATE');
+        } else {
+            $this->pdo->beginTransaction();
+        }
+        try {
+            $r = $fn($this);
+            $this->pdo->exec('COMMIT');
+            return $r;
+        } catch (\Throwable $e) {
+            $this->pdo->exec('ROLLBACK');
+            throw $e;
+        }
+    }
+
+    public static function in(array $values): string
+    {
+        return $values ? implode(',', array_fill(0, count($values), '?')) : 'NULL';
+    }
+}

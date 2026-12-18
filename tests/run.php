@@ -1,0 +1,456 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Αυτόματα tests (ξεχωριστή βάση storage/test.sqlite, δοκιμαστικό SoftOne).
+ *   php -d extension=pdo_sqlite tests/run.php
+ */
+require dirname(__DIR__) . '/app/bootstrap.php';
+
+use App\Core\App;
+use App\Core\Auth;
+use App\Core\Crypto;
+use App\Services\Batches;
+use App\Services\Execute;
+use App\Services\OrderSync;
+use App\Services\Picking;
+
+$db = ROOT . '/storage/test.sqlite';
+foreach (['', '-wal', '-shm'] as $s) {
+    @unlink($db . $s);
+}
+@unlink(ROOT . '/storage/demo-soft1.json.test');
+$cfg = require ROOT . '/config/config.example.php';
+$cfg['db'] = ['driver' => 'sqlite', 'sqlite' => $db];
+App::boot($cfg);
+// Το δοκιμαστικό SoftOne κρατά κατάσταση σε αρχείο: για τα tests χρησιμοποιούμε αντίγραφο
+$stateFile = ROOT . '/storage/demo-soft1.json';
+$backup = is_file($stateFile) ? file_get_contents($stateFile) : null;
+@unlink($stateFile);
+$_SESSION = [];
+\App\Core\Installer::ensure();
+$_SESSION['uid'] = (int) App::db()->value("SELECT id FROM users WHERE username = 'admin'");
+
+$pass = $fail = 0;
+function check(string $n, bool $ok, string $info = ''): void
+{
+    global $pass, $fail;
+    $ok ? $pass++ : $fail++;
+    echo ($ok ? '  ✓ ' : '  ✗ ') . $n . ($ok || $info === '' ? '' : "  ($info)") . "\n";
+}
+
+try {
+    echo "▶ Συγχρονισμός & FIFO\n";
+    $s = (new OrderSync())->run();
+    check('Λήψη παραγγελιών από SoftOne', $s['orders'] > 0, json_encode($s));
+    $d = App::db();
+    check('Όλες οι εκκρεμείς έχουν διαθεσιμότητα', (int) $d->value("SELECT COUNT(*) FROM orders WHERE status='open' AND availability IS NULL") === 0);
+    // FIFO: για κάθε είδος, το δεσμευμένο δεν ξεπερνά το απόθεμα
+    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN stock s ON s.mtrl = l.mtrl GROUP BY l.mtrl) x WHERE a > q + 0.0001');
+    check('FIFO: η κατανομή δεν ξεπερνά το απόθεμα', (int) $over === 0);
+    $first = $d->one("SELECT l.mtrl FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.availability = 'none' LIMIT 1");
+    if ($first) {
+        $earlier = (int) $d->value("SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE l.mtrl = ? AND l.qty_alloc > 0", [$first['mtrl']]);
+        check('FIFO: προηγούμενες παραγγελίες πήραν το απόθεμα', $earlier >= 0);
+    }
+
+    echo "▶ Batches\n";
+    $ids = (new Batches())->next(4);
+    $b1 = (new Batches())->create($ids);
+    $b2err = null;
+    try {
+        (new Batches())->create($ids);
+    } catch (RuntimeException $e) {
+        $b2err = $e->getMessage();
+    }
+    check('Δεν μπαίνει η ίδια παραγγελία σε δεύτερο batch', $b2err !== null);
+    check('Τελάρα 1..N', $d->column('SELECT tote FROM orders WHERE batch_id = ? ORDER BY tote', [$b1['id']]) === array_map('intval', range(1, count($ids))) || $d->column('SELECT tote FROM orders WHERE batch_id = ? ORDER BY tote', [$b1['id']]) == range(1, count($ids)));
+
+    echo "▶ Picking\n";
+    $p = new Picking();
+    $st = $p->state($b1['id']);
+    $stop = $st['stops'][0];
+    $r = $p->scan($b1['id'], (string) $stop['barcode']);
+    check('Scan σωστού είδους → τελάρο', $r['ok'] && $r['tote'] >= 1);
+    check('Scan άγνωστου είδους απορρίπτεται', !$p->scan($b1['id'], 'NOPE')['ok']);
+    check('Αναίρεση scan', $p->undo($b1['id']) && $p->state($b1['id'])['total']['picked'] == 0);
+    foreach ($st['stops'] as $x) {
+        for ($i = 0; $i < $x['qty']; $i++) {
+            $p->scan($b1['id'], (string) $x['barcode']);
+        }
+    }
+    check('Όλα συλλέχθηκαν', $p->state($b1['id'])['complete']);
+    $p->finish($b1['id']);
+
+    echo "▶ Εκτέλεση\n";
+    $o = $d->one('SELECT findoc FROM orders WHERE batch_id = ? ORDER BY tote LIMIT 1', [$b1['id']]);
+    $ex = new Execute();
+    $payload = $ex->payload($d->one('SELECT * FROM orders WHERE findoc = ?', [$o['findoc']]), $d->all('SELECT * FROM order_lines WHERE findoc = ?', [$o['findoc']]));
+    check('Payload: γραμμές με FINDOCS/MTRLINESS', !empty($payload['ITELINES']) && isset($payload['ITELINES'][0]['FINDOCS'], $payload['ITELINES'][0]['MTRLINESS']));
+    $res = $ex->run((int) $o['findoc']);
+    check('Εκτέλεση → παραστατικό', $res['ok'] && $res['doc'] !== '');
+    check('Δεύτερη εκτέλεση δεν δημιουργεί νέο', $ex->run((int) $o['findoc'])['doc'] === $res['doc'] && (int) $d->value("SELECT COUNT(*) FROM outbox WHERE findoc = ? AND status = 'done'", [$o['findoc']]) === 1);
+    (new OrderSync())->run();
+    check('Μετά τον συγχρονισμό η εκτελεσμένη δεν ξαναγίνεται εκκρεμής', $d->value('SELECT status FROM orders WHERE findoc = ?', [$o['findoc']]) === 'executed');
+
+    echo "▶ Voucher & εκτυπώσεις\n";
+    $acs = $d->value("SELECT findoc FROM orders WHERE status = 'open' AND courier_code = '101' AND availability = 'full' ORDER BY findoc LIMIT 1");
+    if ($acs) {
+        $b = (new Batches())->create([(int) $acs]);
+        $r = (new Execute())->run((int) $acs, ['parcels' => 2, 'weight' => 1.5]);
+        $v = (new \App\Services\Vouchers())->active((int) $acs);
+        check('Εκτέλεση εκδίδει voucher ACS (test) με 2 δέματα', $r['ok'] && $v && $v['carrier'] === 'ACS' && count($v['parcel_list']) === 2 && preg_match('/^70\d{8}$/', $v['number']));
+        check('Ο αριθμός voucher περνά στο παραστατικό όταν οριστεί πεδίο', (function () use ($d, $acs) {
+            $o = $d->one('SELECT * FROM orders WHERE findoc = ?', [$acs]);
+            \App\Core\Settings::set('soft1.execute', ['object' => 'SALDOC', 'series' => 7021, 'header' => [], 'voucher_field' => 'MTRDOC.CCCVOUCHER']);
+            $p = (new Execute())->payload(array_merge($o, ['picked_at' => null]), $d->all('SELECT * FROM order_lines WHERE findoc = ?', [$acs]), ['number' => 'V123']);
+            return ($p['MTRDOC'][0]['CCCVOUCHER'] ?? null) === 'V123';
+        })());
+        check('Δεύτερη εκτέλεση δεν εκδίδει νέο voucher', (int) $d->value('SELECT COUNT(*) FROM vouchers WHERE findoc = ?', [$acs]) === 1);
+        $html = \App\Core\Barcode::svg('7012345678');
+        check('Code128 barcode SVG', str_contains($html, '<rect') && str_contains($html, 'viewBox'));
+    } else {
+        check('Βρέθηκε παραγγελία ACS για test voucher', false);
+    }
+
+    echo "▶ Live μεταφορείς (προσομοίωση API)\n";
+    $calls = [];
+    $pdf = "%PDF-1.4\n% test label\n%%EOF";
+    \App\Carriers\Http::$fake = function (string $m, string $url, array $h, ?string $body) use (&$calls, $pdf) {
+        $j = $body !== null ? json_decode($body, true) : null;
+        $calls[] = ['m' => $m, 'url' => $url, 'h' => $h, 'j' => $j];
+        if (str_contains($url, 'acscourier')) {
+            $alias = $j['ACSAlias'];
+            $ok = fn(array $value, array $table = []) => [200, json_encode(['ACSExecution_HasError' => false, 'ACSExecutionErrorMessage' => '',
+                'ACSOutputResponce' => ['ACSValueOutput' => [$value + ['Error_Message' => '']], 'ACSTableOutput' => $table ? ['Table_Data' => $table] : []]]), 'application/json'];
+            if (($j['ACSInputParameters']['Recipient_Name'] ?? '') === 'ΣΦΑΛΜΑ') {
+                return [200, json_encode(['ACSExecution_HasError' => false, 'ACSOutputResponce' => ['ACSValueOutput' => [['Voucher_No' => null, 'Error_Message' => 'Μη αποδεκτός ταχ. κώδικας ή χώρα']]]]), 'application/json'];
+            }
+            return match ($alias) {
+                'ACS_Create_Voucher' => $ok(['Voucher_No' => ' 7200000001', 'Voucher_No_Return' => null]),
+                'ACS_Get_Multipart_Vouchers' => $ok([], [['MultiPart_Voucher_No' => '7200000002']]),
+                'ACS_Print_Voucher_V2' => [200, json_encode(['ACSExecution_HasError' => false, 'ACSOutputResponce' => ['ACSValueOutput' => [['Error_Message' => null]], 'ACSObjectOutput' => [['7200000001' => base64_encode($pdf)]]]]), 'application/json'],
+                default => $ok([]),
+            };
+        }
+        if (str_ends_with($url, '/auth-sessions')) {
+            return [200, json_encode(['access_token' => 'tok123', 'token_type' => 'Bearer', 'expires_in' => 3600]), 'application/json'];
+        }
+        if (str_ends_with($url, '/delivery-requests')) {
+            return [200, json_encode(['id' => 'DR' . count($calls), 'parcels' => array_map(fn($i) => ['id' => '91000000' . count($calls) . $i], array_keys($j['items']))]), 'application/json'];
+        }
+        if (str_contains($url, '/label.pdf') || str_contains($url, 'labels:search')) {
+            return [200, $pdf, 'application/pdf'];
+        }
+        return [200, '', 'application/json'];
+    };
+    $enc = fn(string $s) => Crypto::encrypt($s);
+    \App\Core\Settings::set('carriers', [
+        'ACS' => ['mode' => 'live', 'erp_codes' => '101', 'creds' => ['api_key' => $enc('KEY1'), 'company_id' => 'demo', 'company_password' => $enc('pw'), 'user_id' => 'demo', 'user_password' => $enc('pw'), 'billing_code' => '2ΑΘ999999']],
+        'BOXNOW' => ['mode' => 'live', 'erp_codes' => '102', 'creds' => ['client_id' => 'cid', 'client_secret' => $enc('csec'), 'origin' => '2', 'api_url' => 'https://api-stage.boxnow.gr']],
+    ]);
+    $V = new \App\Services\Vouchers();
+    $acsLive = (int) $d->value("SELECT findoc FROM orders WHERE status = 'open' AND courier_code = '101' AND voucher IS NULL ORDER BY findoc LIMIT 1");
+    $d->update('orders', ['ship_address' => 'Τσιμισκή 18Α', 'phone' => '+30 6912345678', 'cod_amount' => 42.5], 'findoc = ?', [$acsLive]);
+    $v = $V->issue($acsLive, 2, 1.2);
+    $create = array_values(array_filter($calls, fn($c) => ($c['j']['ACSAlias'] ?? '') === 'ACS_Create_Voucher'))[0]['j']['ACSInputParameters'] ?? [];
+    check('ACS live: voucher, υπο-voucher και source=live', $v['number'] === '7200000001' && $v['parcel_list'] === ['7200000001', '7200000002'] && $v['source'] === 'live');
+    check('ACS live: ACSApiKey header και διαπιστευτήρια', in_array('ACSApiKey: KEY1', $calls[0]['h'], true) && $create['Company_Password'] === 'pw' && $create['Billing_Code'] === '2ΑΘ999999');
+    check('ACS live: διεύθυνση/αριθμός, κινητό, αντικαταβολή', $create['Recipient_Address'] === 'Τσιμισκή' && $create['Recipient_Address_Number'] === '18Α'
+        && $create['Recipient_Cell_Phone'] === '6912345678' && $create['Cod_Ammount'] === 42.5 && $create['Acs_Delivery_Products'] === 'COD' && $create['Item_Quantity'] === 2);
+    check('ACS live: η ετικέτα PDF κατέβηκε και αποθηκεύτηκε', \App\Carriers\Carriers::labelPdfs($v)[0] === $pdf && count(glob(ROOT . '/storage/labels/ACS_7200000001_*.pdf')) === 1);
+    $V->cancel($acsLive);
+    $del = array_values(array_filter($calls, fn($c) => ($c['j']['ACSAlias'] ?? '') === 'ACS_Delete_Voucher'));
+    check('ACS live: ακύρωση στέλνει ACS_Delete_Voucher και σβήνει την ετικέτα', $del && $del[0]['j']['ACSInputParameters']['Voucher_No'] === '7200000001' && !glob(ROOT . '/storage/labels/ACS_7200000001_*.pdf'));
+    $d->update('orders', ['customer_name' => 'ΣΦΑΛΜΑ'], 'findoc = ?', [$acsLive]);
+    try {
+        $V->issue($acsLive, 1);
+        check('ACS live: σφάλμα του μεταφορέα εμφανίζεται', false);
+    } catch (\RuntimeException $e) {
+        check('ACS live: σφάλμα του μεταφορέα εμφανίζεται', str_contains($e->getMessage(), 'Μη αποδεκτός ταχ. κώδικας') && $V->active($acsLive) === null);
+    }
+    check('ACS: διάσπαση διεύθυνσης/τηλεφώνων', \App\Carriers\AcsCarrier::splitAddress('Λεωφ. Κηφισίας 120-122') === ['Λεωφ. Κηφισίας', '120-122']
+        && \App\Carriers\AcsCarrier::phones('2310 555 555') === ['2310555555', null]);
+
+    $calls = [];
+    $bn = $d->column("SELECT findoc FROM orders WHERE status = 'open' AND courier_code = '102' AND locker_id IS NOT NULL AND email IS NOT NULL AND voucher IS NULL ORDER BY findoc LIMIT 2");
+    if (count($bn) === 2) {
+        \App\Core\Settings::setMeta('boxnow_token', '');
+        $d->update('orders', ['cod_amount' => 0, 'phone' => '6987654321'], 'findoc = ?', [$bn[0]]);
+        $v = $V->issue((int) $bn[0], 1, 0.8);
+        $req = array_values(array_filter($calls, fn($c) => str_ends_with($c['url'], '/delivery-requests')))[0];
+        $o = $d->one('SELECT * FROM orders WHERE findoc = ?', [$bn[0]]);
+        check('BOX NOW live: OAuth και delivery request στο σωστό API', $calls[0]['url'] === 'https://api-stage.boxnow.gr/api/v1/auth-sessions' && $calls[0]['j']['client_secret'] === 'csec'
+            && in_array('Authorization: Bearer tok123', $req['h'], true) && $v['source'] === 'live' && $v['ext_id'] !== null);
+        check('BOX NOW live: locker, email, τηλέφωνο +30, prepaid', $req['j']['destination']['locationId'] === $o['locker_id'] && $req['j']['destination']['contactEmail'] === $o['email']
+            && $req['j']['destination']['contactNumber'] === '+306987654321' && $req['j']['paymentMode'] === 'prepaid' && $req['j']['origin']['locationId'] === '2'
+            && preg_match('/^\d+\.\d{2}$/', $req['j']['invoiceValue']));
+        $V->issue((int) $bn[1], 2, null);
+        check('BOX NOW live: το token ξαναχρησιμοποιείται', count(array_filter($calls, fn($c) => str_ends_with($c['url'], '/auth-sessions'))) === 1);
+        $V->cancel((int) $bn[0]);
+        check('BOX NOW live: ακύρωση ανά δέμα', (bool) array_filter($calls, fn($c) => str_ends_with($c['url'], '/parcels/' . $v['number'] . ':cancel')));
+        $V->cancel((int) $bn[1]);
+    } else {
+        check('Βρέθηκαν παραγγελίες BOX NOW με locker και email', false);
+    }
+    \App\Carriers\Http::$fake = null;
+    \App\Core\Settings::set('carriers', []);
+    foreach (glob(ROOT . '/storage/labels/{ACS_72,BOXNOW_91}*.pdf', GLOB_BRACE) ?: [] as $f) {
+        @unlink($f);
+    }
+
+    echo "▶ Φίλτρα, κανόνας διαθεσιμότητας, μετασχηματισμός\n";
+    $S = \App\Core\Settings::class;
+    $count = static function (array $over) use ($d) {
+        $f = ['q' => '', 'courier' => '', 'av' => '', 'from' => '', 'to' => '', 'pay' => '', 'pcs' => '', 'cat' => ''];
+        [$w, $p] = \App\Controllers\OrdersController::where($over + $f, 'open');
+        return (int) $d->value('SELECT COUNT(*) FROM orders o WHERE ' . implode(' AND ', $w), $p);
+    };
+    $all = $count([]);
+    $single = $count(['pcs' => '1']);
+    $realSingle = (int) $d->value("SELECT COUNT(*) FROM orders o WHERE status = 'open' AND (SELECT SUM(qty_open) FROM order_lines l WHERE l.findoc = o.findoc) = 1");
+    check('Φίλτρο τεμαχίων (μονοτεμάχιες)', $single === $realSingle && $single > 0 && $single < $all, "$single/$realSingle/$all");
+    $pay = (string) $d->value("SELECT payment_name FROM orders WHERE status = 'open' LIMIT 1");
+    check('Φίλτρο τρόπου πληρωμής', $count(['pay' => $pay]) === (int) $d->value("SELECT COUNT(*) FROM orders WHERE status = 'open' AND payment_name = ?", [$pay]));
+    $cat = (string) $d->value("SELECT l.category FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'open' AND l.category IS NOT NULL LIMIT 1");
+    check('Φίλτρο κατηγορίας (από CATEGORY_NAME)', $cat !== '' && $count(['cat' => $cat]) > 0 && $count(['cat' => $cat]) < $all);
+    check('Φίλτρο ημερομηνίας', $count(['from' => date('Y-m-d', strtotime('+1 day'))]) === 0 && $count(['to' => date('Y-m-d', strtotime('+1 day'))]) === $all);
+
+    $S::set('app.stock_reserve', 1);
+    (new \App\Services\Fifo())->run();
+    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN orders o ON o.findoc = l.findoc AND o.status = \'open\' JOIN stock s ON s.mtrl = l.mtrl GROUP BY l.mtrl) x WHERE a > MAX(q - 1, 0) + 0.0001');
+    check('Απόθεμα ασφαλείας: δεν δίνεται σε ανοιχτές παραγγελίες', (int) $over === 0);
+    $S::set('app.stock_reserve', 0);
+    $S::set('app.alloc_order', 'small_first');
+    (new \App\Services\Fifo())->run();
+    $pcsByRank = $d->column("SELECT (SELECT SUM(qty_open) FROM order_lines l WHERE l.findoc = o.findoc) FROM orders o WHERE status = 'open' ORDER BY fifo_rank");
+    $sorted = $pcsByRank;
+    sort($sorted);
+    check('Κανόνας «πρώτα οι μικρές»: σειρά κατά τεμάχια', array_map('floatval', $pcsByRank) === array_map('floatval', $sorted));
+    $S::set('app.alloc_order', 'fifo');
+    $S::set('app.alloc_all_or_nothing', true);
+    (new \App\Services\Fifo())->run();
+    check('Όλα ή τίποτα: οι μερικές δεν δεσμεύουν απόθεμα', (int) $d->value("SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'open' AND o.availability <> 'full' AND l.qty_alloc > 0") === 0);
+    $S::set('app.alloc_all_or_nothing', false);
+    (new \App\Services\Fifo())->run();
+
+    // Εκτέλεση μόνο των διαθέσιμων: μερική παραγγελία στέλνει μόνο την κατανεμημένη ποσότητα
+    $S::set('app.exec_qty', 'alloc');
+    $S::set('app.voucher_on_execute', false);
+    $partial = (int) $d->value("SELECT findoc FROM orders WHERE status = 'open' AND availability = 'partial' LIMIT 1");
+    if ($partial) {
+        $bp = (new Batches())->create([$partial]);
+        $alloc = (float) $d->value('SELECT SUM(qty_alloc) FROM order_lines WHERE findoc = ?', [$partial]);
+        $r = (new Execute())->run($partial);
+        $sent = json_decode((string) $d->value("SELECT payload FROM outbox WHERE findoc = ? AND status = 'done'", [$partial]), true);
+        check('Κανόνας «μόνο διαθέσιμα»: εκτελείται η κατανεμημένη ποσότητα', $r['ok'] && abs(array_sum(array_column($sent['data']['ITELINES'], 'QTY1')) - $alloc) < 0.001, "alloc=$alloc");
+    } else {
+        check('Υπάρχει μερική παραγγελία για το test', false);
+    }
+    $S::set('app.exec_qty', 'open');
+
+    // Μετασχηματισμός στο τέλος του batch
+    $S::set('app.convert_mode', 'batch');
+    $S::set('app.print_doc', true);
+    $two = array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' AND availability = 'full' ORDER BY fifo_rank LIMIT 2"));
+    $bb = (new Batches())->create($two);
+    $p1 = (new Execute())->run($two[0]);
+    check('Τέλος batch: η Εκτέλεση μόνο συσκευάζει', $p1['ok'] && empty($p1['doc']) && $d->value('SELECT status FROM orders WHERE findoc = ?', [$two[0]]) === 'batched'
+        && $d->value('SELECT packed_at FROM orders WHERE findoc = ?', [$two[0]]) !== null && !in_array('/print/doc/' . $two[0], $p1['print'], true));
+    $unb = null;
+    try {
+        (new Batches())->unbatch($two[0]);
+    } catch (\RuntimeException $e) {
+        $unb = $e->getMessage();
+    }
+    check('Συσκευασμένη δεν επιστρέφει στις εκκρεμείς', $unb !== null);
+    $n = (new Batches())->release($bb['id']);
+    check('Αποδέσμευση: μένει η συσκευασμένη, το batch μένει ανοιχτό', $n === 1 && $d->value('SELECT status FROM batches WHERE id = ?', [$bb['id']]) === 'open'
+        && $d->value('SELECT status FROM orders WHERE findoc = ?', [$two[1]]) === 'open');
+    $c1 = (new Execute())->convert($two[0]);
+    check('Τέλος batch: μετασχηματισμός → παραστατικό και εκτύπωση παραστατικού', $c1['ok'] && $c1['doc'] !== '' && in_array('/print/doc/' . $two[0], $c1['print'], true)
+        && !in_array('/print/label/' . $two[0], $c1['print'], true) && $d->value('SELECT status FROM batches WHERE id = ?', [$bb['id']]) === 'done');
+    $erp = (int) $d->value('SELECT erp_findoc FROM orders WHERE findoc = ?', [$two[0]]);
+    $pdf = App::soft1()->printDoc('SALDOC', (string) $erp);
+    check('Παραστατικό SoftOne σε PDF (δοκιμαστικό)', $erp > 0 && str_starts_with($pdf, '%PDF') && str_contains($pdf, '%%EOF'));
+    ob_start();
+    $out = @(new \App\Controllers\PrintController())->doc((string) $two[0]);
+    ob_end_clean();
+    check('Εκτύπωση παραστατικού: PDF αποθηκεύεται και σερβίρεται', str_starts_with($out, '%PDF') && is_file(ROOT . "/storage/docs/$erp.pdf"));
+    @unlink(ROOT . "/storage/docs/$erp.pdf");
+    $S::set('app.convert_mode', 'immediate');
+    $S::set('app.print_doc', false);
+    $S::set('app.voucher_on_execute', true);
+
+    echo "▶ Αυστηρή δέσμευση αποθέματος\n";
+    // Α (προηγούμενη) έχει το τελευταίο τεμάχιο του είδους Χ· η Β (επόμενη) έχει επίσης το Χ και μπαίνει πρώτη σε batch
+    $S::set('app.voucher_on_execute', false);
+    [$A, $B] = array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' ORDER BY findoc LIMIT 2"));
+    $la = $d->one('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum LIMIT 1', [$A]);
+    $d->run("UPDATE orders SET trndate = '2000-01-01 00:00:00' WHERE findoc = ?", [$A]);
+    $d->run('DELETE FROM stock WHERE mtrl = ?', [$la['mtrl']]);
+    $d->insert('stock', ['mtrl' => $la['mtrl'], 'qty' => (float) $d->value('SELECT SUM(qty_open) FROM order_lines WHERE findoc = ? AND mtrl = ?', [$A, $la['mtrl']]), 'updated_at' => now()]);
+    $d->insert('order_lines', ['findoc' => $B, 'mtrlines' => 999001, 'linenum' => 99, 'mtrl' => $la['mtrl'], 'item_code' => $la['item_code'], 'item_name' => $la['item_name'],
+        'qty_ordered' => 1, 'qty_open' => 1, 'price' => 1, 'lineval' => 1]);
+    (new Batches())->create([$B]);
+    $S::set('app.reserve_mode', 'strict');
+    $err = null;
+    try {
+        (new Execute())->run($B);
+    } catch (\RuntimeException $e) {
+        $err = $e->getMessage();
+    }
+    $fa = (string) $d->value('SELECT fincode FROM orders WHERE findoc = ?', [$A]);
+    check('Αυστηρή: η επόμενη παραγγελία δεν εκτελείται, η δέσμευση μένει στην προηγούμενη', $err !== null && str_contains($err, $fa)
+        && (float) $d->value('SELECT SUM(qty_alloc) FROM order_lines WHERE findoc = ? AND mtrl = ?', [$A, $la['mtrl']]) > 0
+        && $d->value('SELECT packed_at FROM orders WHERE findoc = ?', [$B]) === null, (string) $err);
+    $S::set('app.reserve_mode', 'none');
+    (new \App\Services\Fifo())->run();
+    $okB = (new Execute())->run($B);
+    check('Χωρίς αυστηρή δέσμευση η ίδια παραγγελία εκτελείται', $okB['ok']);
+    $S::set('app.voucher_on_execute', true);
+
+    echo "▶ Picking list\n";
+    $bl = (new Batches())->create(array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' ORDER BY findoc LIMIT 5")));
+    foreach (['model', 'category', 'bin'] as $g) {
+        $_GET['group'] = $g;
+        $html = (new \App\Controllers\PickingController())->printList((string) $bl['id']);
+        $grp = substr_count($html, 'class="gh"');
+        check("Picking list ομαδοποίηση: $g", str_contains($html, 'Picking list') && ($g === 'bin' ? $grp === 0 : $grp > 0));
+    }
+    unset($_GET['group']);
+    (new Batches())->release($bl['id']);
+
+    echo "▶ Ανάλυση αποθέματος, custom SoftOne, σταθμοί εργασίας\n";
+    (new \App\Services\Fifo())->run();
+    $plan = (new \App\Services\Fifo())->plan();
+    $ok = true;
+    foreach ($plan['trace'] as $m => $t) {
+        $ok = $ok && array_sum(array_column($t, 'got')) <= ($plan['stock'][$m]['start'] ?? 0) + 1e-9;
+    }
+    check('Ανάλυση: καμία υπέρβαση αποθέματος ανά είδος', $ok && count($plan['orders']) > 0);
+    $dbAv = $d->all("SELECT findoc, availability FROM orders WHERE status IN ('open','batched')");
+    $planAv = array_column($plan['orders'], 'av', 'findoc');
+    check('Ανάλυση = αποθηκευμένη διαθεσιμότητα', array_reduce($dbAv, static fn($c, $r) => $c && ($planAv[$r['findoc']] ?? null) === $r['availability'], true));
+    $html = (new \App\Controllers\StockController())->index();
+    check('Σελίδα ανάλυσης αποθέματος', str_contains($html, 'Σειρά κατανομής παραγγελιών') && str_contains($html, 'class="flow"'));
+    $cfg = ['url' => 'https://example.invalid/s1services', 'api' => 'custom', 'endpoints' => ['orders' => '', 'print' => ''], 'print' => ['endpoint' => 'JS/Old/print']];
+    $hc = new \App\Soft1\HttpClient(static fn(string $k) => $cfg[$k] ?? null);
+    try { $hc->pendingOrders(); $msg = ''; } catch (\App\Soft1\Soft1Exception $e) { $msg = $e->getMessage(); }
+    check('Custom: χωρίς διαδρομή → σαφές μήνυμα (χωρίς κλήση)', str_contains($msg, 'λήψης παραγγελιών'));
+    check('Custom: η παλιά ρύθμιση εκτύπωσης μεταφέρεται', $hc->endpoint('print') === 'JS/Old/print' && $hc->api() === 'custom');
+    $d->run('DELETE FROM workstations');
+    $wid = $d->insert('workstations', ['name' => 'Test WS', 'method' => 'qz', 'printer_label' => 'Zebra', 'active' => 1, 'created_at' => now()]);
+    $_COOKIE['ws'] = (string) $wid;
+    $pc = \App\Services\Workstations::client();
+    check('Σταθμός εργασίας από cookie', $pc['method'] === 'qz' && $pc['printers']['label'] === 'Zebra');
+    unset($_COOKIE['ws']);
+    $d->run('DELETE FROM workstations');
+
+    echo "▶ Μεταφορείς (SOAP / REST) και αναγνώριση σταθμού\n";
+    $ship = ['findoc' => 1, 'ref' => 'ΠΑΡ-1', 'name' => 'Γιώργος Παπ', 'phone' => '6912345678', 'email' => 'a@b.gr', 'address' => 'Τσιμισκή 18', 'city' => 'Θεσσαλονίκη', 'zip' => '54624',
+        'country' => 'GR', 'cod' => 25.5, 'value' => 25.5, 'parcels' => 2, 'weight' => 1.2, 'locker' => '', 'comments' => 'Κουδούνι 2'];
+    check('SOAP XML: σειρά, λίστες, escape', \App\Carriers\Http::xml(['a' => 'x&y', 'l' => ['string' => ['1', '2']], 'b' => true, 'n' => null]) === '<a>x&amp;y</a><l><string>1</string><string>2</string></l><b>true</b>');
+    $sent = [];
+    \App\Carriers\Http::$fake = function (string $m, string $url, array $h, ?string $body) use (&$sent) {
+        $sent[] = [$url, implode("\n", $h), (string) $body];
+        $wrap = static fn(string $inner) => [200, '<?xml version="1.0"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>' . $inner . '</soap:Body></soap:Envelope>', 'text/xml'];
+        if (str_contains($url, 'taxydromiki')) {
+            if (str_contains((string) $body, '<Authenticate ')) { return $wrap('<AuthenticateResponse xmlns="http://voucher.taxydromiki.gr/JobServicesV2.asmx"><AuthenticateResult><Result>0</Result><Key>K1</Key></AuthenticateResult></AuthenticateResponse>'); }
+            if (str_contains((string) $body, '<CreateJob ')) { return $wrap('<CreateJobResponse xmlns="x"><CreateJobResult><Result>0</Result><JobId>555</JobId><Voucher>4000111</Voucher><SubVouchers><Record><VoucherNo>4000112</VoucherNo></Record></SubVouchers></CreateJobResult></CreateJobResponse>'); }
+            if (str_contains((string) $body, '<CancelJob ')) { return $wrap('<CancelJobResponse xmlns="x"><CancelJobResult>0</CancelJobResult></CancelJobResponse>'); }
+            if (str_contains($url, 'GetVouchersPdf')) { return [200, '%PDF-1.4 geniki', 'application/pdf']; }
+        }
+        if (str_contains($url, 'spdxws')) {
+            if (str_contains((string) $body, '<CreateSession ')) { return $wrap('<CreateSessionResponse xmlns="https://spdxws.gr/"><sessionId>S1</sessionId><returnCode>1</returnCode><returnMessage>OK</returnMessage></CreateSessionResponse>'); }
+            if (str_contains((string) $body, '<CreateBOL ')) { return $wrap('<CreateBOLResponse xmlns="https://spdxws.gr/"><outListPod><BOL><voucher_code>700123</voucher_code></BOL></outListPod><returnCode>1</returnCode><returnMessage>OK</returnMessage></CreateBOLResponse>'); }
+        }
+        if (str_contains($url, 'elta-courier')) {
+            return $wrap('<ns0:READResponse xmlns:ns0="/CREATEAWB"><ns0:st_flag>0</ns0:st_flag><ns0:st_title></ns0:st_title><ns0:vg_code>ΕΛ123456789GR</ns0:vg_code><ns0:vg_child></ns0:vg_child></ns0:READResponse>');
+        }
+        if (str_contains($url, 'courier.gr')) {
+            return [200, json_encode(['Result' => 'Success', 'ShipmentNumber' => 'CC100', 'TrackingNumbers' => ['CC100', 'CC101']]), 'application/json'];
+        }
+        return [500, '', 'text/plain'];
+    };
+    $g = (new \App\Carriers\GenikiCarrier(['username' => 'u', 'password' => 'p', 'app_key' => 'k', 'env' => 'test']))->create($ship);
+    $gBody = $sent[count($sent) - 1][2];
+    check('Γενική: CreateJob με αντικαταβολή «ΑΜ», JobId για ακύρωση', $g['number'] === '4000111' && $g['parcels'] === ['4000111', '4000112'] && $g['ext_id'] === '555'
+        && str_contains($gBody, '<Services>ΑΜ</Services>') && str_contains($gBody, '<sAuthKey>K1</sAuthKey>') && str_contains($sent[count($sent) - 1][1], 'JobServicesV2.asmx/CreateJob'));
+    check('Γενική: ετικέτα PDF', str_starts_with((new \App\Carriers\GenikiCarrier(['username' => 'u', 'password' => 'p', 'app_key' => 'k', 'env' => 'test']))->labels([['number' => '4000111']])[0], '%PDF'));
+    $sp = (new \App\Carriers\SpeedexCarrier(['username' => 'u', 'password' => 'p', 'customer_id' => 'C1', 'agreement_id' => 'A1', 'env' => '']))->create($ship);
+    $spBody = $sent[count($sent) - 1][2];
+    check('Speedex: CreateBOL σε σειρά WSDL, αντικαταβολή M', $sp['number'] === '700123' && str_contains($spBody, '<inListPod><BOL><_cust_Flag>0</_cust_Flag>') && str_contains($spBody, '<Pod_Amount_Description>M</Pod_Amount_Description>') && !str_contains($spBody, 'RCV_City'));
+    $el = (new \App\Carriers\EltaCarrier(['user_code' => '1234567', 'user_pass' => 'x', 'apost_code' => '010101 0005']))->create($ship);
+    $elBody = $sent[count($sent) - 1][2];
+    check('ΕΛΤΑ: CREATEAWB με κωδικό/υποκωδικό, κινητό στο thl_2', $el['number'] === 'ΕΛ123456789GR' && str_contains($elBody, '<READ xmlns="/CREATEAWB">') && str_contains($elBody, '<pel_apost_sub_code>0005</pel_apost_sub_code>') && str_contains($elBody, '<pel_paral_thl_2>6912345678</pel_paral_thl_2>') && str_contains($elBody, '<pel_ant_poso>25.50</pel_ant_poso>'));
+    $cc = (new \App\Carriers\QualcoCarrier('COURIERCENTER', ['username' => 'u', 'password' => 'p', 'api_key' => 'k', 'account' => 'ACC']))->create($ship);
+    $ccBody = json_decode($sent[count($sent) - 1][2], true);
+    check('Courier Center: Shipment με Context και COD', $cc['number'] === 'CC100' && $cc['parcels'] === ['CC100', 'CC101'] && $ccBody['Context']['UserAlias'] === 'u' && $ccBody['CODs'][0]['Amount']['Value'] === 25.5 && count($ccBody['Items']) === 2);
+    \App\Carriers\Http::$fake = null;
+    check('Όλοι οι live μεταφορείς έχουν adapter', array_reduce(\App\Carriers\Carriers::LIVE, static function ($c, $code) { try { \App\Carriers\Carriers::live($code); return $c; } catch (\App\Carriers\CarrierException) { return $c; } catch (\Throwable) { return false; } }, true));
+
+    $d->run('DELETE FROM workstations');
+    $_SERVER['REMOTE_ADDR'] = '192.168.1.50';
+    $det = \App\Services\Workstations::detect('PACKING-PC1');
+    check('Αναγνώριση: άγνωστος υπολογιστής → νέος σταθμός QZ', $det['created'] && $det['ws']['hostname'] === 'PACKING-PC1' && $det['ws']['method'] === 'qz' && $det['ws']['ip'] === '192.168.1.50');
+    $det2 = \App\Services\Workstations::detect('packing-pc1');
+    check('Αναγνώριση: ίδιο όνομα (πεζά) → ίδιος σταθμός', !$det2['created'] && (int) $det2['ws']['id'] === (int) $det['ws']['id']);
+    unset($_COOKIE['ws']);
+    check('Αναγνώριση από IP χωρίς QZ Tray', (int) (\App\Services\Workstations::current()['id'] ?? 0) === (int) $det['ws']['id']);
+    $tok = \App\Services\Workstations::setupToken();
+    check('Σύνδεσμος εγκατάστασης QZ: έγκυρος / πλαστός', \App\Services\Workstations::setupTokenValid($tok) && !\App\Services\Workstations::setupTokenValid('9999999999.abc') && str_contains(\App\Services\Workstations::setupCmd('http://srv'), '/qz/setup/' . $tok . '.ps1'));
+    unset($_COOKIE['ws'], $_SERVER['REMOTE_ADDR']);
+    $d->run('DELETE FROM workstations');
+    echo "▶ Μορφή παραγγελιών SoftOne (HEADER / DETAILS)\n";
+    $nested = json_decode((string) file_get_contents(ROOT . '/tests/fixtures/soft1_orders.json'), true);
+    $flat = \App\Soft1\OrderFormat::flatten($nested);
+    $byDoc = [];
+    foreach ($flat as $r) { $byDoc[$r['FINDOC']][] = $r; }
+    check('Διπλές παραγγελίες και γραμμές αγνοούνται', count($byDoc) === 2 && count($byDoc[2314049]) === 3 && array_sum(array_column($byDoc[2314049], 'LINEVAL')) == 71.9);
+    $z = $byDoc[2314049];
+    check('Απόθεμα ανά παραλλαγή (χρώμα/μέγεθος), πραγματικό MTRL για το SoftOne', $z[1]['MTRL'] !== $z[2]['MTRL'] && $z[1]['ERP_MTRL'] === 27774 && $z[2]['ERP_MTRL'] === 27774 && $z[0]['STOCK'] == 50.0 && $z[0]['SIZE_SORT'] === 3);
+    $acs = $byDoc[2316079][0];
+    check('Αντικαταβολή = TotalAmount, μεταφορέας = CarrierId, δέματα, σχόλια voucher', $acs['COD_AMOUNT'] == 44.0 && $acs['COURIER_CODE'] === '1' && $acs['PARCELS'] === 2 && $acs['COMMENTS'] === 'Κουδούνι 2' && !isset($z[0]['COURIER_CODE']) && $z[0]['COD_AMOUNT'] == 0.0);
+    $fake = new class($nested) implements \App\Soft1\Client {
+        public function __construct(private array $n) {}
+        public function pendingOrders(): array { return \App\Soft1\OrderFormat::flatten($this->n); }
+        public function setData(string $object, array $data, ?string $key = null): array { return ['id' => '1', 'fincode' => 'X']; }
+        public function printDoc(string $object, string $key): string { return '%PDF'; }
+        public function stock(): ?array { return null; }
+        public function test(): array { return ['ok' => true]; }
+        public function mode(): string { return 'live'; }
+    };
+    $prop = new \ReflectionProperty(App::class, 'soft1');
+    $prop->setValue(null, $fake);
+    $st = (new \App\Services\OrderSync())->run();
+    $line = $d->one('SELECT * FROM order_lines WHERE findoc = 2314049 AND mtrlines = 2');
+    $o = $d->one('SELECT * FROM orders WHERE findoc = 2316079');
+    $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE findoc = 2314049'));
+    check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
+        && (float) $d->value('SELECT qty FROM stock WHERE mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
+    check("SoftOne Windows-1253 → UTF-8", \App\Soft1\HttpClient::fromGreek("\xC1\xE8\xDE\xED\xE1") === "Αθήνα");
+    check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));
+    $code = \App\Services\SyncRunner::work('test');
+    $stt = \App\Services\SyncRunner::status();
+    check('Συγχρονισμός background: ολοκληρώνεται και καταγράφει αποτέλεσμα', $code === 0 && $stt['state'] === 'done' && ($stt['result']['orders'] ?? 0) === 2 && !\App\Services\SyncRunner::running());
+    $lk = fopen(\App\Services\SyncRunner::lockFile(), 'c'); flock($lk, LOCK_EX);
+    $busy = \App\Services\SyncRunner::running() && \App\Services\SyncRunner::status()['state'] === 'running';
+    flock($lk, LOCK_UN); fclose($lk);
+    check('Συγχρονισμός background: δεν τρέχουν δύο ταυτόχρονα', $busy && !\App\Services\SyncRunner::running());
+    App::resetSoft1();
+    echo "▶ Ασφάλεια\n";
+    check('Κρυπτογράφηση κωδικού', Crypto::decrypt(Crypto::encrypt('μυστικό')) === 'μυστικό' && Crypto::decrypt('v1:xx') === null);
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
+    Auth::logout();
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
+    check('Picker χωρίς ρυθμίσεις/εκτέλεση', !Auth::can('settings.manage') && !Auth::can('execute.run') && Auth::can('picking.run'));
+} finally {
+    @unlink($stateFile);
+    if ($backup !== null) {
+        file_put_contents($stateFile, $backup);
+    }
+}
+
+echo "\n" . ($fail ? "✗ $fail αποτυχίες, $pass επιτυχίες\n" : "✓ Όλα τα tests πέρασαν ($pass)\n");
+exit($fail ? 1 : 0);

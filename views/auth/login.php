@@ -1,0 +1,40 @@
+<div class="auth">
+  <div class="auth-art">
+    <div class="brand" style="padding:0"><span class="brand-mark"><?= icon('box', 18) ?></span><span>MYS Picking<small>Διεκπεραίωση παραγγελιών</small></span></div>
+    <div>
+      <h2>Από την παραγγελία στο δέμα, χωρίς χαμένα βήματα.</h2>
+      <p>Συνδεδεμένο απευθείας με το SoftOne: παραγγελίες σε πραγματικό χρόνο, FIFO στο απόθεμα, picking με scanner και εκτέλεση με ένα κλικ.</p>
+      <div style="margin-top:24px">
+        <div class="feat"><i><?= icon('sync', 15) ?></i> Συγχρονισμός με SoftOne Web Services</div>
+        <div class="feat"><i><?= icon('scan', 15) ?></i> Scan σε PC, κινητό και PDA</div>
+        <div class="feat"><i><?= icon('zap', 15) ?></i> Εκτέλεση → παραστατικό → voucher → εκτύπωση</div>
+      </div>
+    </div>
+    <small style="color:#6b74a6">© <?= date('Y') ?> MYS</small>
+  </div>
+  <div class="auth-form">
+    <form class="auth-box" method="post" action="/login" autocomplete="off">
+      <?= csrf_field() ?>
+      <h1>Καλώς ήρθατε</h1>
+      <div class="muted">Συνδεθείτε για να συνεχίσετε</div>
+      <?php foreach (flashes() as [$t, $m]): ?><div class="flash <?= e($t) ?>" style="margin-top:16px"><?= icon($t === 'error' ? 'alert' : 'check', 16) ?><?= e($m) ?></div><?php endforeach; ?>
+      <div class="seg" role="tablist">
+        <label><input type="radio" name="mode" value="password" <?= $mode !== 'pin' ? 'checked' : '' ?>>Κωδικός</label>
+        <label><input type="radio" name="mode" value="pin" <?= $mode === 'pin' ? 'checked' : '' ?>>PIN</label>
+      </div>
+      <label class="field"><span>Όνομα χρήστη</span><input class="input" name="username" value="<?= e($username) ?>" required autofocus autocapitalize="none"></label>
+      <label class="field"><span id="secretLabel"><?= $mode === 'pin' ? 'PIN' : 'Κωδικός' ?></span><input class="input" type="password" name="secret" required <?= $mode === 'pin' ? 'inputmode="numeric"' : '' ?>></label>
+      <button class="btn primary lg" style="width:100%;margin-top:6px">Σύνδεση <?= icon('arrow-r', 17) ?></button>
+    </form>
+  </div>
+</div>
+<script>
+document.querySelectorAll('input[name=mode]').forEach(function (r) {
+  r.addEventListener('change', function () {
+    var pin = r.value === 'pin', s = document.querySelector('input[name=secret]');
+    document.getElementById('secretLabel').textContent = pin ? 'PIN' : 'Κωδικός';
+    if (pin) { s.setAttribute('inputmode', 'numeric'); } else { s.removeAttribute('inputmode'); }
+    s.value = ''; s.focus();
+  });
+});
+</script>

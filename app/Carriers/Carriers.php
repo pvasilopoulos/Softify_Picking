@@ -1,0 +1,173 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Carriers;
+
+use App\Core\App;
+use App\Core\Crypto;
+use App\Core\Settings;
+
+/**
+ * Μεταφορείς: ποιος κωδικός τρόπου αποστολής του SoftOne (SHIPMENT) πάει σε ποιον μεταφορέα,
+ * σε ποια λειτουργία (test / live / χειροκίνητο voucher) και με ποια στοιχεία σύνδεσης.
+ */
+final class Carriers
+{
+    private const ENV = ['' => 'Production', 'test' => 'Test / δοκιμαστικό'];
+
+    /** code => [όνομα, χρώμα, πεδία σύνδεσης [κλειδί, ετικέτα, μυστικό, επιλογές;], μορφή voucher test] */
+    public const CATALOG = [
+        'ACS'    => ['ACS Courier', '#d71920', [['api_key', 'ACS API key', true], ['company_id', 'Company ID', false], ['company_password', 'Company password', true], ['user_id', 'User ID', false], ['user_password', 'User password', true], ['billing_code', 'Κωδικός χρέωσης (Billing code)', false], ['print_type', 'Εκτυπωτής', false, ['1' => 'Θερμικός (ετικέτα)', '2' => 'Laser A4']]], '70########'],
+        'BOXNOW' => ['BOX NOW', '#36b37e', [['api_url', 'Διεύθυνση API (κενό = production)', false], ['client_id', 'Client ID', false], ['client_secret', 'Client secret', true], ['partner_id', 'Partner ID (αν έχετε πολλούς)', false], ['origin', 'Σημείο παραλαβής (origin locationId)', false], ['compartment', 'Μέγεθος θυρίδας 1-3 (μόνο αν το origin είναι locker)', false]], '9#########'],
+        'ELTA'   => ['ΕΛΤΑ Courier', '#004b8d', [['user_code', 'Κωδικός χρήστη (7 ψηφία)', false], ['user_pass', 'Κωδικός ασφαλείας', true], ['apost_code', 'Κωδικός πελάτη (π.χ. 010101 0005)', false], ['env', 'Περιβάλλον', false, self::ENV], ['paper', 'Ετικέτα', false, ['' => 'A6 (θερμικός)', 'A4' => 'A4']], ['api_url', 'Διεύθυνση API (κενό = προεπιλογή)', false]], 'ΕΛ#########GR'],
+        'GENIKI' => ['Γενική Ταχυδρομική', '#0a7c3e', [['username', 'Username', false], ['password', 'Password', true], ['app_key', 'Application key', true], ['sub_code', 'Κέντρο κόστους (SubCode, προαιρετικό)', false], ['env', 'Περιβάλλον', false, self::ENV], ['format', 'Ετικέτα', false, ['Sticker' => 'Αυτοκόλλητο (θερμικός)', 'StickerF6' => 'Αυτοκόλλητο F6', 'Flyer' => 'A4']]], '##########'],
+        'SPEEDEX'=> ['Speedex', '#f37021', [['username', 'Username', false], ['password', 'Password', true], ['customer_id', 'Κωδικός πελάτη (Customer ID)', false], ['agreement_id', 'Κωδικός σύμβασης (Agreement ID)', false], ['env', 'Περιβάλλον', false, self::ENV], ['paper', 'Ετικέτα', false, ['4' => 'A6', '2' => 'A5', '3' => '10 × 21 cm', '1' => 'A4']]], '7##########'],
+        'COURIERCENTER' => ['Courier Center', '#e30613', [['username', 'Username (UserAlias)', false], ['password', 'Password', true], ['api_key', 'API key', true], ['account', 'Κωδικός λογαριασμού χρέωσης', false], ['template', 'Ετικέτα', false, ['singlepdf_100x150' => '100 × 150 (θερμικός)', 'singlepdf_100x170' => '100 × 170', 'singlepdf' => 'A4 — μία ανά σελίδα', 'pdf' => 'A4']], ['api_url', 'Διεύθυνση API (κενό = προεπιλογή)', false]], 'CC#########'],
+        'TAXYDEMA' => ['Ταχυδέμα', '#00539f', [['username', 'Username (UserAlias)', false], ['password', 'Password', true], ['api_key', 'API key', true], ['account', 'Κωδικός πελάτη', false], ['template', 'Ετικέτα', false, ['singlepdf_100x150' => '100 × 150 (θερμικός)', 'singlepdf' => 'A4 — μία ανά σελίδα', 'pdf' => 'A4']], ['api_url', 'Διεύθυνση API (κενό = προεπιλογή)', false]], 'TX#########'],
+        'SKROUTZ' => ['Skroutz Last Mile', '#f68b24', [['api_url', 'Διεύθυνση API (από τη Skroutz)', false], ['api_key', 'API key', true], ['pickup_location', 'Κωδικός σημείου παραλαβής', false], ['paper', 'Ετικέτα', false, ['' => 'Θερμικός', 'A4' => 'A4']]], 'SLM########'],
+        'DHL'    => ['DHL Express', '#ffcc00', [['api_key', 'API key', false], ['api_secret', 'API secret', true], ['account', 'Αριθμός λογαριασμού', false], ['sender_zip', 'Τ.Κ. αποστολέα', false], ['sender_city', 'Πόλη αποστολέα', false], ['product', 'Κωδικός προϊόντος (κενό = N εσωτερικό / U ΕΕ)', false], ['box', 'Διαστάσεις κουτιού cm (π.χ. 30x20x10)', false], ['env', 'Περιβάλλον', false, self::ENV]], '##########'],
+        'UPS'    => ['UPS', '#351c15', [['client_id', 'Client ID', false], ['client_secret', 'Client secret', true], ['account', 'Shipper number', false], ['sender_zip', 'Τ.Κ. αποστολέα', false], ['sender_city', 'Πόλη αποστολέα', false], ['service', 'Υπηρεσία', false, ['11' => 'UPS Standard', '65' => 'UPS Saver', '07' => 'UPS Express']], ['env', 'Περιβάλλον', false, self::ENV]], '1Z################'],
+        'STORE'  => ['Παραλαβή από κατάστημα', '#64748b', [], ''],
+    ];
+
+    /** Μεταφορείς με σύνδεση live API. */
+    public const LIVE = ['ACS', 'BOXNOW', 'ELTA', 'GENIKI', 'SPEEDEX', 'COURIERCENTER', 'TAXYDEMA', 'SKROUTZ', 'DHL', 'UPS'];
+
+    /** Μεταφορείς χωρίς ακύρωση μέσω API: το voucher ακυρώνεται μόνο εδώ και εμφανίζεται αυτή η σημείωση. */
+    public const CANCEL_NOTES = [
+        'ELTA' => 'Το voucher ακυρώθηκε εδώ. Η ΕΛΤΑ Courier δεν έχει ακύρωση μέσω API: ενημερώστε το κατάστημα να μην το παραλάβει.',
+        'DHL'  => 'Το voucher ακυρώθηκε εδώ. Η DHL δεν χρεώνει αποστολή που δεν παραδόθηκε· αν είχε κλειστεί παραλαβή, ακυρώθηκε.',
+    ];
+
+    /** Μεταφορείς με κλείσιμο ημέρας (λίστα παραλαβής). */
+    public const CLOSE_DAY = ['ACS', 'GENIKI'];
+    public const MODES = ['off' => 'Ανενεργός', 'test' => 'Test (δοκιμαστικά voucher)', 'manual' => 'Χειροκίνητο voucher', 'live' => 'Live API'];
+
+    public static function config(): array
+    {
+        $saved = Settings::get('carriers') ?: [];
+        $out = [];
+        foreach (self::CATALOG as $code => $c) {
+            $out[$code] = array_merge(['mode' => in_array($code, ['ACS', 'BOXNOW', 'STORE'], true) ? 'test' : 'off', 'erp_codes' => self::defaultCodes($code), 'creds' => []], (array) ($saved[$code] ?? []));
+        }
+        return $out;
+    }
+
+    private static function defaultCodes(string $code): string
+    {
+        return ['ACS' => '101', 'BOXNOW' => '102', 'ELTA' => '103', 'STORE' => '104'][$code] ?? '';
+    }
+
+    public static function save(array $cfg): void
+    {
+        Settings::set('carriers', $cfg);
+    }
+
+    /** Μεταφορέας για μια παραγγελία, από τον κωδικό τρόπου αποστολής του SoftOne. */
+    public static function forOrder(array $o): ?string
+    {
+        $cfg = self::config();
+        // Αλλαγή μεταφορέα από την Εκτέλεση (ή ο μεταφορέας του τελευταίου voucher)
+        if (!empty($o['carrier']) && isset($cfg[$o['carrier']]) && $cfg[$o['carrier']]['mode'] !== 'off') {
+            return (string) $o['carrier'];
+        }
+        foreach ($cfg as $code => $c) {
+            if ($c['mode'] === 'off') {
+                continue;
+            }
+            $codes = array_filter(array_map('trim', preg_split('/[,;\s]+/', (string) $c['erp_codes'])));
+            if (in_array((string) $o['courier_code'], $codes, true)) {
+                return $code;
+            }
+        }
+        return null;
+    }
+
+    /** Ενεργοί μεταφορείς για επιλογή στην Εκτέλεση. @return list<array{code:string,name:string,color:string,mode:string}> */
+    public static function enabled(): array
+    {
+        $out = [];
+        foreach (self::config() as $code => $c) {
+            if ($c['mode'] !== 'off') {
+                $out[] = ['code' => $code, 'name' => self::CATALOG[$code][0], 'color' => self::CATALOG[$code][1], 'mode' => $c['mode']];
+            }
+        }
+        return $out;
+    }
+
+    public static function name(?string $code): string
+    {
+        return self::CATALOG[$code][0] ?? (string) $code;
+    }
+
+    public static function make(string $code): Carrier
+    {
+        $c = self::config()[$code] ?? throw new \RuntimeException("Άγνωστος μεταφορέας $code");
+        return match ($c['mode']) {
+            'test'   => new TestCarrier($code, self::CATALOG[$code][3]),
+            'live'   => self::live($code),
+            default  => throw new \RuntimeException(self::name($code) . ': ο μεταφορέας δεν εκδίδει voucher αυτόματα.'),
+        };
+    }
+
+    /** Το live adapter, ανεξάρτητα από την τρέχουσα λειτουργία (π.χ. ακύρωση/επανεκτύπωση live voucher). */
+    public static function live(string $code): Carrier
+    {
+        return match ($code) {
+            'ACS'    => new AcsCarrier(self::credentials($code)),
+            'BOXNOW' => new BoxNowCarrier(self::credentials($code)),
+            'ELTA'   => new EltaCarrier(self::credentials($code)),
+            'GENIKI' => new GenikiCarrier(self::credentials($code)),
+            'SPEEDEX' => new SpeedexCarrier(self::credentials($code)),
+            'COURIERCENTER', 'TAXYDEMA' => new QualcoCarrier($code, self::credentials($code)),
+            'SKROUTZ' => new SkroutzCarrier(self::credentials($code)),
+            'DHL'    => new DhlCarrier(self::credentials($code)),
+            'UPS'    => new UpsCarrier(self::credentials($code)),
+            default  => throw new CarrierException(self::name($code) . ': η σύνδεση live δεν είναι ακόμη διαθέσιμη. Χρησιμοποιήστε test ή χειροκίνητο voucher.'),
+        };
+    }
+
+    /** Στοιχεία σύνδεσης με αποκρυπτογραφημένα μυστικά (για τα live adapters). */
+    public static function credentials(string $code): array
+    {
+        $c = self::config()[$code]['creds'] ?? [];
+        foreach (self::CATALOG[$code][2] as [$k, , $secret]) {
+            if ($secret && isset($c[$k])) {
+                $c[$k] = Crypto::decrypt($c[$k]) ?? '';
+            }
+        }
+        return $c;
+    }
+
+    /** PDF ετικετών του μεταφορέα για ένα voucher, με cache στο storage/labels. */
+    public static function labelPdfs(array $v): array
+    {
+        $dir = \ROOT . '/storage/labels';
+        $base = $dir . '/' . preg_replace('/[^\w\-]/', '_', $v['carrier'] . '_' . $v['number']);
+        $files = glob($base . '_*.pdf') ?: [];
+        if ($files) {
+            sort($files);
+            return array_map('file_get_contents', $files);
+        }
+        $pdfs = self::live($v['carrier'])->labels([$v]);
+        is_dir($dir) || mkdir($dir, 0775, true);
+        foreach ($pdfs as $i => $pdf) {
+            file_put_contents($base . '_' . $i . '.pdf', $pdf);
+        }
+        return $pdfs;
+    }
+
+    public static function trackingUrl(string $carrier, string $number): ?string
+    {
+        return match ($carrier) {
+            'ACS'     => 'https://www.acscourier.net/el/myacs/anafores-apostolwn/anazitisi-apostolwn/?trackingNumber=' . rawurlencode($number),
+            'BOXNOW'  => 'https://boxnow.gr/el/?track=' . rawurlencode($number),
+            'ELTA'    => 'https://itemsearch.elta.gr/el-GR/Query/Direct/' . rawurlencode($number),
+            'GENIKI'  => 'https://www.taxydromiki.com/track/' . rawurlencode($number),
+            'SPEEDEX' => 'https://www.speedex.gr/speedex/NewTrackAndTrace.aspx?number=' . rawurlencode($number),
+            'DHL'     => 'https://www.dhl.com/gr-el/home/tracking.html?tracking-id=' . rawurlencode($number),
+            'UPS'     => 'https://www.ups.com/track?loc=el_GR&tracknum=' . rawurlencode($number),
+            default   => null,
+        };
+    }
+}

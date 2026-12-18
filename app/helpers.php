@@ -1,0 +1,137 @@
+<?php
+declare(strict_types=1);
+
+use App\Core\Auth;
+
+function e(mixed $v): string
+{
+    return htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function now(): string
+{
+    return date('Y-m-d H:i:s');
+}
+
+function input(string $key, mixed $default = null): mixed
+{
+    return $_POST[$key] ?? $_GET[$key] ?? $default;
+}
+
+function redirect(string $to): never
+{
+    header('Location: ' . $to);
+    exit;
+}
+
+function flash(string $type, string $msg): void
+{
+    $_SESSION['flash'][] = [$type, $msg];
+}
+
+function flashes(): array
+{
+    $f = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    return $f;
+}
+
+function csrf_token(): string
+{
+    return $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="_csrf" value="' . csrf_token() . '">';
+}
+
+function abort(int $status, string $msg = ''): never
+{
+    throw new App\Core\HttpError($status, $msg);
+}
+
+function is_json_request(): bool
+{
+    return str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') || ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
+}
+
+function json_out(mixed $data, int $status = 200): never
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+/** Απόδοση view μέσα σε layout. */
+function view(string $tpl, array $data = [], string $layout = 'app'): string
+{
+    $content = partial($tpl, $data);
+    return partial('layouts/' . $layout, $data + ['content' => $content]);
+}
+
+function partial(string $tpl, array $data = []): string
+{
+    extract($data, EXTR_SKIP);
+    ob_start();
+    require ROOT . '/views/' . $tpl . '.php';
+    return (string) ob_get_clean();
+}
+
+function asset(string $path): string
+{
+    $file = ROOT . '/public/assets/' . $path;
+    return '/assets/' . $path . (is_file($file) ? '?v=' . filemtime($file) : '');
+}
+
+function can(string $perm): bool
+{
+    return Auth::can($perm);
+}
+
+function user(): ?array
+{
+    return Auth::user();
+}
+
+function money(mixed $v): string
+{
+    return number_format((float) $v, 2, ',', '.') . ' €';
+}
+
+function qty(mixed $v): string
+{
+    $f = (float) $v;
+    return $f == (int) $f ? (string) (int) $f : number_format($f, 2, ',', '.');
+}
+
+function dt(?string $s, string $fmt = 'd/m H:i'): string
+{
+    return $s ? date($fmt, strtotime($s)) : '—';
+}
+
+/** «πριν από 5 λεπτά» */
+function ago(?string $s): string
+{
+    if (!$s) {
+        return '—';
+    }
+    $d = time() - strtotime($s);
+    return match (true) {
+        $d < 60 => 'μόλις τώρα',
+        $d < 3600 => 'πριν ' . intdiv($d, 60) . '′',
+        $d < 86400 => 'πριν ' . intdiv($d, 3600) . ' ώρ.',
+        default => 'πριν ' . intdiv($d, 86400) . ' ημ.',
+    };
+}
+
+function icon(string $name, int $size = 18): string
+{
+    return App\Core\Icons::svg($name, $size);
+}
+
+function event(string $type, ?string $ref = null, array $data = []): void
+{
+    App\Core\App::db()->insert('events', ['at' => now(), 'user_id' => Auth::id(), 'type' => $type, 'ref' => $ref, 'data' => $data ? json_encode($data, JSON_UNESCAPED_UNICODE) : null]);
+}

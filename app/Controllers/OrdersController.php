@@ -1,0 +1,180 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\App;
+use App\Core\Db;
+use App\Core\Settings;
+use App\Services\Batches;
+use App\Services\SyncRunner;
+
+final class OrdersController
+{
+    public const TABS = [
+        'open'     => 'Εκκρεμείς',
+        'batched'  => 'Σε picking',
+        'executed' => 'Εκτελέστηκαν σήμερα',
+    ];
+
+    public function index(): string
+    {
+        // Ο συγχρονισμός τρέχει στο background· η σελίδα δεν τον περιμένει
+        try {
+            SyncRunner::startIfStale((int) App::config('app.sync_seconds', 60));
+        } catch (\Throwable) {
+        }
+        $sync = SyncRunner::status();
+        $syncError = $sync['error'];
+        $db = App::db();
+        $tab = array_key_exists((string) input('tab'), self::TABS) ? (string) input('tab') : 'open';
+        $f = self::filters();
+        [$w, $p] = self::where($f, $tab);
+        $orders = $db->all(
+            'SELECT o.*, b.code AS batch_code, u.name AS picker_name,
+                    (SELECT COUNT(*) FROM order_lines l WHERE l.findoc = o.findoc) AS n_lines,
+                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS pieces,
+                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS total
+               FROM orders o LEFT JOIN batches b ON b.id = o.batch_id LEFT JOIN users u ON u.id = b.user_id
+              WHERE ' . implode(' AND ', $w) . ' ORDER BY ' . ($tab === 'open' ? 'COALESCE(o.fifo_rank, 999999), o.findoc' : 'o.findoc DESC') . ' LIMIT 500',
+            $p,
+        );
+        $counts = [];
+        foreach (array_keys(self::TABS) as $t) {
+            $counts[$t] = (int) ($t === 'executed'
+                ? $db->value("SELECT COUNT(*) FROM orders WHERE status = 'executed' AND executed_at >= ?", [date('Y-m-d 00:00:00')])
+                : $db->value('SELECT COUNT(*) FROM orders WHERE status = ?', [$t]));
+        }
+        $av = array_column($db->all("SELECT availability AS a, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY availability"), 'n', 'a');
+        $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY courier_code ORDER BY n DESC");
+
+        return view('orders/index', [
+            'title' => 'Παραγγελίες', 'nav' => 'orders', 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'counts' => $counts, 'av' => $av,
+            'couriers' => $couriers, 'payments' => $db->column("SELECT DISTINCT payment_name FROM orders WHERE status = 'open' AND payment_name IS NOT NULL ORDER BY payment_name"),
+            'categories' => $db->column("SELECT DISTINCT l.category FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'open' AND l.category IS NOT NULL ORDER BY l.category"), 'lastSync' => Settings::meta('last_sync'), 'syncError' => $syncError, 'sync' => $sync, 'mode' => App::soft1()->mode(),
+            'myBatches' => $db->all("SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status = 'batched') AS n_left
+                                      FROM batches b WHERE b.status = 'open' ORDER BY b.id DESC LIMIT 6"),
+        ]);
+    }
+
+    /** Φίλτρα λίστας (και «Φέρε μου τις επόμενες»). */
+    public static function filters(): array
+    {
+        $date = static fn(string $k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) input($k, '')) ? (string) input($k) : '';
+        return [
+            'q' => trim((string) input('q', '')), 'courier' => (string) input('courier', ''),
+            'av' => in_array(input('av'), ['full', 'partial', 'none'], true) ? (string) input('av') : '',
+            'from' => $date('from'), 'to' => $date('to'), 'pay' => trim((string) input('pay', '')),
+            'pcs' => in_array(input('pcs'), ['1', '2', '3+'], true) ? (string) input('pcs') : '', 'cat' => trim((string) input('cat', '')),
+        ];
+    }
+
+    /** @return array{0:list<string>, 1:list<mixed>} */
+    public static function where(array $f, string $tab): array
+    {
+        $w = [$tab === 'executed' ? "o.status = 'executed' AND o.executed_at >= ?" : 'o.status = ?'];
+        $p = [$tab === 'executed' ? date('Y-m-d 00:00:00') : $tab];
+        if ($f['q'] !== '') {
+            $w[] = '(o.fincode LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ? OR CAST(o.findoc AS TEXT) = ? OR EXISTS (SELECT 1 FROM order_lines x WHERE x.findoc = o.findoc AND (x.item_code LIKE ? OR x.item_name LIKE ? OR x.barcode = ?)))';
+            $like = '%' . $f['q'] . '%';
+            array_push($p, $like, $like, $like, $f['q'], $like, $like, $f['q']);
+        }
+        if ($f['courier'] !== '') {
+            $w[] = 'o.courier_code = ?';
+            $p[] = $f['courier'];
+        }
+        if ($f['av'] !== '') {
+            $w[] = 'o.availability = ?';
+            $p[] = $f['av'];
+        }
+        if ($f['from'] !== '') {
+            $w[] = 'o.trndate >= ?';
+            $p[] = $f['from'] . ' 00:00:00';
+        }
+        if ($f['to'] !== '') {
+            $w[] = 'o.trndate <= ?';
+            $p[] = $f['to'] . ' 23:59:59';
+        }
+        if ($f['pay'] !== '') {
+            $w[] = 'o.payment_name = ?';
+            $p[] = $f['pay'];
+        }
+        if ($f['pcs'] !== '') {
+            $w[] = '(SELECT COALESCE(SUM(y.qty_open), 0) FROM order_lines y WHERE y.findoc = o.findoc) ' . ['1' => '= 1', '2' => '= 2', '3+' => '>= 3'][$f['pcs']];
+        }
+        if ($f['cat'] !== '') {
+            $w[] = 'EXISTS (SELECT 1 FROM order_lines z WHERE z.findoc = o.findoc AND z.category = ?)';
+            $p[] = $f['cat'];
+        }
+        return [$w, $p];
+    }
+
+    public function show(string $findoc): string
+    {
+        $db = App::db();
+        $o = $db->one('SELECT o.*, b.code AS batch_code FROM orders o LEFT JOIN batches b ON b.id = o.batch_id WHERE o.findoc = ?', [(int) $findoc]) ?? abort(404);
+        $lines = $db->all('SELECT l.*, s.qty AS stock FROM order_lines l LEFT JOIN stock s ON s.mtrl = l.mtrl WHERE l.findoc = ? ORDER BY l.linenum', [(int) $findoc]);
+        return partial('orders/_panel', ['o' => $o, 'lines' => $lines]);
+    }
+
+    /** Ξεκινά συγχρονισμό στο background και επιστρέφει αμέσως. */
+    public function sync(): never
+    {
+        $ok = SyncRunner::start('manual');
+        if (str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')) {
+            json_out(['ok' => $ok] + SyncRunner::status());
+        }
+        flash('success', 'Ο συγχρονισμός ξεκίνησε στο background· η λίστα θα ενημερωθεί μόλις τελειώσει.');
+        redirect('/orders');
+    }
+
+    /** Κατάσταση συγχρονισμού (για ανανέωση χωρίς φόρτωμα σελίδας). Με kick=1 ξεκινά αν έχει παλιώσει. */
+    public function syncStatus(): never
+    {
+        if (input('kick')) {
+            try {
+                SyncRunner::startIfStale((int) App::config('app.sync_seconds', 60));
+            } catch (\Throwable) {
+            }
+        }
+        json_out(SyncRunner::status());
+    }
+    public function createBatch(): never
+    {
+        $ids = array_filter(array_map('intval', (array) input('ids', [])));
+        $this->afterBatch(fn() => (new Batches())->create($ids));
+    }
+
+    public function nextBatch(): never
+    {
+        // Οι επόμενες N κατά τον κανόνα διαθεσιμότητας, με τα φίλτρα που είναι ενεργά στη λίστα
+        $f = self::filters();
+        if ($f['av'] === '' && input('only_full', '1') === '1') {
+            $f['av'] = 'full';
+        }
+        [$w, $p] = self::where($f, 'open');
+        $p[] = max(1, min((int) App::config('app.batch_max', 30), (int) input('n', 10)));
+        $ids = array_map('intval', App::db()->column('SELECT o.findoc FROM orders o WHERE ' . implode(' AND ', $w) . ' ORDER BY COALESCE(o.fifo_rank, 999999), o.findoc LIMIT ?', $p));
+        if (!$ids) {
+            flash('warning', 'Δεν βρέθηκαν εξυπηρετήσιμες παραγγελίες με αυτά τα κριτήρια.');
+            redirect('/orders');
+        }
+        $this->afterBatch(fn() => (new Batches())->create($ids));
+    }
+
+    private function afterBatch(callable $fn): never
+    {
+        try {
+            $b = $fn();
+            event('batch_create', $b['code']);
+            if ($b['taken']) {
+                flash('warning', count($b['taken']) . ' παραγγελίες είχαν ήδη μπει σε άλλο batch και παραλείφθηκαν.');
+            }
+            flash('success', "Δημιουργήθηκε το batch {$b['code']}.");
+            redirect('/execute/batch/' . $b['id']);
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+            redirect('/orders');
+        }
+    }
+}

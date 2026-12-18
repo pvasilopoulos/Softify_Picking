@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Soft1;
+
+/**
+ * Μορφή της custom υπηρεσίας παραγγελιών του SoftOne: λίστα [{FINDOC, HEADER:{…}, DETAILS:[…]}].
+ * Μετατρέπεται στις «επίπεδες» γραμμές που διαβάζει ο συγχρονισμός (μία ανά γραμμή παραγγελίας).
+ *
+ * - Διπλές παραγγελίες (ίδιο FINDOC) και διπλές γραμμές (ίδιο MTRLINES) αγνοούνται: προέρχονται από join στο SoftOne.
+ * - Το απόθεμα (Ypol1000) είναι ανά παραλλαγή (MTRL + MtrDim1 χρώμα + MtrDim2 μέγεθος + MtrDim3), οπότε η κατανομή
+ *   γίνεται ανά παραλλαγή με κλειδί sku(). Στο SoftOne στέλνεται πάντα το πραγματικό MTRL και η γραμμή-πηγή (MTRLINES).
+ * - Αντικαταβολή: όταν ο τρόπος πληρωμής είναι αντικαταβολή, εισπράττεται το TotalAmount (περιλαμβάνει τα έξοδα).
+ */
+final class OrderFormat
+{
+    private const SIZE_ORDER = ['XXSMALL' => 1, 'XXS' => 1, 'XSMALL' => 2, 'XS' => 2, 'SMALL' => 3, 'S' => 3, 'MEDIUM' => 4, 'M' => 4, 'LARGE' => 5, 'L' => 5,
+        'XLARGE' => 6, 'XL' => 6, 'XXLARGE' => 7, 'XXL' => 7, '2XL' => 7, 'XXXLARGE' => 8, 'XXXL' => 8, '3XL' => 8, 'ONE SIZE' => 9, 'ONESIZE' => 9];
+
+    public static function isNested(array $rows): bool
+    {
+        $first = reset($rows);
+        return is_array($first) && isset($first['HEADER']) && is_array($first['HEADER']);
+    }
+
+    /** Κλειδί παραλλαγής για απόθεμα / κατανομή: MTRL αν δεν υπάρχουν διαστάσεις, αλλιώς MTRL·10⁹ + dim1·10⁶ + dim2·10³ + dim3. */
+    public static function sku(int $mtrl, int $d1 = 0, int $d2 = 0, int $d3 = 0): int
+    {
+        if ($d1 <= 0 && $d2 <= 0 && $d3 <= 0) {
+            return $mtrl;
+        }
+        return $mtrl * 1_000_000_000 + min($d1, 999) * 1_000_000 + min($d2, 999) * 1_000 + min($d3, 999);
+    }
+
+    /** @return list<array<string,mixed>> */
+    public static function flatten(array $list): array
+    {
+        $rows = [];
+        $seen = [];
+        foreach ($list as $o) {
+            $h = (array) ($o['HEADER'] ?? []);
+            $findoc = (int) ($o['FINDOC'] ?? $h['FINDOC'] ?? 0);
+            if ($findoc <= 0 || isset($seen[$findoc])) {
+                continue;
+            }
+            $seen[$findoc] = true;
+            $pay = (string) ($h['PaymentDesc'] ?? '');
+            $isCod = (bool) preg_match('/αντικαταβολ|\bcod\b/iu', $pay);
+            $carrier = (int) ($h['CarrierId'] ?? 0);
+            $comments = implode(' · ', array_filter(array_map(static fn($v) => trim((string) $v), [$h['Comments'] ?? '', $h['VoucherComments'] ?? ''])));
+            $head = [
+                'FINDOC' => $findoc,
+                'FINCODE' => (string) self::pick($h, ['FINCODE', 'FinCode', 'DocCode'], (string) $findoc),
+                'TRNDATE' => $h['TRNDATE'] ?? null,
+                'TRDR' => isset($h['CustomerId']) ? (int) $h['CustomerId'] : null,
+                'CUST_CODE' => $h['CustomerCode'] ?? null, 'CUST_NAME' => $h['CustomerName'] ?? null, 'EMAIL' => $h['CustomerEmail'] ?? null,
+                'PHONE' => self::pick($h, ['CustomerPhone', 'CustomerMobile', 'Phone', 'Mobile', 'PHONE']),
+                'SHIP_ADDRESS' => self::pick($h, ['ShipAddress', 'ShippingAddress', 'Address', 'SHIP_ADDRESS']),
+                'SHIP_CITY' => self::pick($h, ['ShipCity', 'City', 'SHIP_CITY']),
+                'SHIP_ZIP' => self::pick($h, ['ShipZip', 'Zip', 'ZipCode', 'SHIP_ZIP']),
+                'LOCKER_ID' => self::pick($h, ['LockerId', 'LockerID', 'LOCKER_ID']),
+                'COURIER_CODE' => $carrier > 0 ? (string) $carrier : null,
+                'COURIER_NAME' => trim((string) ($h['CarrierDesc'] ?? '')) ?: null,
+                'PAYMENT_NAME' => $pay ?: null,
+                'COD_AMOUNT' => isset($h['CodAmount']) ? (float) $h['CodAmount'] : ($isCod ? round((float) ($h['TotalAmount'] ?? 0), 2) : 0.0),
+                'COMMENTS' => $comments !== '' ? $comments : null,
+                'PRIORITY' => 0,
+                'PARCELS' => max(1, (int) ($h['VoucherPieces'] ?? 1)),
+                'TOTAL' => (float) ($h['TotalAmount'] ?? 0),
+            ];
+            $lineSeen = [];
+            $n = 0;
+            foreach ((array) ($o['DETAILS'] ?? []) as $d) {
+                $ml = (int) ($d['MTRLINES'] ?? 0);
+                if ($ml <= 0 || isset($lineSeen[$ml])) {
+                    continue;
+                }
+                $lineSeen[$ml] = true;
+                $mtrl = (int) ($d['MTRL'] ?? 0);
+                [$d1, $d2, $d3] = [(int) ($d['MtrDim1'] ?? 0), (int) ($d['MtrDim2'] ?? 0), (int) ($d['MtrDim3'] ?? 0)];
+                $size = trim((string) ($d['SIZE'] ?? ''));
+                $qty = (float) ($d['QTY1'] ?? 0);
+                $rows[] = $head + [
+                    'MTRLINES' => $ml, 'LINENUM' => ++$n,
+                    'MTRL' => self::sku($mtrl, $d1, $d2, $d3), 'ERP_MTRL' => $mtrl, 'DIM1' => $d1, 'DIM2' => $d2, 'DIM3' => $d3,
+                    'ITEM_CODE' => (string) ($d['CODE1'] ?? $d['CODE'] ?? $mtrl), 'ITEM_NAME' => $d['MtrlName'] ?? null,
+                    'BARCODE' => self::pick($d, ['BARCODE', 'Barcode', 'CODE2']),
+                    'MODEL_CODE' => (string) ($d['CODE1'] ?? $mtrl), 'COLOR_NAME' => $d['COLORCODE'] ?? null, 'SIZE_NAME' => $size ?: null,
+                    'SIZE_SORT' => self::SIZE_ORDER[mb_strtoupper($size)] ?? 0,
+                    'CATEGORY_NAME' => self::pick($d, ['CategoryName', 'CATEGORY_NAME', 'SeasonCode']),
+                    'BIN' => self::pick($d, ['BIN', 'Bin', 'Location']),
+                    'IMAGE_URL' => self::pick($d, ['IMAGE_URL', 'ImageUrl']),
+                    'QTY_ORDERED' => $qty, 'QTY_OPEN' => isset($d['QTYOPEN']) ? (float) $d['QTYOPEN'] : $qty,
+                    'PRICE' => (float) ($d['PRICE'] ?? 0), 'LINEVAL' => (float) ($d['LINEVAL'] ?? 0),
+                    'STOCK' => isset($d['Ypol1000']) ? (float) $d['Ypol1000'] : null,
+                ];
+            }
+        }
+        return array_values(array_map(static fn($r) => array_filter($r, static fn($v) => $v !== null), $rows));
+    }
+
+    private static function pick(array $a, array $keys, mixed $default = null): mixed
+    {
+        foreach ($keys as $k) {
+            if (isset($a[$k]) && trim((string) $a[$k]) !== '') {
+                return $a[$k];
+            }
+        }
+        return $default;
+    }
+}

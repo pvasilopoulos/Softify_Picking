@@ -1,0 +1,270 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\App;
+use App\Core\Db;
+use App\Soft1\Soft1Exception;
+
+/**
+ * Εκτέλεση παραγγελίας σε δύο βήματα:
+ *  1. pack():    έλεγχος, voucher, εκτυπώσεις (ετικέτα / δελτίο) — η παραγγελία σημειώνεται «συσκευάστηκε»
+ *  2. convert(): μετασχηματισμός στο SoftOne (setData νέου παραστατικού που «διαβάζει» την παραγγελία μέσω FINDOCS / MTRLINESS)
+ * Ρυθμίσεις → «Μετασχηματισμός στο SoftOne»: αμέσως ανά παραγγελία (run = pack + convert) ή στο τέλος του batch.
+ * Κάθε αποστολή στο SoftOne γράφεται πρώτα στο outbox: σε timeout σημειώνεται «προς έλεγχο» και ΔΕΝ ξαναστέλνεται
+ * αυτόματα, για να μη δημιουργηθεί διπλό παραστατικό.
+ */
+final class Execute
+{
+    /** Δέσμευση αποθέματος στην Εκτέλεση (Ρυθμίσεις). */
+    public const RESERVE = [
+        'none'   => 'Επιτρέπεται πάντα — το απόθεμα είναι ενδεικτικό',
+        'lines'  => 'Εκτελούνται μόνο τα είδη που καλύπτει το απόθεμα',
+        'strict' => 'Αυστηρή: δεν εκτελείται παραγγελία αν το απόθεμα είναι δεσμευμένο σε προηγούμενη',
+    ];
+
+    public static function reserveMode(): string
+    {
+        $m = App::config('app.reserve_mode');
+        if (is_string($m) && array_key_exists($m, self::RESERVE)) {
+            return $m;
+        }
+        return App::config('app.exec_qty', 'open') === 'alloc' ? 'lines' : 'none';   // παλιά ρύθμιση
+    }
+    public static function convertMode(): string
+    {
+        return App::config('app.convert_mode', 'immediate') === 'batch' ? 'batch' : 'immediate';
+    }
+
+    public static function requireCheck(): bool
+    {
+        return (bool) App::config('app.require_check', false);
+    }
+
+    /**
+     * Ποσότητα που εκτελείται ανά γραμμή (Ρυθμίσεις → Κανόνας εκτέλεσης):
+     * συλλεγμένη με scan / ήδη συσκευασμένη, αλλιώς όλη η εκκρεμής ή μόνο όση καλύπτει το απόθεμα (κατανομή).
+     */
+    public static function qty(array $o, array $l): float
+    {
+        if (!empty($o['picked_at'])) {
+            return (float) $l['qty_picked'];
+        }
+        return self::reserveMode() === 'lines' ? (float) $l['qty_alloc'] : (float) $l['qty_open'];
+    }
+
+    public function payload(array $o, array $lines, ?array $voucher = null): array
+    {
+        $cfg = (array) App::config('soft1.execute');
+        $items = [];
+        foreach ($lines as $l) {
+            $q = self::qty($o, $l);
+            if ($q <= 0) {
+                continue;
+            }
+            $items[] = ['MTRL' => (int) ($l['erp_mtrl'] ?? 0 ?: $l['mtrl']), 'QTY1' => $q, 'FINDOCS' => (int) $o['findoc'], 'MTRLINESS' => (int) $l['mtrlines']];
+        }
+        $data = [
+            'SALDOC'   => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => (int) $o['trdr'], 'COMMENTS' => 'MYS Picking · ' . $o['fincode']], (array) ($cfg['header'] ?? []))],
+            'ITELINES' => $items,
+        ];
+        // Αριθμός voucher στο παραστατικό: πεδίο «ΠΙΝΑΚΑΣ.ΠΕΔΙΟ» ή «ΠΕΔΙΟ» (κεφαλίδα), π.χ. MTRDOC.CCCVOUCHER
+        $field = trim((string) ($cfg['voucher_field'] ?? ''));
+        if ($voucher && $field !== '') {
+            [$table, $col] = str_contains($field, '.') ? explode('.', $field, 2) : [array_key_first($data), $field];
+            $data[$table][0][$col] = $voucher['number'];
+        }
+        return $data;
+    }
+
+    /** Έλεγχος (packing) με scan: +1 στη γραμμή της παραγγελίας που ταιριάζει. */
+    public function check(int $findoc, string $code): array
+    {
+        $db = App::db();
+        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        $code = trim($code);
+        $belongs = false;
+        foreach ($db->all('SELECT * FROM order_lines WHERE findoc = ? AND (barcode = ? OR item_code = ?) ORDER BY linenum', [$findoc, $code, $code]) as $l) {
+            if ((float) $l['qty_checked'] < self::qty($o, $l)) {
+                $db->run('UPDATE order_lines SET qty_checked = qty_checked + 1 WHERE id = ?', [$l['id']]);
+                return ['ok' => true, 'line' => (int) $l['id'], 'message' => trim($l['item_name'] . ' · ' . $l['color'] . ' · ' . $l['size'], ' ·')];
+            }
+            $belongs = true;
+        }
+        return ['ok' => false, 'message' => $belongs ? 'Έχει ήδη ελεγχθεί όλη η ποσότητα αυτού του είδους.' : 'Το είδος δεν ανήκει σε αυτή την παραγγελία.'];
+    }
+
+    /**
+     * Εκτέλεση από την οθόνη: συσκευασία και, αν ο μετασχηματισμός είναι «αμέσως», παραστατικό στο SoftOne.
+     * @param array{parcels?:int, weight?:float|null, voucher?:string|null} $opts
+     */
+    public function run(int $findoc, array $opts = []): array
+    {
+        $p = $this->pack($findoc, $opts);
+        if (self::convertMode() === 'batch') {
+            return $p;
+        }
+        $c = $this->convert($findoc) + ['packed' => true];
+        $c['voucher'] ??= $p['voucher'] ?? null;
+        $c['print'] = array_values(array_unique(array_merge($p['print'] ?? [], $c['print'] ?? [])));
+        return $c;
+    }
+
+    /** Βήμα 1: έλεγχοι, voucher, εκτυπώσεις. */
+    public function pack(int $findoc, array $opts = []): array
+    {
+        $db = App::db();
+        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        if ($o['status'] === 'executed' || !empty($o['packed_at'])) {
+            return ['ok' => true, 'packed' => true, 'doc' => $o['erp_doc'], 'voucher' => (new Vouchers())->active($findoc), 'print' => self::printUrls($findoc, false)];
+        }
+        if (!in_array($o['status'], ['open', 'batched'], true)) {
+            throw new \RuntimeException('Η παραγγελία δεν είναι εκκρεμής.');
+        }
+        if (self::reserveMode() === 'strict') {
+            $this->assertReserved($o);
+        }
+        $lines = $db->all('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum', [$findoc]);
+        if (self::requireCheck()) {
+            foreach ($lines as $l) {
+                if ((float) $l['qty_checked'] < self::qty($o, $l)) {
+                    throw new \RuntimeException('Δεν έχουν ελεγχθεί με scan όλα τα τεμάχια.');
+                }
+            }
+        }
+        if (!array_filter($lines, static fn($l) => self::qty($o, $l) > 0)) {
+            throw new \RuntimeException(self::reserveMode() === 'lines' && empty($o['picked_at'])
+                ? 'Δεν υπάρχει διαθέσιμο απόθεμα για κανένα είδος της παραγγελίας (κανόνας: μόνο τα διαθέσιμα).'
+                : 'Δεν υπάρχουν ποσότητες για εκτέλεση.');
+        }
+        // Πρώτα το voucher: αν αποτύχει, δεν προχωράει τίποτα
+        $voucher = null;
+        if ((bool) App::config('app.voucher_on_execute', true) && empty($opts['skip_voucher'])) {
+            $voucher = (new Vouchers())->issue($findoc, (int) ($opts['parcels'] ?? 1), isset($opts['weight']) ? (float) $opts['weight'] : null, $opts['voucher'] ?? null);
+        }
+        $db->tx(function (Db $db) use ($o, $lines, $findoc) {
+            // «Παγώνουν» οι ποσότητες που θα εκτελεστούν, ώστε να μην αλλάξουν με νέο συγχρονισμό αποθέματος
+            if (empty($o['picked_at'])) {
+                foreach ($lines as $l) {
+                    $db->update('order_lines', ['qty_picked' => self::qty($o, $l)], 'id = ?', [$l['id']]);
+                }
+            }
+            $db->update('orders', ['packed_at' => now(), 'picked_at' => $o['picked_at'] ?: now()], 'findoc = ?', [$findoc]);
+        });
+        event('pack', (string) $findoc, ['voucher' => $voucher['number'] ?? null]);
+        return ['ok' => true, 'packed' => true, 'voucher' => $voucher, 'print' => self::printUrls($findoc, false)];
+    }
+
+    /** «Αποστολή στο SoftOne» από την οθόνη: μετασχηματισμός τώρα, ανεξάρτητα από τη ρύθμιση· voucher μόνο αν έχει ήδη εκδοθεί. */
+    public function sendNow(int $findoc): array
+    {
+        $p = $this->pack($findoc, ['skip_voucher' => true]);
+        $c = $this->convert($findoc) + ['packed' => true];
+        $c['voucher'] ??= $p['voucher'] ?? null;
+        return $c;
+    }
+
+    /** Αλλαγή μεταφορέα (μόνο χωρίς ενεργό voucher). Κενό = όπως ορίζει ο τρόπος αποστολής του SoftOne. */
+    public function setCarrier(int $findoc, string $code): ?string
+    {
+        $db = App::db();
+        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        if ((new Vouchers())->active($findoc)) {
+            throw new \RuntimeException('Υπάρχει ενεργό voucher: ακυρώστε το πρώτα για να αλλάξετε μεταφορέα.');
+        }
+        $enabled = array_column(\App\Carriers\Carriers::enabled(), 'code');
+        if ($code !== '' && !in_array($code, $enabled, true)) {
+            throw new \RuntimeException('Ο μεταφορέας δεν είναι ενεργός (Ρυθμίσεις → Μεταφορείς).');
+        }
+        $db->update('orders', ['carrier' => $code === '' ? null : $code], 'findoc = ?', [$findoc]);
+        event('carrier_change', (string) $findoc, ['from' => \App\Carriers\Carriers::forOrder($o), 'to' => $code ?: 'SoftOne']);
+        return \App\Carriers\Carriers::forOrder(['carrier' => $code ?: null] + $o);
+    }
+
+    /**
+     * Αυστηρή δέσμευση: νέα κατανομή με την τρέχουσα κατάσταση και έλεγχος ότι κάθε είδος της παραγγελίας
+     * έχει δεσμευμένο απόθεμα· αλλιώς αναφέρει ποιες προηγούμενες παραγγελίες το κρατούν.
+     */
+    private function assertReserved(array $o): void
+    {
+        (new Fifo())->run();
+        $db = App::db();
+        $short = [];
+        foreach ($db->all('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum', [$o['findoc']]) as $l) {
+            $need = self::qty($o, $l);
+            if ($need > 0 && (float) $l['qty_alloc'] + 0.0001 < $need) {
+                $by = $db->column("SELECT DISTINCT o.fincode FROM order_lines x JOIN orders o ON o.findoc = x.findoc
+                                    WHERE x.mtrl = ? AND x.qty_alloc > 0 AND o.findoc <> ? AND o.status IN ('open', 'batched') ORDER BY o.fifo_rank LIMIT 3", [$l['mtrl'], $o['findoc']]);
+                $short[] = trim($l['item_name'] . ' ' . trim(($l['color'] ?? '') . ' ' . ($l['size'] ?? ''))) . ($by ? ' (δεσμευμένο: ' . implode(', ', $by) . ')' : ' (χωρίς απόθεμα)');
+            }
+        }
+        if ($short) {
+            throw new \RuntimeException('Αυστηρή δέσμευση — δεν εκτελείται: ' . implode(' · ', $short) . '.');
+        }
+    }
+
+    /** Βήμα 2: μετασχηματισμός στο SoftOne. */
+    public function convert(int $findoc): array
+    {
+        $db = App::db();
+        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        if ($o['status'] === 'executed') {
+            return ['ok' => true, 'doc' => (string) $o['erp_doc'], 'voucher' => (new Vouchers())->active($findoc), 'print' => self::printUrls($findoc, true)];
+        }
+        if (empty($o['packed_at'])) {
+            throw new \RuntimeException('Η παραγγελία δεν έχει συσκευαστεί.');
+        }
+        if ($db->value("SELECT 1 FROM outbox WHERE findoc = ? AND kind = 'execute' AND status IN ('sending', 'uncertain')", [$findoc])) {
+            throw new \RuntimeException('Υπάρχει αποστολή σε εξέλιξη ή προς έλεγχο για αυτή την παραγγελία (οθόνη SoftOne).');
+        }
+        $lines = $db->all('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum', [$findoc]);
+        $voucher = (new Vouchers())->active($findoc);
+        $payload = $this->payload($o, $lines, $voucher);
+        if (!$payload['ITELINES']) {
+            throw new \RuntimeException('Δεν υπάρχουν ποσότητες για εκτέλεση.');
+        }
+        $object = (string) (((array) App::config('soft1.execute'))['object'] ?? 'SALDOC') ?: 'SALDOC';
+        $job = $db->insert('outbox', ['kind' => 'execute', 'findoc' => $findoc, 'payload' => json_encode(['object' => $object, 'data' => $payload], JSON_UNESCAPED_UNICODE),
+            'status' => 'sending', 'attempts' => 1, 'created_at' => now()]);
+        try {
+            $r = App::soft1()->setData($object, $payload);
+        } catch (Soft1Exception $e) {
+            $db->update('outbox', ['status' => $e->uncertain ? 'uncertain' : 'failed', 'last_error' => $e->getMessage()], 'id = ?', [$job]);
+            event('execute_failed', (string) $findoc, ['error' => $e->getMessage(), 'uncertain' => $e->uncertain]);
+            return ['ok' => false, 'error' => $e->getMessage(), 'uncertain' => $e->uncertain];
+        }
+        $doc = $r['fincode'] ?: $r['id'];
+        $db->tx(function (Db $db) use ($job, $r, $findoc, $doc, $o) {
+            $db->update('outbox', ['status' => 'done', 'sent_at' => now(), 'response' => json_encode($r, JSON_UNESCAPED_UNICODE)], 'id = ?', [$job]);
+            $db->update('orders', ['status' => 'executed', 'executed_at' => now(), 'erp_doc' => $doc, 'erp_findoc' => ctype_digit((string) $r['id']) ? (int) $r['id'] : null], 'findoc = ?', [$findoc]);
+            if ($o['batch_id']) {
+                (new Batches())->closeIfDone($db, (int) $o['batch_id']);
+            }
+        });
+        event('execute', (string) $findoc, ['doc' => $doc, 'voucher' => $voucher['number'] ?? null]);
+        return ['ok' => true, 'doc' => $doc, 'voucher' => $voucher, 'print' => self::printUrls($findoc, true)];
+    }
+
+    /**
+     * Τι τυπώνεται (Ρυθμίσεις → Εκτυπώσεις): στη συσκευασία ετικέτα / δελτίο, μετά τον μετασχηματισμό το παραστατικό του SoftOne.
+     * Με μετασχηματισμό «αμέσως» τυπώνονται όλα μαζί.
+     */
+    public static function printUrls(int $findoc, bool $converted): array
+    {
+        $urls = [];
+        if (!$converted || self::convertMode() === 'immediate') {
+            $what = (string) App::config('app.print_after', 'label');
+            if (in_array($what, ['label', 'both'], true)) {
+                $urls[] = '/print/label/' . $findoc;
+            }
+            if (in_array($what, ['slip', 'both'], true)) {
+                $urls[] = '/print/slip/' . $findoc;
+            }
+        }
+        if ($converted && (bool) App::config('app.print_doc', false)) {
+            $urls[] = '/print/doc/' . $findoc;
+        }
+        return $urls;
+    }
+}

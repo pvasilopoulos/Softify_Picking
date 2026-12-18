@@ -1,0 +1,255 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\App;
+use App\Core\Crypto;
+use App\Core\Settings;
+use App\Soft1\HttpClient;
+
+/** Ρυθμίσεις: σύνδεση SoftOne, εκτέλεση, λειτουργία. Οι τιμές αποθηκεύονται στη βάση και υπερισχύουν του config.php. */
+final class SettingsController
+{
+    private const SOFT1 = ['url', 'username', 'appId', 'company', 'branch', 'module', 'refid', 'timeout', 'pending_sql', 'api', 'auth'];
+    private const PANES = ['soft1', 'docs', 'stock', 'exec', 'carriers', 'printing', 'general'];
+
+    public function index(): string
+    {
+        $v = [];
+        foreach (self::SOFT1 as $k) {
+            $v[$k] = App::config('soft1.' . $k);
+        }
+        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => ''];
+        $plan = (new \App\Services\Fifo())->plan()['orders'];
+        $cnt = static fn(string $av) => count(array_filter($plan, static fn($o) => $o['av'] === $av));
+        $user = user();
+        return view('settings/index', [
+            'title' => 'Ρυθμίσεις', 'nav' => 'settings', 'v' => $v,
+            'mode' => App::config('soft1.mode'), 'hasPassword' => (bool) (Settings::get('soft1.password_enc') ?: App::config('soft1.password')),
+            'exec' => (array) App::config('soft1.execute'), 'app' => [
+                'batch_max' => (int) App::config('app.batch_max', 30), 'require_check' => (bool) App::config('app.require_check', false),
+                'sync_seconds' => (int) App::config('app.sync_seconds', 60),
+                'voucher_on_execute' => (bool) App::config('app.voucher_on_execute', true), 'print_after' => (string) App::config('app.print_after', 'label'),
+                'label_paper' => (string) App::config('app.label_paper', '100x150'), 'ws_detect' => (bool) App::config('app.ws_detect', true), 'ws_autocreate' => (bool) App::config('app.ws_autocreate', true), 'company_name' => (string) App::config('app.company_name', 'MYS'),
+                'company_address' => (string) App::config('app.company_address', ''), 'company_phone' => (string) App::config('app.company_phone', ''),
+                'convert_mode' => \App\Services\Execute::convertMode(), 'reserve_mode' => \App\Services\Execute::reserveMode(),
+                'picklist_group' => (string) App::config('app.picklist_group', 'model'),
+                'print_doc' => (bool) App::config('app.print_doc', false),
+            ],
+            'rule' => \App\Services\Fifo::rule(), 'print' => (array) App::config('soft1.print', []),
+            'carriers' => \App\Carriers\Carriers::config(),
+            'pane' => in_array($_GET['pane'] ?? '', self::PANES, true) ? $_GET['pane'] : 'soft1',
+            'stockKpi' => ['orders' => count($plan), 'full' => $cnt('full'), 'partial' => $cnt('partial'), 'none' => $cnt('none')],
+            'workstations' => \App\Services\Workstations::all(), 'currentWs' => \App\Services\Workstations::current(),
+            'userWs' => !empty($user['workstation_id']) ? App::db()->one('SELECT * FROM workstations WHERE id = ?', [(int) $user['workstation_id']]) : null,
+            'hasCert' => \App\Services\Workstations::hasCert(),
+        ]);
+    }
+
+    public function save(): never
+    {
+        foreach (self::SOFT1 as $k) {
+            $val = trim((string) input($k, ''));
+            Settings::set('soft1.' . $k, in_array($k, ['company', 'branch', 'module', 'refid', 'timeout'], true) ? (int) $val : $val);
+        }
+        Settings::set('soft1.api', input('api') === 'standard' ? 'standard' : 'custom');
+        Settings::set('soft1.custom_session', in_array(input('custom_session'), ['auto', 'client', 'none'], true) ? input('custom_session') : 'auto');
+        Settings::set('soft1.auth', input('auth') === 'authenticate' ? 'authenticate' : 'login');
+        $ep = [];
+        foreach (['orders', 'convert', 'print', 'stock'] as $k) {
+            $ep[$k] = mb_substr(trim((string) input('ep_' . $k, ''), " /"), 0, 150);
+        }
+        Settings::set('soft1.endpoints', $ep);
+        $this->saveWorkstations();
+        $pane = in_array(input('_pane'), self::PANES, true) ? (string) input('_pane') : 'soft1';
+        Settings::set('soft1.mode', input('mode') === 'live' ? 'live' : 'demo');
+        if (($pw = (string) input('password', '')) !== '') {
+            Settings::set('soft1.password_enc', Crypto::encrypt($pw));
+        }
+        $header = trim((string) input('exec_header', ''));
+        if ($header !== '' && !is_array(json_decode($header, true))) {
+            flash('error', 'Τα επιπλέον πεδία παραστατικού πρέπει να είναι έγκυρο JSON, π.χ. {"WHOUSE": 1000}.');
+            redirect('/settings?pane=docs#docs');
+        }
+        Settings::set('soft1.execute', ['object' => trim((string) input('exec_object', 'SALDOC')) ?: 'SALDOC', 'series' => (int) input('exec_series', 0),
+            'header' => $header === '' ? [] : json_decode($header, true), 'voucher_field' => mb_substr(trim((string) input('voucher_field', '')), 0, 60)]);
+        Settings::set('app.voucher_on_execute', (bool) input('voucher_on_execute'));
+        $pl = (bool) input('print_label');
+        $ps = (bool) input('print_slip');
+        Settings::set('app.print_after', $pl && $ps ? 'both' : ($pl ? 'label' : ($ps ? 'slip' : 'none')));
+        Settings::set('app.picklist_group', array_key_exists((string) input('picklist_group'), PickingController::GROUPS) ? (string) input('picklist_group') : 'model');
+        Settings::set('app.label_paper', in_array(input('label_paper'), ['100x150', '100x100', '105x148'], true) ? input('label_paper') : '100x150');
+        foreach (['company_name', 'company_address', 'company_phone'] as $k) {
+            Settings::set('app.' . $k, mb_substr(trim((string) input($k, '')), 0, 150));
+        }
+        $carriers = \App\Carriers\Carriers::config();
+        foreach (\App\Carriers\Carriers::CATALOG as $code => [, , $fields]) {
+            $in = (array) ($_POST['carrier'][$code] ?? []);
+            $carriers[$code]['mode'] = array_key_exists($in['mode'] ?? '', \App\Carriers\Carriers::MODES) ? $in['mode'] : 'off';
+            $carriers[$code]['erp_codes'] = mb_substr(trim((string) ($in['erp_codes'] ?? '')), 0, 100);
+            foreach ($fields as [$k, , $secret]) {
+                $val = trim((string) ($in['creds'][$k] ?? ''));
+                if ($secret) {
+                    if ($val !== '') {
+                        $carriers[$code]['creds'][$k] = Crypto::encrypt($val);
+                    }
+                } else {
+                    $carriers[$code]['creds'][$k] = $val;
+                }
+            }
+        }
+        \App\Carriers\Carriers::save($carriers);
+        Settings::set('app.batch_max', max(1, min(200, (int) input('batch_max', 30))));
+        Settings::set('app.require_check', (bool) input('require_check'));
+        Settings::set('app.ws_detect', (bool) input('ws_detect'));
+        Settings::set('app.ws_autocreate', (bool) input('ws_autocreate'));
+        Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));
+        // Ροή εκτέλεσης και κανόνας διαθεσιμότητας
+        Settings::set('app.convert_mode', input('convert_mode') === 'batch' ? 'batch' : 'immediate');
+        $ruleBefore = \App\Services\Fifo::rule();
+        Settings::set('app.reserve_mode', array_key_exists((string) input('reserve_mode'), \App\Services\Execute::RESERVE) ? (string) input('reserve_mode') : 'none');
+        Settings::set('app.alloc_order', array_key_exists((string) input('alloc_order'), \App\Services\Fifo::ORDERS) ? (string) input('alloc_order') : 'fifo');
+        Settings::set('app.stock_reserve', max(0, min(1000, (int) input('stock_reserve', 0))));
+        Settings::set('app.alloc_all_or_nothing', (bool) input('alloc_all_or_nothing'));
+        Settings::set('app.print_doc', (bool) input('print_doc'));
+        Settings::set('soft1.print', ['endpoint' => $ep['print'],
+            'form' => mb_substr(trim((string) input('print_form', '')), 0, 60), 'template' => mb_substr(trim((string) input('print_template', '')), 0, 30)]);
+        if ($ruleBefore !== \App\Services\Fifo::rule()) {
+            (new \App\Services\Fifo())->run();   // νέα κατανομή με τον νέο κανόνα
+        }
+        Settings::setMeta('soft1_client', '');   // νέα σύνδεση με τα νέα στοιχεία
+        App::resetSoft1();
+        event('settings_save');
+        flash('success', 'Οι ρυθμίσεις αποθηκεύτηκαν.');
+        redirect('/settings?pane=' . $pane . '#' . $pane);
+    }
+
+    private function saveWorkstations(): void
+    {
+        $db = App::db();
+        foreach ((array) ($_POST['ws'] ?? []) as $id => $w) {
+            $name = mb_substr(trim((string) ($w['name'] ?? '')), 0, 80);
+            if ($id !== 'new' && !empty($w['delete'])) {
+                $db->update('users', ['workstation_id' => null], 'workstation_id = ?', [(int) $id]);
+                $db->run('DELETE FROM workstations WHERE id = ?', [(int) $id]);
+                continue;
+            }
+            if ($name === '') {
+                continue;
+            }
+            $data = ['name' => $name, 'method' => array_key_exists($w['method'] ?? '', \App\Services\Workstations::METHODS) ? $w['method'] : 'dialog'];
+            foreach (array_keys(\App\Services\Workstations::DOCS) as $d) {
+                $data['printer_' . $d] = mb_substr(trim((string) ($w['printer_' . $d] ?? '')), 0, 120) ?: null;
+            }
+            $data['hostname'] = mb_substr(trim((string) ($w['hostname'] ?? '')), 0, 120) ?: null;
+            $data['ip'] = filter_var(trim((string) ($w['ip'] ?? '')), FILTER_VALIDATE_IP) ?: null;
+            if ($id === 'new') {
+                $db->insert('workstations', $data + ['active' => 1, 'created_at' => now()]);
+            } else {
+                $db->update('workstations', $data, 'id = ?', [(int) $id]);
+            }
+        }
+    }
+
+    /** QZ Tray: δημιουργία πιστοποιητικού εφαρμογής (αποθηκεύονται και οι υπόλοιπες αλλαγές της φόρμας). */
+    public function qzCert(): never
+    {
+        try {
+            \App\Services\Workstations::makeCert((string) App::config('app.company_name', 'MYS'));
+            event('qz_cert');
+            flash('success', 'Δημιουργήθηκε πιστοποιητικό για το QZ Tray. Κατεβάστε το και περάστε το σε κάθε σταθμό.');
+        } catch (\Throwable $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('/settings?pane=printing#printing');
+    }
+
+    public function qzCertDownload(): never
+    {
+        header('Content-Type: application/x-x509-ca-cert');
+        header('Content-Disposition: attachment; filename="mys-picking-qz.crt"');
+        echo \App\Services\Workstations::cert();
+        exit;
+    }
+
+    /** Δοκιμή σύνδεσης ή λήψης με τις αποθηκευμένες ρυθμίσεις (πάντα πραγματικό SoftOne). */
+    public function test(): never
+    {
+        $client = new HttpClient(fn(string $k) => $k === 'password'
+            ? (Crypto::decrypt(Settings::get('soft1.password_enc')) ?? App::config('soft1.password'))
+            : App::config('soft1.' . $k));
+        $what = (string) input('what', 'login');
+        if ($what === 'login') {
+            Settings::setMeta('soft1_client', '');
+            json_out($client->test());
+        }
+        try {
+            $t0 = microtime(true);
+            $rows = $client->pendingOrders();
+            $need = ['FINDOC', 'FINCODE', 'TRDR', 'MTRLINES', 'MTRL', 'ITEM_CODE', 'QTY_OPEN', 'PHONE', 'SHIP_ADDRESS', 'SHIP_CITY', 'SHIP_ZIP'];   // τα 4 τελευταία χρειάζονται για voucher
+            $cols = $rows ? array_keys($rows[0]) : [];
+            json_out(['ok' => true, 'rows' => count($rows), 'orders' => count(array_unique(array_column($rows, 'FINDOC'))),
+                'ms' => (int) round((microtime(true) - $t0) * 1000), 'columns' => $cols,
+                'missing' => $rows ? array_values(array_diff($need, $cols)) : [], 'sample' => $rows[0] ?? null]);
+        } catch (\Throwable $e) {
+            json_out(['ok' => false, 'message' => $e->getMessage()]);
+        }
+    }
+
+    /** Παρακολούθηση SoftOne: κινήσεις εκτέλεσης και log κλήσεων. */
+    public function monitor(): string
+    {
+        $db = App::db();
+        return view('settings/monitor', [
+            'title' => 'SoftOne', 'nav' => 'soft1',
+            'jobs' => $db->all("SELECT x.*, o.fincode FROM outbox x LEFT JOIN orders o ON o.findoc = x.findoc ORDER BY CASE x.status WHEN 'uncertain' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END, x.id DESC LIMIT 100"),
+            'log' => $db->all('SELECT id, at, service, ok, ms, error FROM soft1_log ORDER BY id DESC LIMIT 100'),
+            'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),
+        ]);
+    }
+
+    public function logEntry(string $id): never
+    {
+        json_out(App::db()->one('SELECT * FROM soft1_log WHERE id = ?', [(int) $id]) ?? []);
+    }
+
+    /**
+     * Επίλυση κίνησης που απέτυχε ή είναι «προς έλεγχο»:
+     *  - resend: ξανά αποστολή (μόνο αφού ελέγξει ο χρήστης στο SoftOne ότι δεν δημιουργήθηκε)
+     *  - done:   δημιουργήθηκε ήδη στο SoftOne — καταχωρείται ο αριθμός του
+     *  - cancel: ακύρωση (η παραγγελία μένει εκκρεμής)
+     */
+    public function resolve(string $id): never
+    {
+        $db = App::db();
+        $j = $db->one('SELECT * FROM outbox WHERE id = ?', [(int) $id]) ?? abort(404);
+        $action = (string) input('do');
+        if (!in_array($j['status'], ['failed', 'uncertain'], true)) {
+            flash('error', 'Η κίνηση δεν είναι σε κατάσταση προς επίλυση.');
+            redirect('/soft1');
+        }
+        if ($action === 'done') {
+            $doc = trim((string) input('doc', ''));
+            if ($doc === '') {
+                flash('error', 'Γράψτε τον αριθμό του παραστατικού όπως φαίνεται στο SoftOne.');
+                redirect('/soft1');
+            }
+            $db->update('outbox', ['status' => 'done', 'sent_at' => now(), 'response' => json_encode(['manual' => $doc], JSON_UNESCAPED_UNICODE)], 'id = ?', [$j['id']]);
+            $db->update('orders', ['status' => 'executed', 'executed_at' => now(), 'erp_doc' => $doc], 'findoc = ?', [$j['findoc']]);
+            if ($bid = (int) $db->value('SELECT batch_id FROM orders WHERE findoc = ?', [$j['findoc']])) {
+                (new \App\Services\Batches())->closeIfDone($db, $bid);
+            }
+            event('outbox_manual_done', (string) $j['findoc'], ['doc' => $doc]);
+            flash('success', 'Καταχωρήθηκε ως εκτελεσμένη.');
+        } elseif ($action === 'resend') {
+            $db->update('outbox', ['status' => 'cancelled', 'last_error' => trim($j['last_error'] . ' · ξαναστάλθηκε')], 'id = ?', [$j['id']]);
+            $r = (new \App\Services\Execute())->convert((int) $j['findoc']);
+            flash($r['ok'] ? 'success' : 'error', $r['ok'] ? 'Στάλθηκε: ' . $r['doc'] : 'Αποτυχία: ' . $r['error']);
+        } else {
+            $db->update('outbox', ['status' => 'cancelled'], 'id = ?', [$j['id']]);
+            flash('success', 'Η κίνηση ακυρώθηκε. Η παραγγελία μένει εκκρεμής.');
+        }
+        redirect('/soft1');
+    }
+}
