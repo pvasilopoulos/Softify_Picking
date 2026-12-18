@@ -20,7 +20,7 @@
   // ---- κατάσταση παραγγελίας ------------------------------------------------------------
   var executed = function (o) { return o.status === 'executed'; };
   var isDone = function (o) { return executed(o) || (batchMode && o.packed); };
-  var needsVoucher = function (o) { return !!o.carrier && o.carrier !== 'STORE'; };
+  var needsVoucher = function (o) { return !!o.carrier && o.carrier !== 'STORE' && o.carrierMode !== 'simple'; };
   var nothing = function (o) { return o.lines.every(function (l) { return l.qty <= 0; }); };
   var allChecked = function (o) { return o.lines.every(function (l) { return l.qty <= 0 || l.checked >= l.qty; }); };
   var pieces = function (o) { return o.lines.reduce(function (a, l) { return a + l.qty; }, 0); };
@@ -116,7 +116,7 @@
     }).join('');
     var h = '<section class="xbox"><h4>🚚 Αποστολή</h4>';
     h += '<div class="xcarrier"><span class="clogo" style="background:' + (c ? c.color : '#94a3b8') + '">' + esc(c ? c.name.slice(0, 2) : '—') + '</span>' +
-      '<div><b>' + esc(o.carrierName || 'Χωρίς μεταφορέα') + '</b><small>' + (o.carrierMode ? { test: 'Test voucher', manual: 'Χειροκίνητο voucher', live: 'Live API' }[o.carrierMode] || o.carrierMode : 'δεν εκδίδεται voucher') + (o.carrierOverride ? ' · άλλαξε από ' + esc(o.courier) : '') + '</small></div>' +
+      '<div><b>' + esc(o.carrierName || 'Χωρίς μεταφορέα') + '</b><small>' + (o.carrierMode ? { test: 'Test voucher', manual: 'Χειροκίνητο voucher', live: 'Live API', simple: 'Χωρίς voucher' }[o.carrierMode] || o.carrierMode : 'δεν εκδίδεται voucher') + (o.carrierOverride ? ' · άλλαξε από ' + esc(o.courier) : '') + '</small></div>' +
       '<select class="select sm" data-carrier' + (o.voucher || executed(o) ? ' disabled title="Ακυρώστε πρώτα το voucher για αλλαγή μεταφορέα"' : '') + ' aria-label="Αλλαγή μεταφορέα">' + opts + '</select></div>';
     var tags = [];
     if (o.cod > 0) { tags.push('<span class="badge warn">💶 Αντικαταβολή ' + money(o.cod) + '</span>'); }

@@ -45,6 +45,9 @@ $r->post('/execute/{findoc}/check', [ExecuteController::class, 'check'], 'execut
 $r->get('/settings', [SettingsController::class, 'index'], 'settings.manage');
 $r->post('/settings', [SettingsController::class, 'save'], 'settings.manage');
 $r->post('/settings/test', [SettingsController::class, 'test'], 'settings.manage');
+$r->get('/settings/export', [SettingsController::class, 'export'], 'settings.manage');
+$r->post('/settings/rule-preview', [SettingsController::class, 'rulePreview'], 'settings.manage');
+$r->post('/settings/payload-preview', [SettingsController::class, 'payloadPreview'], 'settings.manage');
 $r->get('/soft1', [SettingsController::class, 'monitor'], 'soft1.monitor');
 $r->get('/soft1/log/{id}', [SettingsController::class, 'logEntry'], 'soft1.monitor');
 $r->post('/soft1/jobs/{id}', [SettingsController::class, 'resolve'], 'execute.run');

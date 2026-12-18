@@ -30,6 +30,7 @@ final class SettingsController
             'exec' => (array) App::config('soft1.execute'), 'app' => [
                 'batch_max' => (int) App::config('app.batch_max', 30), 'require_check' => (bool) App::config('app.require_check', false),
                 'sync_seconds' => (int) App::config('app.sync_seconds', 60),
+                'late_days' => \App\Controllers\OrdersController::lateDays(),
                 'voucher_on_execute' => (bool) App::config('app.voucher_on_execute', true), 'print_after' => (string) App::config('app.print_after', 'label'),
                 'label_paper' => (string) App::config('app.label_paper', '100x150'), 'ws_detect' => (bool) App::config('app.ws_detect', true), 'ws_autocreate' => (bool) App::config('app.ws_autocreate', true), 'company_name' => (string) App::config('app.company_name', 'MYS'),
                 'company_address' => (string) App::config('app.company_address', ''), 'company_phone' => (string) App::config('app.company_phone', ''),
@@ -46,7 +47,93 @@ final class SettingsController
             'workstations' => \App\Services\Workstations::all(), 'currentWs' => \App\Services\Workstations::current(),
             'userWs' => !empty($user['workstation_id']) ? App::db()->one('SELECT * FROM workstations WHERE tenant_id = {T} AND id = ?', [(int) $user['workstation_id']]) : null,
             'hasCert' => \App\Services\Workstations::hasCert(),
+            'lastSave' => App::db()->one("SELECT e.at, u.name FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
+                                          WHERE e.tenant_id = {T} AND e.type IN ('settings_save', 'settings.change') ORDER BY e.id DESC LIMIT 1"),
+            'lastSync' => Settings::meta('last_sync'),
         ]);
+    }
+
+    /** Νέοι κανόνες κατανομής από τη φόρμα (κοινό για αποθήκευση και προσομοίωση). */
+    private static function ruleInput(): array
+    {
+        return [
+            'app.alloc_boosts' => array_values(array_intersect(array_keys(\App\Services\Fifo::BOOSTS), array_map('strval', (array) input('alloc_boosts', [])))),
+            'app.alloc_carriers' => mb_substr(trim((string) input('alloc_carriers', '')), 0, 200),
+            'app.stock_reserve_pct' => max(0, min(90, (int) input('stock_reserve_pct', 0))),
+            'app.alloc_min_cover' => max(0, min(100, (int) input('alloc_min_cover', 0))),
+            'app.alloc_min_partial_value' => max(0, min(100000, round((float) str_replace(',', '.', (string) input('alloc_min_partial_value', 0)), 2))),
+        ];
+    }
+
+    /** Προεπισκόπηση payload με τους (μη αποθηκευμένους) κανόνες σύνθεσης, σε πραγματική εκκρεμή παραγγελία. */
+    public function payloadPreview(): never
+    {
+        $cfg = \App\Services\PayloadMap::fromInput((array) ($_POST['pm'] ?? []));
+        $s = \App\Services\WsPayloads::sampleOrder(true);
+        $data = $s['data'];
+        $o = (array) ($data['_order'] ?? ['findoc' => $s['findoc']]);
+        unset($data['_order']);
+        try {
+            $data = \App\Services\PayloadMap::apply($data, $o, $cfg);
+        } catch (\Throwable $e) {
+            json_out(['ok' => false, 'error' => $e->getMessage()]);
+        }
+        $object = (string) (((array) \App\Core\App::config('soft1.execute'))['object'] ?? 'SALDOC') ?: 'SALDOC';
+        $flags = JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+        json_out(['ok' => true, 'order' => $s['fincode'] ?: '(δείγμα)', 'real' => $s['real'], 'api' => \App\Core\App::soft1()->api(),
+            'standard' => json_encode(['service' => 'setData', 'OBJECT' => $object, 'data' => \App\Services\PayloadMap::shape($data, true, $cfg)], $flags),
+            'custom' => json_encode(['OBJECT' => $object, 'FINDOC' => $s['findoc'], 'data' => \App\Services\PayloadMap::shape($data, false, $cfg)], $flags)]);
+    }
+
+    /** Προσομοίωση κανόνα: αποτέλεσμα τρέχοντος και προτεινόμενου, χωρίς αποθήκευση. */
+    public function rulePreview(): never
+    {
+        $fifo = new \App\Services\Fifo();
+        $cur = \App\Services\Fifo::rule();
+        $in = self::ruleInput();
+        $order = (string) input('alloc_order', 'fifo');
+        $aon = (bool) input('alloc_all_or_nothing');
+        $new = [
+            'order' => array_key_exists($order, \App\Services\Fifo::ORDERS) ? $order : 'fifo',
+            'boosts' => $in['app.alloc_boosts'],
+            'boost_carriers' => array_values(array_filter(array_map('trim', preg_split('/[,;\s]+/', mb_strtoupper($in['app.alloc_carriers']))))),
+            'reserve' => max(0, min(1000, (int) input('stock_reserve', 0))),
+            'reserve_pct' => $in['app.stock_reserve_pct'],
+            'min_cover' => $aon ? 100 : $in['app.alloc_min_cover'],
+            'min_partial_value' => (float) $in['app.alloc_min_partial_value'],
+            'all_or_nothing' => $aon,
+            'strict' => (string) input('reserve_mode') === 'strict',
+        ];
+        json_out(['ok' => true, 'current' => \App\Services\Fifo::summary($fifo->plan($cur)), 'proposed' => \App\Services\Fifo::summary($fifo->plan($new)),
+            'describe' => \App\Services\Fifo::describe($new)]);
+    }
+
+    /** Αντίγραφο ρυθμίσεων (JSON) χωρίς κωδικούς, κλειδιά και tokens — για τεκμηρίωση ή σύγκριση. */
+    public function export(): never
+    {
+        $out = [];
+        foreach (App::db()->all("SELECT k, v FROM settings WHERE tenant_id = {T} AND k NOT LIKE '!_%' ESCAPE '!' ORDER BY k") as $r) {
+            $out[$r['k']] = self::redact($r['k'], json_decode((string) $r['v'], true));
+        }
+        event('settings_export');
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Disposition: attachment; filename="softify-picking-settings-' . date('Ymd-Hi') . '.json"');
+        echo json_encode(['app' => 'Softify Picking', 'exported_at' => date('c'), 'note' => 'Χωρίς κωδικούς, κλειδιά και tokens.', 'settings' => $out],
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    private static function redact(string $key, mixed $v): mixed
+    {
+        if (preg_match('/pass|secret|token|(^|[._])key$|api_key|app_key|_enc$|license/i', $key)) {
+            return $v === null || $v === '' ? $v : '•••';
+        }
+        if (is_array($v)) {
+            foreach ($v as $k => $x) {
+                $v[$k] = self::redact((string) $k, $x);
+            }
+        }
+        return $v;
     }
 
     public function save(): never
@@ -76,6 +163,9 @@ final class SettingsController
         }
         Settings::set('soft1.execute', ['object' => trim((string) input('exec_object', 'SALDOC')) ?: 'SALDOC', 'series' => (int) input('exec_series', 0),
             'header' => $header === '' ? [] : json_decode($header, true), 'voucher_field' => mb_substr(trim((string) input('voucher_field', '')), 0, 60)]);
+        if (isset($_POST['pm'])) {
+            Settings::set('soft1.payload', \App\Services\PayloadMap::fromInput((array) $_POST['pm']));
+        }
         Settings::set('app.voucher_on_execute', (bool) input('voucher_on_execute'));
         $pl = (bool) input('print_label');
         $ps = (bool) input('print_slip');
@@ -88,10 +178,33 @@ final class SettingsController
             Settings::set('app.' . $k, mb_substr(trim((string) input($k, '')), 0, 150));
         }
         $carriers = \App\Carriers\Carriers::config();
-        foreach (\App\Carriers\Carriers::CATALOG as $code => [, , $fields]) {
+        $color = static fn($v, string $def) => preg_match('/^#[0-9a-f]{6}$/i', (string) $v) ? strtolower((string) $v) : $def;
+        foreach (\App\Carriers\Carriers::all() as $code => [, , $fields]) {
             $in = (array) ($_POST['carrier'][$code] ?? []);
-            $carriers[$code]['mode'] = array_key_exists($in['mode'] ?? '', \App\Carriers\Carriers::MODES) ? $in['mode'] : 'off';
+            $custom = \App\Carriers\Carriers::isCustom($code);
+            if ($custom && !empty($in['delete'])) {
+                unset($carriers[$code]);
+                continue;
+            }
+            // Επιτρεπτές λειτουργίες: δικοί σας και «κατάστημα» χωρίς API· live μόνο όπου υπάρχει σύνδεση
+            $allowed = array_keys(\App\Carriers\Carriers::MODES);
+            if ($custom || $code === 'STORE') {
+                $allowed = ['off', 'simple', 'manual'];
+            } elseif (!in_array($code, \App\Carriers\Carriers::LIVE, true)) {
+                $allowed = array_diff($allowed, ['live']);
+            }
+            $carriers[$code]['mode'] = in_array($in['mode'] ?? '', $allowed, true) ? $in['mode'] : 'off';
             $carriers[$code]['erp_codes'] = mb_substr(trim((string) ($in['erp_codes'] ?? '')), 0, 100);
+            $base = \App\Carriers\Carriers::CATALOG[$code] ?? [$code, '#64748b'];
+            $nm = mb_substr(trim((string) ($in['name'] ?? '')), 0, 40);
+            $carriers[$code]['name'] = $custom ? ($nm !== '' ? $nm : (string) ($carriers[$code]['name'] ?? $code)) : ($nm === $base[0] ? '' : $nm);
+            $carriers[$code]['color'] = $color($in['color'] ?? '', $custom ? (string) ($carriers[$code]['color'] ?? '#64748b') : '');
+            if (!$custom && $carriers[$code]['color'] === strtolower($base[1])) {
+                $carriers[$code]['color'] = '';
+            }
+            if ($custom) {
+                $carriers[$code]['custom'] = true;
+            }
             foreach ($fields as [$k, , $secret]) {
                 $val = trim((string) ($in['creds'][$k] ?? ''));
                 if ($secret) {
@@ -103,12 +216,24 @@ final class SettingsController
                 }
             }
         }
+        // Νέος δικός σας μεταφορέας (χωρίς API)
+        $nw = (array) ($_POST['new_carrier'] ?? []);
+        $nwName = mb_substr(trim((string) ($nw['name'] ?? '')), 0, 40);
+        if ($nwName !== '') {
+            $code = \App\Carriers\Carriers::newCode($nwName, $carriers);
+            $carriers[$code] = ['custom' => true, 'name' => $nwName, 'color' => $color($nw['color'] ?? '', '#64748b'),
+                'mode' => in_array($nw['mode'] ?? '', ['simple', 'manual'], true) ? $nw['mode'] : 'simple',
+                'erp_codes' => mb_substr(trim((string) ($nw['erp_codes'] ?? '')), 0, 100), 'creds' => []];
+        }
         \App\Carriers\Carriers::save($carriers);
         Settings::set('app.batch_max', max(1, min(200, (int) input('batch_max', 30))));
         Settings::set('app.require_check', (bool) input('require_check'));
         Settings::set('app.ws_detect', (bool) input('ws_detect'));
         Settings::set('app.ws_autocreate', (bool) input('ws_autocreate'));
         Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));
+        if (input('late_days') !== null) {
+            Settings::set('app.late_days', max(1, min(60, (int) input('late_days', 2))));
+        }
         // Ροή εκτέλεσης και κανόνας διαθεσιμότητας
         Settings::set('app.convert_mode', input('convert_mode') === 'batch' ? 'batch' : 'immediate');
         $ruleBefore = \App\Services\Fifo::rule();
@@ -116,6 +241,9 @@ final class SettingsController
         Settings::set('app.alloc_order', array_key_exists((string) input('alloc_order'), \App\Services\Fifo::ORDERS) ? (string) input('alloc_order') : 'fifo');
         Settings::set('app.stock_reserve', max(0, min(1000, (int) input('stock_reserve', 0))));
         Settings::set('app.alloc_all_or_nothing', (bool) input('alloc_all_or_nothing'));
+        foreach (self::ruleInput() as $k => $v) {
+            Settings::set($k, $v);
+        }
         Settings::set('app.print_doc', (bool) input('print_doc'));
         Settings::set('soft1.print', ['endpoint' => $ep['print'],
             'form' => mb_substr(trim((string) input('print_form', '')), 0, 60), 'template' => mb_substr(trim((string) input('print_template', '')), 0, 30)]);

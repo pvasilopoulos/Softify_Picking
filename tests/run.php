@@ -432,6 +432,19 @@ try {
     check('Ανάλυση: καμία υπέρβαση αποθέματος ανά είδος', $ok && count($plan['orders']) > 0);
     $dbAv = $d->all("SELECT findoc, availability FROM orders WHERE tenant_id = {T} AND status IN ('open','batched')");
     $planAv = array_column($plan['orders'], 'av', 'findoc');
+    // Προχωρημένοι κανόνες κατανομής: ίδιο απόθεμα, διαφορετική σειρά → κανένας δεν υπερβαίνει το απόθεμα
+    $FI = \App\Services\Fifo::class;
+    $base = $FI::rule();
+    $okR = true; $sums = [];
+    foreach ([['order' => 'value_desc'], ['order' => 'lifo'], ['order' => 'lines_asc', 'boosts' => ['late', 'prepaid', 'single']], ['reserve_pct' => 50], ['min_cover' => 60], ['min_partial_value' => 1000000]] as $var) {
+        $pr = (new \App\Services\Fifo())->plan(array_merge($base, $var));
+        foreach ($pr['trace'] as $m => $t) {
+            $okR = $okR && array_sum(array_column($t, 'got')) <= ($pr['stock'][$m]['start'] ?? 0) + 1e-9;
+        }
+        $sums[] = $FI::summary($pr);
+    }
+    check('Κανόνες κατανομής (αξία, LIFO, προτεραιότητες, % ασφαλείας, ελάχιστη κάλυψη/αξία): χωρίς υπέρβαση αποθέματος', $okR
+        && $sums[5]['partial'] === 0 && $sums[3]['full'] <= $FI::summary($plan)['full'] && str_contains($FI::describe(array_merge($base, ['boosts' => ['late'], 'order' => 'lifo'])), '→'), json_encode($sums));
     check('Ανάλυση = αποθηκευμένη διαθεσιμότητα', array_reduce($dbAv, static fn($c, $r) => $c && ($planAv[$r['findoc']] ?? null) === $r['availability'], true));
     $html = (new \App\Controllers\StockController())->index();
     check('Σελίδα ανάλυσης αποθέματος', str_contains($html, 'Σειρά κατανομής παραγγελιών') && str_contains($html, 'class="flow"'));
@@ -513,6 +526,26 @@ try {
     check('ITELINES με PRICE/SKU/BARCODE, ενότητα SOFTIFY· το τυπικό setData μόνο με πεδία SoftOne', count($pd['ITELINES']) === 1 && $il['MTRL'] === 5 && $il['PRICE'] == 19.9 && $il['LINEVAL'] == 39.8 && $il['SKU'] === 'SKU-1' && $il['BARCODE'] === '5200'
         && $pd['SOFTIFY']['SHIPPING']['VOUCHERS'] === ['V1', 'V2'] && $pd['SOFTIFY']['TOTALS']['VALUE'] == 39.8 && $pd['SOFTIFY']['CUSTOMER']['PHONE'] === '690'
         && !isset($sd['SOFTIFY']) && array_keys($sd['ITELINES'][0]) === ['MTRL', 'QTY1', 'FINDOCS', 'MTRLINESS']);
+    $PM = \App\Services\PayloadMap::class;
+    $pmc = $PM::fromInput(['rules' => [
+        ['sec' => 'saldoc', 'field' => 'whouse', 'value' => '1000', 'type' => 'int'],
+        ['sec' => 'SALDOC', 'field' => 'COMMENTS', 'value' => 'Π {ORDER.FINCODE} · {SHIPPING.VOUCHER}', 'type' => 'auto'],
+        ['sec' => 'MTRDOC', 'field' => 'CCCVOUCHER', 'value' => '{SHIPPING.VOUCHER}', 'type' => 'string', 'skip' => 1],
+        ['sec' => 'MTRDOC', 'field' => 'CCCLOCKER', 'value' => '{SHIPPING.LOCKER_ID}', 'type' => 'string', 'skip' => 1],
+        ['sec' => 'ITELINES', 'field' => 'COMMENTS1', 'value' => '{LINE.SKU}/{LINE.SIZE}'],
+        ['sec' => 'SALDOC', 'field' => 'TRDR', 'value' => '', 'type' => 'remove'],
+        ['sec' => 'SALDOC', 'field' => 'X', 'value' => '{DB.cod_amount}', 'type' => 'float'],
+        ['sec' => 'SALDOC', 'field' => '', 'value' => 'αγνοείται']], 'lines' => 'custom', 'line_fields' => ['SKU', 'BOGUS'], 'softify' => 0]);
+    $pa = $PM::apply($pd, $po, $pmc);
+    $ps = $PM::shape($pa, true, $pmc);
+    $pc = $PM::shape($pa, false, $pmc);
+    check('Σύνθεση payload: σταθερές, μεταβλητές, τύποι, αφαίρεση, «αν υπάρχει», πεδία γραμμών, SOFTIFY', count($pmc['rules']) === 7 && $pmc['line_fields'] === ['SKU']
+        && $pa['SALDOC'][0]['WHOUSE'] === 1000 && $pa['SALDOC'][0]['COMMENTS'] === 'Π ΠΑΡ7 · V1' && !isset($pa['SALDOC'][0]['TRDR']) && $pa['SALDOC'][0]['X'] === 12.5
+        && $pa['MTRDOC'][0] === ['CCCVOUCHER' => 'V1'] && $pa['ITELINES'][0]['COMMENTS1'] === 'SKU-1/M'
+        && array_keys($ps['ITELINES'][0]) === ['MTRL', 'QTY1', 'FINDOCS', 'MTRLINESS', 'SKU', 'COMMENTS1'] && !isset($ps['SOFTIFY']) && !isset($pc['SOFTIFY'])
+        && $PM::shape($pd, true, $PM::fromInput([]))['ITELINES'][0] === $sd['ITELINES'][0], json_encode([$pa['SALDOC'], $ps['ITELINES'][0] ?? null], JSON_UNESCAPED_UNICODE));
+    $all = $PM::shape($pd, false, $PM::fromInput(['lines' => 'all', 'softify' => 1]));
+    check('Σύνθεση payload: «όλα» στο custom WS κρατά όλα τα πεδία γραμμών και το SOFTIFY', isset($all['SOFTIFY'], $all['ITELINES'][0]['BARCODE']));
     echo "▶ Εικόνες ειδών από binary του SoftOne\n";
     $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
     $raw = base64_decode($png);

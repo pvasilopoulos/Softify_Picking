@@ -56,7 +56,7 @@ final class WsPayloads
                     'DETAILS' => [['MTRLINES' => 1, 'MTRL' => 9001, 'CODE' => '10471', 'QTY1' => 1, '…' => '…']]]]],
                 'note' => 'Γίνεται δεκτή και επίπεδη μορφή γραμμών (rows / data / orders).', 'configured' => $ep('orders') !== ''];
             $out[] = ['key' => 'custom:convert', 'title' => 'Μετασχηματισμός (εκτέλεση)', 'when' => 'Στην εκτέλεση παραγγελίας', 'method' => 'POST', 'url' => $epUrl('convert'),
-                'request' => ['OBJECT' => (string) (((array) $c('execute', []))['object'] ?? 'SALDOC'), 'FINDOC' => $sample['findoc'], 'data' => $sample['data']] + $sess,
+                'request' => ['OBJECT' => (string) (((array) $c('execute', []))['object'] ?? 'SALDOC'), 'FINDOC' => $sample['findoc'], 'data' => PayloadMap::shape($sample['data'], false)] + $sess,
                 'response' => ['success' => true, 'id' => 67890, 'fincode' => 'ΤΔΑ0001'],
                 'note' => $sample['real'] ? 'Παράδειγμα από την ανοιχτή παραγγελία ' . $sample['fincode'] . ' με τις τρέχουσες ρυθμίσεις εκτέλεσης.' : 'Ενδεικτικό παράδειγμα (δεν υπάρχει ανοιχτή παραγγελία).',
                 'configured' => $ep('convert') !== ''];
@@ -84,7 +84,8 @@ final class WsPayloads
     }
 
     /** @return array{findoc:int, fincode:string, data:array, real:bool} */
-    private static function sampleOrder(): array
+    /** Δείγμα από πραγματική εκκρεμή παραγγελία· $raw = πριν τους κανόνες σύνθεσης (με '_order'). */
+    public static function sampleOrder(bool $raw = false): array
     {
         $db = App::db();
         $o = $db->one("SELECT * FROM orders WHERE tenant_id = {T} AND status IN ('open','batched') ORDER BY findoc LIMIT 1");
@@ -96,7 +97,7 @@ final class WsPayloads
                 $l['qty_short'] = 0; $l['qty_alloc'] = $l['qty_open'];
             }
             unset($l);
-            $data = (new Execute())->payload($o, $lines);
+            $data = (new Execute())->payload($o, $lines, null, $raw);
             if ($data['ITELINES']) {
                 return ['findoc' => (int) $o['findoc'], 'fincode' => (string) $o['fincode'], 'data' => $data, 'real' => true];
             }

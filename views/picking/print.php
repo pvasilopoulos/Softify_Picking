@@ -100,7 +100,7 @@ $q = static fn(array $p) => '?' . http_build_query(array_filter($p + ['group' =>
           case 'order': ?><td><b><?= e($o['fincode']) ?></b><?= (string) $o['fincode'] !== (string) $o['findoc'] ? ' <span class="muted">' . (int) $o['findoc'] . '</span>' : '' ?></td><?php break;
           case 'customer': ?><td><?= e((string) $o['customer_name']) ?></td><?php break;
           case 'phone': ?><td><?= e((string) $o['phone']) ?></td><?php break;
-          case 'carrier': ?><td><?= e(\App\Carriers\Carriers::CATALOG[\App\Carriers\Carriers::forOrder($o) ?? '']['0'] ?? (string) $o['courier_name']) ?></td><?php break;
+          case 'carrier': ?><td><?= e((\App\Carriers\Carriers::forOrder($o) !== null ? \App\Carriers\Carriers::name(\App\Carriers\Carriers::forOrder($o)) : (string) $o['courier_name'])) ?></td><?php break;
           case 'payment': ?><td><?= e((string) $o['payment_name']) ?></td><?php break;
           case 'cod': ?><td class="r"><?= (float) $o['cod_amount'] > 0 ? money($o['cod_amount']) : '' ?></td><?php break;
           case 'pieces': ?><td class="r"><?= qty($o['pieces']) ?></td><?php break;

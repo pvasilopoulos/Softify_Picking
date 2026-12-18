@@ -17,17 +17,44 @@ $panes = [
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
 ];
 ?>
-<div class="topbar"><div><h1>Ρυθμίσεις</h1><div class="sub">Σύνδεση με SoftOne και λειτουργία της εφαρμογής</div></div></div>
+<?php
+$activeC = array_filter($carriers, static fn($c) => $c['mode'] !== 'off');
+$liveC = array_filter($carriers, static fn($c) => $c['mode'] === 'live');
+$wsActive = array_filter($workstations, static fn($w) => !empty($w['active']));
+$s1ok = $mode === 'live' && !empty($v['url']) && !empty($v['username']);
+$cards = [
+    ['soft1', 'link', 'SoftOne', $s1ok ? 'Live' : ($mode === 'live' ? 'Ελλιπής σύνδεση' : 'Δοκιμαστικά δεδομένα'), $s1ok ? 'ok' : 'warn', $s1ok ? (string) parse_url((string) $v['url'], PHP_URL_HOST) : 'Ρυθμίστε τη σύνδεση'],
+    ['carriers', 'truck', 'Μεταφορείς', count($activeC) . ' ενεργοί', $activeC ? 'ok' : 'warn', count($liveC) ? count($liveC) . ' με live API' : 'Κανένας με live API'],
+    ['printing', 'printer', 'Σταθμοί εργασίας', count($wsActive) . ' ενεργοί', $wsActive ? 'ok' : 'warn', $hasCert ? 'Πιστοποιητικό QZ ✓' : 'Χωρίς πιστοποιητικό QZ'],
+    ['general', 'sync', 'Συγχρονισμός', 'κάθε ' . (int) $app['sync_seconds'] . '″', 'ok', $lastSync ? 'τελευταίος ' . ago($lastSync) : 'δεν έχει γίνει ακόμα'],
+];
+?>
+<div class="topbar"><div><h1>Ρυθμίσεις</h1><div class="sub">Σύνδεση με SoftOne και λειτουργία της εφαρμογής<?php if ($lastSave): ?> · <span class="muted">τελευταία αλλαγή <?= e(dt($lastSave['at'], 'd/m/Y H:i')) ?><?= $lastSave['name'] ? ' από ' . e($lastSave['name']) : '' ?></span><?php endif; ?></div></div>
+  <div class="grow"></div>
+  <a class="btn" href="/settings/export" title="Αντίγραφο όλων των ρυθμίσεων σε JSON, χωρίς κωδικούς, κλειδιά και tokens"><?= icon('upload', 16) ?><span class="hide-m"> Εξαγωγή ρυθμίσεων</span></a>
+  <?php if (can('audit.view')): ?><a class="btn ghost" href="/audit" title="Ιστορικό αλλαγών ρυθμίσεων"><?= icon('activity', 16) ?><span class="hide-m"> Ιστορικό</span></a><?php endif; ?>
+</div>
 <div class="content">
   <?= partial('partials/flashes') ?>
+  <div class="set-overview">
+    <?php foreach ($cards as [$pk, $ic, $t, $val, $tone, $sub]): ?>
+      <a class="so-card" href="#<?= $pk ?>" data-pane="<?= $pk ?>">
+        <span class="so-ic tone-<?= $tone ?>"><?= icon($ic, 18) ?></span>
+        <span class="so-t"><small><?= e($t) ?></small><b><?= e($val) ?></b><em><?= e($sub) ?></em></span>
+        <span class="so-dot tone-<?= $tone ?>"></span>
+      </a>
+    <?php endforeach; ?>
+  </div>
   <form method="post" action="/settings" class="settings" autocomplete="off" enctype="multipart/form-data">
     <?= csrf_field() ?>
     <input type="hidden" name="_pane" value="soft1" data-pane-field>
     <div class="set-wrap">
       <nav class="set-nav" aria-label="Ενότητες ρυθμίσεων">
+        <label class="set-search"><?= icon('search', 15) ?><input type="search" placeholder="Αναζήτηση ρύθμισης…" data-set-search data-no-dirty aria-label="Αναζήτηση ρύθμισης"><kbd>/</kbd></label>
+        <div class="set-nohit" data-set-nohit hidden>Καμία ρύθμιση δεν ταιριάζει.</div>
         <?php foreach ($panes as $i => [$k, $ic, $t, $s]): ?>
           <?php if ($i === 5): ?><div class="sep"></div><?php endif; ?>
-          <a href="#<?= $k ?>" data-pane="<?= $k ?>"><?= icon($ic, 17) ?><span><?= e($t) ?><small><?= e($s) ?></small></span></a>
+          <a href="#<?= $k ?>" data-pane="<?= $k ?>"><?= icon($ic, 17) ?><span><?= e($t) ?><small><?= e($s) ?></small></span><i class="nav-dirty" title="Μη αποθηκευμένες αλλαγές"></i><b class="nav-hits" hidden></b></a>
         <?php endforeach; ?>
       </nav>
       <div>
@@ -172,6 +199,82 @@ $panes = [
     </div>
     <div class="f-hint"><b>Αμέσως:</b> Εκτέλεση → voucher → παραστατικό → εκτυπώσεις → επόμενη. <b>Στο τέλος του batch:</b> κάθε παραγγελία συσκευάζεται (voucher, ετικέτα) και ένα κουμπί μετασχηματίζει όλες μαζί. Οι γραμμές «διαβάζουν» την παραγγελία (<code>FINDOCS</code> / <code>MTRLINESS</code>) ώστε να ενημερώνεται το υπόλοιπό της.</div>
   </section>
+  <?php $PM = \App\Services\PayloadMap::config(); $PMT = \App\Services\PayloadMap::TYPES;
+  $pmRow = static function ($i, array $r) use ($PMT): string {
+      ob_start(); ?>
+      <div class="pm-row" data-pm-row>
+        <span class="pm-grip" title="Σειρά εφαρμογής"><?= icon('menu', 14) ?></span>
+        <input class="input sm mono" name="pm[rules][<?= $i ?>][sec]" value="<?= e($r['sec'] ?? 'SALDOC') ?>" list="pmSecs" placeholder="SALDOC" aria-label="Πίνακας">
+        <input class="input sm mono" name="pm[rules][<?= $i ?>][field]" value="<?= e($r['field'] ?? '') ?>" placeholder="ΠΕΔΙΟ" aria-label="Πεδίο">
+        <input class="input sm mono pm-val" name="pm[rules][<?= $i ?>][value]" value="<?= e($r['value'] ?? '') ?>" placeholder="σταθερά ή {ORDER.FINCODE}" aria-label="Τιμή" data-pm-val>
+        <select class="select sm" name="pm[rules][<?= $i ?>][type]" aria-label="Τύπος"><?php foreach ($PMT as $k => $l): ?><option value="<?= $k ?>" <?= ($r['type'] ?? 'auto') === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+        <label class="pm-skip" title="Παράλειψη όταν η τιμή βγαίνει κενή"><input type="checkbox" name="pm[rules][<?= $i ?>][skip]" value="1" <?= !empty($r['skip']) ? 'checked' : '' ?>> αν υπάρχει</label>
+        <button type="button" class="icon-btn" data-pm-del title="Αφαίρεση κανόνα"><?= icon('x', 15) ?></button>
+      </div>
+  <?php return (string) ob_get_clean(); }; ?>
+  <section class="card pm-card" data-pm>
+    <div class="card-h"><?= icon('link', 18) ?> Σύνθεση payload (JSON) <div class="grow"></div>
+      <span class="badge info"><?= \App\Core\App::soft1()->api() === 'custom' ? 'Custom web service' : 'Τυπικό setData' ?></span></div>
+    <div class="pm-intro f-hint">Ορίστε δυναμικά τι στέλνεται στο SoftOne: πεδία με σταθερές τιμές ή <b>μεταβλητές</b> της παραγγελίας, ποια πεδία γραμμών περιλαμβάνονται και αν μπαίνει το μπλοκ <code>SOFTIFY</code>. Οι κανόνες εφαρμόζονται με τη σειρά, μετά τα βασικά πεδία (SERIES, TRDR, ITELINES) — ένας κανόνας μπορεί και να τα αντικαταστήσει ή να τα αφαιρέσει.</div>
+
+    <div class="pm-sec">
+      <div class="pm-sec-h"><b>Κανόνες πεδίων</b><span class="muted">Πίνακας · Πεδίο · Τιμή · Τύπος</span><div class="grow"></div>
+        <div class="pm-presets">
+          <span class="muted">Γρήγορα:</span>
+          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"WHOUSE","value":"1000","type":"int"}'>Αποθήκη</button>
+          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"COMMENTS","value":"Softify · {ORDER.FINCODE} · {SHIPPING.VOUCHER}","type":"string"}'>Σχόλια με voucher</button>
+          <button type="button" class="pchip" data-pm-add='{"sec":"MTRDOC","field":"CCCVOUCHER","value":"{SHIPPING.VOUCHER}","type":"string","skip":1}'>Voucher σε MTRDOC</button>
+          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"SHIPMENT","value":"{SHIPPING.SHIPMENT_ID}","type":"int","skip":1}'>Τρόπος αποστολής</button>
+          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"TRNDATE","value":"{TODAY}","type":"string"}'>Ημερομηνία σήμερα</button>
+          <button type="button" class="pchip" data-pm-add='{"sec":"ITELINES","field":"COMMENTS1","value":"{LINE.BIN}","type":"string","skip":1}'>Θέση στη γραμμή</button>
+        </div>
+      </div>
+      <div class="pm-head"><span></span><span>Πίνακας</span><span>Πεδίο</span><span>Τιμή</span><span>Τύπος</span><span></span><span></span></div>
+      <div class="pm-rows" data-pm-rows>
+        <?php foreach ($PM['rules'] as $i => $r) { echo $pmRow($i, $r); } ?>
+      </div>
+      <div class="pm-empty muted" data-pm-empty <?= $PM['rules'] ? 'hidden' : '' ?>>Χωρίς κανόνες — στέλνονται τα βασικά πεδία.</div>
+      <button type="button" class="btn sm" data-pm-add='{}'><?= icon('plus', 14) ?> Νέος κανόνας</button>
+      <template data-pm-tpl><?= $pmRow('__I__', []) ?></template>
+      <datalist id="pmSecs"><option value="SALDOC"><option value="MTRDOC"><option value="ITELINES"><option value="SRVLINES"><option value="EXPANAL"><option value="FINDOC"></datalist>
+      <details class="pm-vars">
+        <summary><b>{ }</b> Μεταβλητές <span class="muted">— κλικ για εισαγωγή στο τελευταίο πεδίο τιμής</span></summary>
+        <?php foreach (\App\Services\PayloadMap::VARS as $g => $vs): ?>
+          <div class="pm-vg"><small><?= e($g) ?></small><?php foreach ($vs as $vv): ?><button type="button" class="pm-var" data-pm-var="{<?= e($vv) ?>}"><?= e($vv) ?></button><?php endforeach; ?></div>
+        <?php endforeach; ?>
+      </details>
+    </div>
+
+    <div class="pm-sec pm-two">
+      <div>
+        <div class="pm-sec-h"><b>Πεδία γραμμών (ITELINES)</b></div>
+        <div class="seg-radio">
+          <?php foreach (['standard' => ['Βασικά', 'MTRL, QTY1, FINDOCS, MTRLINESS'], 'custom' => ['Επιλογή', 'βασικά + όσα τσεκάρετε'], 'all' => ['Όλα', 'πλήρη στοιχεία (μόνο custom WS)']] as $k => [$l, $d]): ?>
+            <label><input type="radio" name="pm[lines]" value="<?= $k ?>" <?= $PM['lines'] === $k ? 'checked' : '' ?> data-pm-lines><span><b><?= $l ?></b><small><?= $d ?></small></span></label>
+          <?php endforeach; ?>
+        </div>
+        <div class="pm-fields" data-pm-fields <?= $PM['lines'] === 'custom' ? '' : 'hidden' ?>>
+          <?php foreach (array_diff(\App\Services\PayloadMap::LINE_ALL, \App\Services\PayloadMap::LINE_BASE) as $lf): ?>
+            <label class="pm-fchip"><input type="checkbox" name="pm[line_fields][]" value="<?= $lf ?>" <?= in_array($lf, $PM['line_fields'], true) ? 'checked' : '' ?>><span><?= $lf ?></span></label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <div>
+        <div class="pm-sec-h"><b>Επιπλέον στοιχεία</b></div>
+        <label class="f toggle"><input type="checkbox" name="pm[softify]" value="1" <?= $PM['softify'] ? 'checked' : '' ?>><span><b>Μπλοκ SOFTIFY</b><small>Παραγγελία, πελάτης, αποστολή, picking και σύνολα — μόνο στο custom web service· το τυπικό setData δεν το δέχεται.</small></span></label>
+      </div>
+    </div>
+
+    <div class="sim pm-prev">
+      <div class="sim-h"><b><?= icon('activity', 15) ?> Προεπισκόπηση</b><span class="muted">Το payload με τους παραπάνω κανόνες, σε πραγματική εκκρεμή παραγγελία — χωρίς αποστολή.</span><div class="grow"></div>
+        <button type="button" class="btn sm" data-pm-preview><?= icon('play', 14) ?> Προεπισκόπηση</button></div>
+      <div class="sim-out" data-pm-out hidden>
+        <div class="pm-tabs"><button type="button" class="on" data-pm-tab="standard">Τυπικό setData</button><button type="button" data-pm-tab="custom">Custom web service</button><span class="muted" data-pm-meta></span><div class="grow"></div><button type="button" class="btn ghost sm" data-pm-copy><?= icon('copy', 14) ?> Αντιγραφή</button></div>
+        <pre class="ws-pre pm-pre" data-pm-pre></pre>
+      </div>
+    </div>
+  </section>
+
   <section class="card">
     <div class="card-h"><?= icon('printer') ?> Απόδειξη / τιμολόγιο SoftOne</div>
     <div class="fgrid">
@@ -187,13 +290,39 @@ $panes = [
 <div class="set-pane" id="pane-stock">
   <h2>Απόθεμα & κανόνας διαθεσιμότητας</h2>
   <p class="lead">Πώς αποφασίζεται ποια είδη και ποιες παραγγελίες μπορούν να εκτελεστούν.</p>
-  <section class="card">
-    <div class="card-h"><?= icon('zap') ?> Κανόνας</div>
-    <div class="fgrid">
-      <label class="f"><span>Σειρά κατανομής αποθέματος</span><select class="select" name="alloc_order"><?php foreach (Fifo::ORDERS as $k => $l): ?><option value="<?= $k ?>" <?= $sel($rule['order'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
-      <label class="f"><span>Απόθεμα ασφαλείας ανά είδος (τεμ.)</span><input class="input" name="stock_reserve" value="<?= (int) $rule['reserve'] ?>" inputmode="numeric"></label>
-      <label class="f wide"><span>Δέσμευση αποθέματος στην Εκτέλεση</span><select class="select" name="reserve_mode"><?php foreach (Execute::RESERVE as $k => $l): ?><option value="<?= $k ?>" <?= $sel($app['reserve_mode'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
-      <label class="f toggle wide"><input type="checkbox" name="alloc_all_or_nothing" value="1" <?= $chk($rule['all_or_nothing']) ?>><span><b>Όλα ή τίποτα</b><small>Μια παραγγελία που δεν καλύπτεται πλήρως δεν δεσμεύει απόθεμα, ώστε να ολοκληρωθούν οι επόμενες.</small></span></label>
+  <section class="card rule-card" data-rule-builder>
+    <div class="card-h"><?= icon('zap') ?> Κανόνας κατανομής <div class="grow"></div><span class="rule-sum" data-rule-sum><?= e(Fifo::describe($rule)) ?></span></div>
+    <div class="rule-grid">
+      <div class="rule-col">
+        <h5><span class="rn">1</span> Κανόνες προτεραιότητας <small>εφαρμόζονται με αυτή τη σειρά, πριν τη βασική σειρά</small></h5>
+        <div class="boosts">
+          <?php foreach (Fifo::BOOSTS as $bk => [$bl, $bd]): ?>
+            <label class="boost"><input type="checkbox" name="alloc_boosts[]" value="<?= $bk ?>" <?= $chk(in_array($bk, $rule['boosts'], true) && !($bk === 'urgent' && $rule['order'] === 'priority' && !in_array('urgent', (array) (\App\Core\App::config('app.alloc_boosts', []) ?: []), true))) ?>>
+              <span><b><?= e($bl) ?></b><small><?= e($bd) ?></small></span></label>
+            <?php if ($bk === 'carriers'): ?><div class="boost-sub"><input class="input sm mono" name="alloc_carriers" value="<?= e(implode(', ', $rule['boost_carriers'])) ?>" placeholder="κωδικοί SoftOne, π.χ. 105, S:110"></div><?php endif; ?>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <div class="rule-col">
+        <h5><span class="rn">2</span> Βασική σειρά <small>για όσες ισοβαθμούν στους κανόνες</small></h5>
+        <label class="f"><select class="select" name="alloc_order"><?php foreach (Fifo::ORDERS as $k => $l): if ($k === 'priority') { continue; } ?><option value="<?= $k ?>" <?= $sel($rule['order'] === $k || ($k === 'fifo' && $rule['order'] === 'priority')) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+        <h5 style="margin-top:16px"><span class="rn">3</span> Περιορισμοί</h5>
+        <div class="fgrid tight">
+          <label class="f"><span>Απόθεμα ασφαλείας ανά είδος</span><span class="unit-in"><input class="input" type="number" min="0" max="1000" name="stock_reserve" value="<?= (int) $rule['reserve'] ?>"><em>τεμ.</em></span></label>
+          <label class="f"><span>+ ποσοστό αποθέματος</span><span class="unit-in"><input class="input" type="number" min="0" max="90" name="stock_reserve_pct" value="<?= (int) $rule['reserve_pct'] ?>"><em>%</em></span></label>
+          <label class="f"><span>Ελάχιστη κάλυψη για δέσμευση</span><span class="unit-in"><input class="input" type="number" min="0" max="100" step="5" name="alloc_min_cover" value="<?= (int) (\App\Core\App::config('app.alloc_min_cover', 0)) ?>"><em>%</em></span>
+            <small class="f-sub">Κάτω από αυτό μια μερική παραγγελία δεν «κρατά» απόθεμα για να ολοκληρωθούν οι επόμενες.</small></label>
+          <label class="f"><span>Ελάχιστη αξία μερικής</span><span class="unit-in"><input class="input" type="number" min="0" step="1" name="alloc_min_partial_value" value="<?= (float) $rule['min_partial_value'] ?>"><em>€</em></span>
+            <small class="f-sub">Μερική κάλυψη μικρότερης αξίας λογίζεται «καμία» (δεν αξίζει αποστολή).</small></label>
+        </div>
+        <label class="f toggle wide"><input type="checkbox" name="alloc_all_or_nothing" value="1" <?= $chk($rule['all_or_nothing']) ?>><span><b>Όλα ή τίποτα</b><small>Ισοδύναμο με ελάχιστη κάλυψη 100%: μόνο πλήρως καλυπτόμενες παραγγελίες δεσμεύουν απόθεμα.</small></span></label>
+        <label class="f wide" style="margin-top:10px"><span>Δέσμευση αποθέματος στην Εκτέλεση</span><select class="select" name="reserve_mode"><?php foreach (Execute::RESERVE as $k => $l): ?><option value="<?= $k ?>" <?= $sel($app['reserve_mode'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      </div>
+    </div>
+    <div class="sim">
+      <div class="sim-h"><b><?= icon('activity', 15) ?> Προσομοίωση</b><span class="muted">Δείτε το αποτέλεσμα του κανόνα στις τωρινές παραγγελίες πριν τον αποθηκεύσετε.</span><div class="grow"></div>
+        <button type="button" class="btn sm" data-rule-sim><?= icon('play', 14) ?> Προσομοίωση</button></div>
+      <div class="sim-out" data-rule-out hidden></div>
     </div>
   </section>
   <section class="card">
@@ -206,14 +335,14 @@ $panes = [
     </div>
     <ol class="algo">
       <li><b>Πηγή αποθέματος.</b> Σε κάθε συγχρονισμό έρχεται το απόθεμα του SoftOne ανά είδος (στήλη <code>STOCK</code> των παραγγελιών ή η υπηρεσία «Απόθεμα»). Παραστατικά που έχουν ήδη μετασχηματιστεί έχουν μειώσει το απόθεμα στο SoftOne, άρα δεν ξαναμετρώνται.</li>
-      <li><b>Διαθέσιμο</b> = απόθεμα − απόθεμα ασφαλείας (τώρα <b><?= (int) $rule['reserve'] ?></b> τεμ./είδος). Ποτέ αρνητικό.</li>
+      <li><b>Διαθέσιμο</b> = απόθεμα − απόθεμα ασφαλείας (τώρα <b><?= (int) $rule['reserve'] ?></b> τεμ.<?= $rule['reserve_pct'] ? ' + <b>' . (int) $rule['reserve_pct'] . '%</b>' : '' ?> ανά είδος). Ποτέ αρνητικό.</li>
       <li><b>Σειρά προτεραιότητας.</b>
         <?= $app['reserve_mode'] === 'strict'
             ? 'Πρώτα οι παραγγελίες που έχουν ήδη <b>συσκευαστεί</b>, έπειτα <b>όλες οι υπόλοιπες</b> (σε batch ή όχι) με τη σειρά του κανόνα — η ένταξη σε batch δεν δίνει προτεραιότητα.'
             : 'Πρώτα οι παραγγελίες που είναι ήδη <b>σε batch</b> (δουλεύονται), έπειτα οι εκκρεμείς με τη σειρά του κανόνα.' ?>
-        Κανόνας: <b><?= e(Fifo::ORDERS[$rule['order']]) ?></b>· ισοπαλίες κατά ημερομηνία και αριθμό παραγγελίας.</li>
+        Κανόνας: <b><?= e(Fifo::describe($rule)) ?></b>· ισοπαλίες κατά ημερομηνία και αριθμό παραγγελίας.</li>
       <li><b>Κατανομή.</b> Για κάθε παραγγελία με τη σειρά, κάθε γραμμή παίρνει <code>min(ζητούμενα, διαθέσιμο που απέμεινε)</code> και το διαθέσιμο μειώνεται για τις επόμενες.
-        <?= $rule['all_or_nothing'] ? ' Με <b>όλα ή τίποτα</b>, αν μια εκκρεμής παραγγελία δεν καλύπτεται πλήρως, επιστρέφει ό,τι πήρε.' : '' ?></li>
+        <?= $rule['min_cover'] ? ' Αν μια εκκρεμής παραγγελία καλύπτεται κάτω από <b>' . (int) $rule['min_cover'] . '%</b>, επιστρέφει ό,τι πήρε.' : '' ?><?= $rule['min_partial_value'] > 0 ? ' Μερική κάλυψη κάτω από <b>' . money($rule['min_partial_value']) . '</b> λογίζεται «καμία».' : '' ?></li>
       <li><b>Χαρακτηρισμός.</b> <span class="badge ok">Πλήρης</span> όλες οι γραμμές καλύφθηκαν · <span class="badge warn">Μερική</span> κάποιες · <span class="badge bad">Καμία</span>. Το «Φέρε μου τις επόμενες» διαλέγει με αυτή τη σειρά.</li>
       <li><b>Στην Εκτέλεση</b> (<?= e(Execute::RESERVE[$app['reserve_mode']]) ?>):
         <ul>
@@ -282,16 +411,35 @@ $panes = [
   <p class="lead">Κωδικοί τρόπου αποστολής του SoftOne (SHIPMENT) → μεταφορέας, και σύνδεση με τα συστήματά τους. Ο μεταφορέας αλλάζει και ανά παραγγελία στην Εκτέλεση.</p>
   <section class="card">
     <div class="carriers">
-      <?php foreach (Carriers::CATALOG as $code => [$name, $color, $fields]): $cc = $carriers[$code]; ?>
-        <details class="carrier" <?= $cc['mode'] !== 'off' ? 'open' : '' ?>>
+      <?php
+      $mTone = ['off' => '', 'simple' => 'info', 'manual' => 'info', 'test' => 'warn', 'live' => 'ok'];
+      foreach (Carriers::all() as $code => $cat): [$name, $color, $fields] = $cat; $cc = $carriers[$code]; $custom = Carriers::isCustom($code);
+        $base = Carriers::CATALOG[$code] ?? [$name, $color];
+        $allowed = $custom || $code === 'STORE' ? ['off', 'simple', 'manual'] : array_values(array_diff(array_keys(Carriers::MODES), in_array($code, Carriers::LIVE, true) ? [] : ['live']));
+        $api = in_array($cc['mode'], ['test', 'live'], true); ?>
+        <details class="carrier <?= $api ? 'is-api' : '' ?>" data-carrier="<?= e($code) ?>" <?= $cc['mode'] !== 'off' ? 'open' : '' ?>>
           <summary>
-            <span class="c-logo" style="background:<?= e($color) ?>"><?= e(mb_substr($name, 0, 2)) ?></span>
-            <b><?= e($name) ?></b>
-            <span class="badge <?= ['off' => '', 'test' => 'warn', 'manual' => 'info', 'live' => 'ok'][$cc['mode']] ?>"><?= e(Carriers::MODES[$cc['mode']]) ?></span>
+            <span class="c-logo" style="background:<?= e($color) ?>" data-c-logo><?= e(mb_substr($name, 0, 2)) ?></span>
+            <b data-c-name><?= e($name) ?></b>
+            <?php if ($custom): ?><span class="badge">Δικός σας</span><?php endif; ?>
+            <span class="badge <?= $mTone[$cc['mode']] ?? '' ?>" data-c-badge><?= e(Carriers::MODES[$cc['mode']] ?? $cc['mode']) ?></span>
             <label class="sum-edit" title="Κωδικοί τρόπου αποστολής (ShipmentId) του SoftOne που πάνε σε αυτόν τον μεταφορέα, χωρισμένοι με κόμμα (π.χ. 102). Δεκτός και ο κωδικός μεταφορέα (CarrierId). Η «παραλαβή από κατάστημα» αναγνωρίζεται και αυτόματα από την περιγραφή."><span>SoftOne</span><input class="input sm" name="carrier[<?= $code ?>][erp_codes]" value="<?= e($cc['erp_codes']) ?>" placeholder="π.χ. 101, 112"></label>
           </summary>
-          <div class="fgrid">
-            <label class="f"><span>Λειτουργία</span><select class="select" name="carrier[<?= $code ?>][mode]"><?php foreach (Carriers::MODES as $k => $l): if (($code === 'STORE' && in_array($k, ['manual', 'live'], true)) || ($k === 'live' && !in_array($code, Carriers::LIVE, true))) continue; ?><option value="<?= $k ?>" <?= $sel($cc['mode'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+          <div class="fgrid c-basic">
+            <label class="f"><span>Όνομα</span><input class="input" name="carrier[<?= $code ?>][name]" value="<?= e($name) ?>" maxlength="40" placeholder="<?= e($base[0]) ?>" data-c-name-in></label>
+            <label class="f c-color"><span>Χρώμα</span><span class="c-color-row"><input type="color" value="<?= e($color) ?>" data-c-color><input class="input mono" name="carrier[<?= $code ?>][color]" value="<?= e($color) ?>" maxlength="7" data-c-color-tx></span></label>
+            <label class="f wide"><span>Τύπος μεταφορέα</span><select class="select" name="carrier[<?= $code ?>][mode]" data-c-mode>
+              <option value="off" <?= $sel($cc['mode'] === 'off') ?>>Ανενεργός</option>
+              <?php foreach (Carriers::MODE_GROUPS as $gl => $gm): $gm = array_intersect($gm, $allowed); if (!$gm) { continue; } ?>
+                <optgroup label="<?= e($gl) ?>"><?php foreach ($gm as $k): ?><option value="<?= $k ?>" <?= $sel($cc['mode'] === $k) ?>><?= e(Carriers::MODES[$k]) ?></option><?php endforeach; ?></optgroup>
+              <?php endforeach; ?>
+            </select></label>
+          </div>
+          <p class="c-mode-hint muted" data-c-hint></p>
+          <?php if ($fields): ?>
+          <div class="c-api" data-c-api>
+            <div class="c-api-h"><?= icon('key', 14) ?> Σύνδεση API</div>
+            <div class="fgrid">
             <?php foreach ($fields as $fd): [$k, $l, $secret] = $fd; $opts = $fd[3] ?? null; ?>
               <?php if ($opts): ?>
                 <label class="f"><span><?= e($l) ?></span><select class="select" name="carrier[<?= $code ?>][creds][<?= $k ?>]"><?php foreach ($opts as $ov => $ol): ?><option value="<?= e((string) $ov) ?>" <?= $sel((string) ($cc['creds'][$k] ?? array_key_first($opts)) === (string) $ov) ?>><?= e($ol) ?></option><?php endforeach; ?></select></label>
@@ -299,15 +447,59 @@ $panes = [
                 <label class="f"><span><?= e($l) ?></span><input class="input" <?= $secret ? 'type="password" autocomplete="new-password"' : '' ?> name="carrier[<?= $code ?>][creds][<?= $k ?>]" value="<?= $secret ? '' : e($cc['creds'][$k] ?? '') ?>" placeholder="<?= $secret && !empty($cc['creds'][$k]) ? '•••••• αποθηκευμένο' : '' ?>"></label>
               <?php endif; ?>
             <?php endforeach; ?>
+            </div>
+            <?php if (in_array($code, Carriers::LIVE, true)): ?>
+              <div class="c-test"><button type="button" class="btn sm" data-carrier-test="<?= $code ?>"><?= icon('zap', 14) ?> Έλεγχος σύνδεσης</button><span class="muted" data-carrier-msg>Ελέγχει τα αποθηκευμένα στοιχεία — πατήστε πρώτα «Αποθήκευση».</span></div>
+            <?php endif; ?>
           </div>
-          <?php if (in_array($code, Carriers::LIVE, true)): ?>
-            <div class="c-test"><button type="button" class="btn sm" data-carrier-test="<?= $code ?>"><?= icon('zap', 14) ?> Έλεγχος σύνδεσης</button><span class="muted" data-carrier-msg>Ελέγχει τα αποθηκευμένα στοιχεία — πατήστε πρώτα «Αποθήκευση».</span></div>
+          <?php endif; ?>
+          <?php if ($custom): ?>
+            <label class="c-del"><input type="checkbox" name="carrier[<?= $code ?>][delete]" value="1"> <span>Διαγραφή μεταφορέα με την αποθήκευση</span></label>
           <?php endif; ?>
         </details>
       <?php endforeach; ?>
     </div>
-    <div class="f-hint">Test: δοκιμαστικοί αριθμοί voucher (σημαίνονται «TEST»). Χειροκίνητο: ο αριθμός γράφεται στην Εκτέλεση. Live: έκδοση στο σύστημα του μεταφορέα και επίσημη ετικέτα — ACS, BOX NOW, ΕΛΤΑ Courier, Γενική Ταχυδρομική, Speedex, Courier Center, Ταχυδέμα, Skroutz Last Mile, DHL Express, UPS. Τα στοιχεία σύνδεσης τα δίνει ο μεταφορέας με τη σύμβαση· όπου υπάρχει περιβάλλον test, δοκιμάστε πρώτα εκεί.</div>
+
+    <details class="carrier c-new">
+      <summary><span class="c-logo" style="background:var(--brand)"><?= icon('plus', 16) ?></span><b>Νέος μεταφορέας</b><span class="muted">π.χ. τοπική μεταφορική, δικό σας όχημα, παράδοση με ταξί</span></summary>
+      <div class="fgrid">
+        <label class="f"><span>Όνομα</span><input class="input" name="new_carrier[name]" maxlength="40" placeholder="π.χ. Μεταφορική Παπαδόπουλος"></label>
+        <label class="f c-color"><span>Χρώμα</span><span class="c-color-row"><input type="color" value="#64748b" data-c-color><input class="input mono" name="new_carrier[color]" value="#64748b" maxlength="7" data-c-color-tx></span></label>
+        <label class="f"><span>Κωδικοί SoftOne</span><input class="input" name="new_carrier[erp_codes]" placeholder="π.χ. 110, 111"></label>
+        <label class="f"><span>Τύπος</span><select class="select" name="new_carrier[mode]"><option value="simple"><?= e(Carriers::MODES['simple']) ?></option><option value="manual"><?= e(Carriers::MODES['manual']) ?></option></select></label>
+      </div>
+      <p class="muted c-mode-hint">Οι δικοί σας μεταφορείς δεν έχουν σύνδεση API. Προστίθεται με την «Αποθήκευση».</p>
+    </details>
+
+    <div class="f-hint"><b>Απλός · χωρίς voucher:</b> η παραγγελία εκτελείται χωρίς αριθμό αποστολής (π.χ. δικό σας όχημα, παραλαβή). <b>Απλός · χειροκίνητο:</b> ο αριθμός voucher γράφεται στην Εκτέλεση. <b>API · test:</b> δοκιμαστικοί αριθμοί («TEST»). <b>API · live:</b> έκδοση στο σύστημα του μεταφορέα και επίσημη ετικέτα — ACS, BOX NOW, ΕΛΤΑ Courier, Γενική Ταχυδρομική, Speedex, Courier Center, Ταχυδέμα, Skroutz Last Mile, DHL Express, UPS. Τα στοιχεία σύνδεσης τα δίνει ο μεταφορέας με τη σύμβαση· όπου υπάρχει περιβάλλον test, δοκιμάστε πρώτα εκεί.</div>
   </section>
+  <script>
+  // Μεταφορείς: πεδία API μόνο σε τύπο «API», ζωντανό όνομα / χρώμα / ετικέτα
+  (function () {
+    var hints = { off: 'Ο μεταφορέας δεν χρησιμοποιείται.', simple: 'Χωρίς voucher: η παραγγελία εκτελείται χωρίς αριθμό αποστολής και χωρίς ετικέτα μεταφορέα.',
+      manual: 'Ο αριθμός voucher γράφεται με το χέρι στην Εκτέλεση (από το portal του μεταφορέα).', test: 'Δοκιμαστικοί αριθμοί voucher — δεν φτάνουν στον μεταφορέα.',
+      live: 'Πραγματική έκδοση voucher και ετικέτας στο σύστημα του μεταφορέα.' };
+    var labels = <?= json_encode(Carriers::MODES, JSON_UNESCAPED_UNICODE) ?>, tones = { off: '', simple: 'info', manual: 'info', test: 'warn', live: 'ok' };
+    document.querySelectorAll('details.carrier[data-carrier]').forEach(function (d) {
+      var m = d.querySelector('[data-c-mode]'), api = d.querySelector('[data-c-api]'), hint = d.querySelector('[data-c-hint]'), badge = d.querySelector('[data-c-badge]');
+      var upd = function () {
+        var isApi = m.value === 'test' || m.value === 'live';
+        if (api) { api.hidden = !isApi; }
+        d.classList.toggle('is-api', isApi);
+        hint.textContent = hints[m.value] || '';
+        badge.textContent = labels[m.value] || m.value; badge.className = 'badge ' + (tones[m.value] || '');
+      };
+      m.addEventListener('change', upd); upd();
+      var ni = d.querySelector('[data-c-name-in]');
+      if (ni) { ni.addEventListener('input', function () { var v = ni.value.trim() || ni.placeholder; d.querySelector('[data-c-name]').textContent = v; d.querySelector('[data-c-logo]').textContent = v.slice(0, 2); }); }
+    });
+    document.querySelectorAll('.c-color-row').forEach(function (r) {
+      var c = r.querySelector('[data-c-color]'), t = r.querySelector('[data-c-color-tx]'), logo = r.closest('details').querySelector('[data-c-logo]');
+      c.addEventListener('input', function () { t.value = c.value; if (logo) { logo.style.background = c.value; } });
+      t.addEventListener('input', function () { if (/^#[0-9a-f]{6}$/i.test(t.value)) { c.value = t.value; if (logo) { logo.style.background = t.value; } } });
+    });
+  })();
+  </script>
 </div>
 
 <!-- ============ 6. Εκτυπωτές & σταθμοί εργασίας ============ -->
@@ -321,8 +513,9 @@ $panes = [
         <option value="">— Από τον χρήστη (<?= e($userWs['name'] ?? 'κανένας') ?>) —</option>
         <?php foreach ($workstations as $w): ?><option value="<?= (int) $w['id'] ?>" <?= $sel((int) ($_COOKIE['ws'] ?? 0) === (int) $w['id']) ?>><?= e($w['name']) ?></option><?php endforeach; ?>
       </select></label>
-      <div class="f"><span>Σε χρήση τώρα</span><div style="padding-top:8px"><b><?= e($currentWs['name'] ?? 'Κανένας — παράθυρο εκτύπωσης') ?></b><?php if ($currentWs): ?> · <span class="muted"><?= e(Workstations::METHODS[$currentWs['method']] ?? '') ?></span><?php endif; ?></div></div>
+      <div class="f"><span>Σε χρήση τώρα</span><div class="ws-now"><b><?= e($currentWs['name'] ?? 'Κανένας — παράθυρο εκτύπωσης') ?></b><?php if ($currentWs): ?> · <span class="muted"><?= e(Workstations::METHODS[$currentWs['method']] ?? '') ?></span><?php endif; ?></div></div>
     </div>
+    <div class="qz-status" data-qz-status><span class="qz-dot"></span><span class="qz-t"><b>QZ Tray</b><small data-qz-status-msg>Έλεγχος σύνδεσης…</small></span><button type="button" class="btn sm ghost" data-qz-recheck><?= icon('sync', 14) ?> Έλεγχος</button></div>
     <div class="test-row">
       <button type="button" class="btn" data-test-print="/print/test/label" data-kind="label"><?= icon('printer', 16) ?> Δοκιμή ετικέτας</button>
       <button type="button" class="btn" data-test-print="/print/test/slip" data-kind="slip"><?= icon('printer', 16) ?> Δοκιμή δελτίου</button>
@@ -414,26 +607,222 @@ $panes = [
     </div>
   </section>
   <section class="card">
-    <div class="card-h"><?= icon('settings') ?> Συγχρονισμός</div>
+    <div class="card-h"><?= icon('sync') ?> Συγχρονισμός & παρακολούθηση</div>
     <div class="fgrid">
-      <label class="f"><span>Αυτόματος συγχρονισμός κάθε (δευτ.)</span><input class="input" name="sync_seconds" value="<?= (int) $app['sync_seconds'] ?>" inputmode="numeric"></label>
+      <label class="f"><span>Αυτόματος συγχρονισμός κάθε</span>
+        <span class="unit-in"><input class="input" type="number" min="15" max="3600" step="5" name="sync_seconds" value="<?= (int) $app['sync_seconds'] ?>" data-sync-sec><em>δευτ.</em></span>
+        <span class="presets" data-sync-presets><?php foreach ([30 => '30″', 60 => '1′', 120 => '2′', 300 => '5′', 900 => '15′'] as $sv => $sl): ?><button type="button" class="pchip <?= (int) $app['sync_seconds'] === $sv ? 'on' : '' ?>" data-v="<?= $sv ?>"><?= $sl ?></button><?php endforeach; ?></span>
+        <small class="f-sub" data-sync-human></small></label>
+      <label class="f"><span>Καθυστερημένη παραγγελία μετά από</span>
+        <span class="unit-in"><input class="input" type="number" min="1" max="60" name="late_days" value="<?= (int) $app['late_days'] ?>"><em>ημέρες</em></span>
+        <small class="f-sub">Σημαίνεται κόκκινη στις Παραγγελίες και μετρά στο KPI «Καθυστερημένες».</small></label>
     </div>
   </section>
 </div>
 
-        <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span><button class="btn primary"><?= icon('check', 16) ?> Αποθήκευση</button></div>
+        <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span>
+          <span class="save-keys muted hide-m"><kbd>Ctrl</kbd> + <kbd>S</kbd></span>
+          <button type="button" class="btn ghost" data-save-undo hidden><?= icon('undo', 16) ?> Αναίρεση</button>
+          <button class="btn primary"><?= icon('check', 16) ?> Αποθήκευση</button></div>
       </div>
     </div>
   </form>
 </div>
 <script>
-// Ένδειξη μη αποθηκευμένων αλλαγών
+// Μη αποθηκευμένες αλλαγές: ένδειξη ανά ενότητα, Αναίρεση, Ctrl+S, προειδοποίηση πριν την έξοδο
 (function () {
   var f = document.querySelector('form.settings'), st = document.querySelector('[data-save-state]');
   if (!f || !st) { return; }
-  var mark = function (e) { if (e.target.closest('.colpick,[data-no-dirty]')) { return; } st.classList.add('dirty'); st.querySelector('span').textContent = 'Υπάρχουν μη αποθηκευμένες αλλαγές'; };
+  var undo = document.querySelector('[data-save-undo]'), dirty = false, saving = false;
+  var mark = function (e) {
+    if (e.target.closest('.colpick,[data-no-dirty]')) { return; }
+    dirty = true; st.classList.add('dirty'); st.querySelector('span').textContent = 'Υπάρχουν μη αποθηκευμένες αλλαγές';
+    if (undo) { undo.hidden = false; }
+    var pane = e.target.closest('.set-pane');
+    if (pane) { var a = document.querySelector('.set-nav [data-pane="' + pane.id.replace('pane-', '') + '"]'); if (a) { a.classList.add('dirty'); } }
+  };
   f.addEventListener('input', mark); f.addEventListener('change', mark);
-  f.addEventListener('submit', function () { st.classList.remove('dirty'); st.querySelector('span').textContent = 'Αποθήκευση…'; });
+  f.addEventListener('submit', function () { saving = true; st.classList.remove('dirty'); st.querySelector('span').textContent = 'Αποθήκευση…'; });
+  if (undo) { undo.addEventListener('click', function () { if (confirm('Αναίρεση όλων των μη αποθηκευμένων αλλαγών;')) { dirty = false; location.reload(); } }); }
+  window.addEventListener('beforeunload', function (e) { if (dirty && !saving) { e.preventDefault(); e.returnValue = ''; } });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); if (f.requestSubmit) { f.requestSubmit(); } else { f.submit(); } }
+  });
+})();
+// Αναζήτηση ρύθμισης: ψάχνει σε τίτλους, ετικέτες και περιγραφές όλων των ενοτήτων
+(function () {
+  var q = document.querySelector('[data-set-search]'); if (!q) { return; }
+  var nohit = document.querySelector('[data-set-nohit]');
+  var norm = function (t) { return (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var items = [];
+  document.querySelectorAll('.set-pane').forEach(function (p) {
+    p.querySelectorAll('label.f, label.chk, label.f.toggle, .card-h, details.carrier summary, fieldset legend, h2, .lead').forEach(function (el) {
+      items.push({ pane: p.id.replace('pane-', ''), el: el.closest('label, details, .card-h, h2, .lead, legend') || el, text: norm(el.textContent) });
+    });
+  });
+  var clear = function () { document.querySelectorAll('.set-hit').forEach(function (x) { x.classList.remove('set-hit'); }); };
+  var run = function () {
+    var v = norm(q.value.trim()); clear();
+    var hits = {};
+    document.querySelectorAll('.set-nav [data-pane]').forEach(function (a) { var b = a.querySelector('.nav-hits'); if (b) { b.hidden = true; } a.classList.remove('nohit'); });
+    if (v.length < 2) { nohit.hidden = true; return; }
+    items.forEach(function (it) { if (it.text.indexOf(v) >= 0) { (hits[it.pane] = hits[it.pane] || []).push(it.el); it.el.classList.add('set-hit'); } });
+    var any = false;
+    document.querySelectorAll('.set-nav [data-pane]').forEach(function (a) {
+      var n = (hits[a.dataset.pane] || []).length, b = a.querySelector('.nav-hits');
+      if (b) { b.hidden = !n; b.textContent = n; } a.classList.toggle('nohit', !n); if (n) { any = true; }
+    });
+    nohit.hidden = any;
+  };
+  q.addEventListener('input', run);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { q.value = ''; run(); q.blur(); }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      var first = document.querySelector('.set-hit'); if (!first) { return; }
+      var pane = first.closest('.set-pane').id.replace('pane-', ''), link = document.querySelector('.set-nav [data-pane="' + pane + '"]');
+      if (link) { link.click(); }
+      var det = first.closest('details'); if (det) { det.open = true; }
+      setTimeout(function () { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); first.classList.add('set-flash'); setTimeout(function () { first.classList.remove('set-flash'); }, 1600); }, 60);
+    }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); } });
+})();
+// Κανόνας κατανομής: προσομοίωση με τις τιμές της φόρμας (χωρίς αποθήκευση)
+(function () {
+  var card = document.querySelector('[data-rule-builder]'); if (!card) { return; }
+  var out = card.querySelector('[data-rule-out]'), btn = card.querySelector('[data-rule-sim]'), sum = card.querySelector('[data-rule-sum]');
+  var f = document.querySelector('form.settings');
+  var nf = function (v, d) { return (+v).toLocaleString('el-GR', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); };
+  var row = function (label, a, b, good, fmt) {
+    var d = b - a, cls = d === 0 ? '' : ((d > 0) === good ? 'up' : 'down');
+    return '<tr><td>' + label + '</td><td class="r num">' + fmt(a) + '</td><td class="r num"><b>' + fmt(b) + '</b></td><td class="r num ' + cls + '">' + (d === 0 ? '—' : (d > 0 ? '+' : '−') + fmt(Math.abs(d))) + '</td></tr>';
+  };
+  btn.addEventListener('click', function () {
+    var body = new URLSearchParams();
+    ['alloc_order', 'stock_reserve', 'stock_reserve_pct', 'alloc_min_cover', 'alloc_min_partial_value', 'alloc_carriers', 'reserve_mode'].forEach(function (n) { var el = f.elements[n]; if (el) { body.append(n, el.value); } });
+    if (f.elements.alloc_all_or_nothing && f.elements.alloc_all_or_nothing.checked) { body.append('alloc_all_or_nothing', '1'); }
+    card.querySelectorAll('input[name="alloc_boosts[]"]:checked').forEach(function (c) { body.append('alloc_boosts[]', c.value); });
+    body.append('_csrf', document.querySelector('meta[name=csrf]').content);
+    out.hidden = false; out.innerHTML = '<div class="muted"><span class="spin"></span> Υπολογισμός…</div>'; btn.disabled = true;
+    fetch('/settings/rule-preview', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        btn.disabled = false;
+        if (!j.ok) { out.innerHTML = '<div class="t-bad">' + (j.error || 'Σφάλμα') + '</div>'; return; }
+        var c = j.current, p = j.proposed, n0 = function (v) { return nf(v); }, eur = function (v) { return nf(v, 2) + ' €'; };
+        sum.textContent = j.describe;
+        out.innerHTML = '<div class="sim-rule">Νέος κανόνας: <b>' + j.describe.replace(/</g, '&lt;') + '</b></div>' +
+          '<table class="tbl sim-tbl"><thead><tr><th></th><th class="r">Τώρα</th><th class="r">Με τον νέο</th><th class="r">Διαφορά</th></tr></thead><tbody>' +
+          row('Πλήρης κάλυψη (παραγγελίες)', c.full, p.full, true, n0) + row('Μερική', c.partial, p.partial, false, n0) + row('Καμία', c.none, p.none, false, n0) +
+          row('Τεμάχια έτοιμα για αποστολή', c.pcs_full, p.pcs_full, true, n0) + row('Αξία έτοιμη για αποστολή', c.value_full, p.value_full, true, eur) +
+          row('Καθυστερημένες που καλύπτονται', c.late_full, p.late_full, true, n0) + row('Αντικαταβολές που καλύπτονται', c.cod_full, p.cod_full, true, n0) +
+          '</tbody></table><div class="muted sim-note">Η προσομοίωση δεν αλλάζει τίποτα· ο κανόνας εφαρμόζεται με την «Αποθήκευση».</div>';
+      }).catch(function (e) { btn.disabled = false; out.innerHTML = '<div class="t-bad">✕ ' + e + '</div>'; });
+  });
+})();
+// Σύνθεση payload: κανόνες, μεταβλητές, πεδία γραμμών, προεπισκόπηση
+(function () {
+  var box = document.querySelector('[data-pm]'); if (!box) { return; }
+  var rows = box.querySelector('[data-pm-rows]'), tpl = box.querySelector('[data-pm-tpl]'), empty = box.querySelector('[data-pm-empty]');
+  var lastVal = null, n = rows.children.length + 1000;
+  var sync = function () { empty.hidden = rows.children.length > 0; };
+  var dirty = function () { box.dispatchEvent(new Event('change', { bubbles: true })); };
+  box.querySelectorAll('[data-pm-add]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var d = JSON.parse(b.dataset.pmAdd || '{}'), wrap = document.createElement('div');
+      wrap.innerHTML = tpl.innerHTML.replace(/__I__/g, String(n++));
+      var row = wrap.firstElementChild;
+      var set = function (k, v) { var el = row.querySelector('[name$="[' + k + ']"]'); if (!el) { return; } if (el.type === 'checkbox') { el.checked = !!v; } else { el.value = v; } };
+      ['sec', 'field', 'value', 'type'].forEach(function (k) { if (d[k] !== undefined) { set(k, d[k]); } });
+      if (d.skip) { set('skip', 1); }
+      rows.appendChild(row); sync(); dirty();
+      (row.querySelector(d.field ? '[data-pm-val]' : '[name$="[field]"]')).focus();
+    });
+  });
+  rows.addEventListener('click', function (e) { var d = e.target.closest('[data-pm-del]'); if (d) { d.closest('[data-pm-row]').remove(); sync(); dirty(); } });
+  rows.addEventListener('focusin', function (e) { if (e.target.matches('[data-pm-val]')) { lastVal = e.target; } });
+  box.querySelectorAll('[data-pm-var]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var inp = lastVal && document.body.contains(lastVal) ? lastVal : rows.querySelector('[data-pm-val]');
+      if (!inp) { box.querySelector('[data-pm-add="{}"]').click(); inp = rows.lastElementChild.querySelector('[data-pm-val]'); }
+      var t = b.dataset.pmVar, s = inp.selectionStart != null ? inp.selectionStart : inp.value.length, en = inp.selectionEnd != null ? inp.selectionEnd : s;
+      inp.value = inp.value.slice(0, s) + t + inp.value.slice(en); inp.focus(); inp.setSelectionRange(s + t.length, s + t.length);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  });
+  var fields = box.querySelector('[data-pm-fields]');
+  box.querySelectorAll('[data-pm-lines]').forEach(function (r) { r.addEventListener('change', function () { fields.hidden = r.value !== 'custom' || !r.checked; }); });
+  // Προεπισκόπηση
+  var out = box.querySelector('[data-pm-out]'), pre = box.querySelector('[data-pm-pre]'), meta = box.querySelector('[data-pm-meta]'), res = null, tab = 'standard';
+  var hl = function (j) {
+    return j.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi, function (m, str, colon, lit) {
+        if (str) { return colon ? '<span class="j-k">' + str + '</span>' + colon : '<span class="j-s">' + str + '</span>'; }
+        return lit ? '<span class="j-l">' + m + '</span>' : '<span class="j-n">' + m + '</span>';
+      });
+  };
+  var show = function () {
+    box.querySelectorAll('[data-pm-tab]').forEach(function (t) { t.classList.toggle('on', t.dataset.pmTab === tab); });
+    if (res) { pre.innerHTML = hl(res[tab]); }
+  };
+  box.querySelectorAll('[data-pm-tab]').forEach(function (t) { t.addEventListener('click', function () { tab = t.dataset.pmTab; show(); }); });
+  box.querySelector('[data-pm-copy]').addEventListener('click', function () { if (res) { navigator.clipboard.writeText(res[tab]); if (window.toast) { toast('Αντιγράφηκε.', 'ok'); } } });
+  box.querySelector('[data-pm-preview]').addEventListener('click', function () {
+    var body = new URLSearchParams();
+    box.querySelectorAll('[name^="pm["]').forEach(function (el) { if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) { return; } if (el.closest('template')) { return; } body.append(el.name, el.value); });
+    body.append('_csrf', document.querySelector('meta[name=csrf]').content);
+    out.hidden = false; pre.textContent = 'Υπολογισμός…';
+    fetch('/settings/payload-preview', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { pre.textContent = '✕ ' + (j.error || 'Σφάλμα'); return; }
+        res = j; tab = j.api === 'custom' ? 'custom' : 'standard';
+        meta.textContent = 'Παραγγελία ' + j.order + (j.real ? '' : ' (χωρίς εκκρεμείς — δείγμα)') + ' · σε χρήση: ' + (j.api === 'custom' ? 'custom WS' : 'τυπικό setData');
+        show();
+      }).catch(function (e) { pre.textContent = '✕ ' + e; });
+  });
+})();
+// Συγχρονισμός: γρήγορες επιλογές + ανθρώπινη μορφή
+(function () {
+  var inp = document.querySelector('[data-sync-sec]'); if (!inp) { return; }
+  var hum = document.querySelector('[data-sync-human]'), chips = document.querySelectorAll('[data-sync-presets] .pchip');
+  var upd = function () {
+    var v = +inp.value || 0, m = Math.floor(v / 60), s = v % 60;
+    hum.textContent = v ? '≈ ' + (m ? m + ' λεπτ' + (m === 1 ? 'ό' : 'ά') + (s ? ' και ' + s + '″' : '') : s + ' δευτερόλεπτα') + ' · ' + Math.round(86400 / Math.max(15, v)) + ' συγχρονισμοί την ημέρα' : '';
+    chips.forEach(function (c) { c.classList.toggle('on', +c.dataset.v === v); });
+  };
+  chips.forEach(function (c) { c.addEventListener('click', function () { inp.value = c.dataset.v; inp.dispatchEvent(new Event('input', { bubbles: true })); }); });
+  inp.addEventListener('input', upd); upd();
+})();
+// Λογότυπο: προεπισκόπηση πριν την αποθήκευση
+document.querySelectorAll('input[name=brand_logo]').forEach(function (inp) {
+  inp.addEventListener('change', function () {
+    var file = inp.files && inp.files[0], box = inp.closest('.brand-form'); if (!file || !box) { return; }
+    if (file.size > 1048576) { alert('Το λογότυπο ξεπερνά το 1 MB.'); inp.value = ''; return; }
+    var mark = box.querySelector('.bp-mark'), url = URL.createObjectURL(file);
+    if (mark) { mark.innerHTML = '<img src="' + url + '" alt="">'; }
+  });
+});
+// QZ Tray: κατάσταση σύνδεσης σε αυτόν τον υπολογιστή
+(function () {
+  var box = document.querySelector('[data-qz-status]'); if (!box) { return; }
+  var msg = box.querySelector('[data-qz-status-msg]');
+  var check = function () {
+    box.className = 'qz-status'; msg.textContent = 'Έλεγχος σύνδεσης…';
+    if (!window.mysQzPrinters) { box.classList.add('bad'); msg.textContent = 'Δεν είναι διαθέσιμο σε αυτή τη σελίδα.'; return; }
+    var t = setTimeout(function () { box.classList.add('bad'); msg.textContent = 'Δεν απαντά — δεν τρέχει ή δεν είναι εγκατεστημένο σε αυτόν τον υπολογιστή.'; }, 6000);
+    window.mysQzPrinters().then(function (list) {
+      clearTimeout(t); box.classList.add('ok');
+      var ver = window.qz && qz.api && qz.api.getVersion ? '' : '';
+      msg.textContent = 'Συνδεδεμένο · ' + (list || []).length + ' εκτυπωτές' + ver;
+      var dl = document.getElementById('qzPrinters'); if (dl) { dl.innerHTML = (list || []).map(function (p) { return '<option value="' + p.replace(/"/g, '&quot;') + '">'; }).join(''); }
+    }, function (e) { clearTimeout(t); box.classList.add('bad'); msg.textContent = 'Χωρίς σύνδεση: ' + ((e && e.message) || e || 'άγνωστο σφάλμα'); });
+  };
+  box.querySelector('[data-qz-recheck]').addEventListener('click', check);
+  // Έλεγχος μόνο όταν ανοίξει η ενότητα «Εκτυπωτές» (για να μη ζητείται άδεια QZ σε κάθε σελίδα)
+  var started = false;
+  var maybe = function () { if (!started && document.getElementById('pane-printing').classList.contains('on')) { started = true; check(); } };
+  document.addEventListener('click', function (e) { if (e.target.closest('[data-pane]')) { setTimeout(maybe, 50); } });
+  setTimeout(maybe, 300);
 })();
 // Πεδία μέσα στη γραμμή τίτλου μεταφορέα: πληκτρολόγηση / κλικ χωρίς άνοιγμα-κλείσιμο της κάρτας
 document.querySelectorAll('.sum-edit input').forEach(function (i) {

@@ -145,8 +145,11 @@ function carrier_tag(array $o): string
         $code = \App\Carriers\Carriers::forOrder($o + ['courier_code' => null]);
         $raw = trim((string) ($o['courier_name'] ?? ''));
         if ($code !== null) {
-            [$name, $color] = \App\Carriers\Carriers::CATALOG[$code];
-            $name = ['STORE' => 'Κατάστημα', 'COURIERCENTER' => 'Courier Center', 'SKROUTZ' => 'Skroutz'][$code] ?? $name;
+            [$name, $color] = \App\Carriers\Carriers::all()[$code];
+            // Σύντομα ονόματα μόνο αν δεν ορίσατε δικό σας
+            if ($name === (\App\Carriers\Carriers::CATALOG[$code][0] ?? null)) {
+                $name = ['STORE' => 'Κατάστημα', 'COURIERCENTER' => 'Courier Center', 'SKROUTZ' => 'Skroutz'][$code] ?? $name;
+            }
             $cache[$key] = [$name, $color, $raw];
         } else {
             $cache[$key] = [$raw !== '' ? $raw : 'Χωρίς μεταφορέα', '', $raw];

@@ -14,7 +14,7 @@ $open = array_filter($batches, static fn($b) => $b['state'] !== 'done');
 $left = array_sum(array_map(static fn($b) => $b['n_total'] - $b['n_done'], $open));
 $errs = array_sum(array_map(static fn($b) => $b['n_err'], $batches));
 $ctag = static fn(string $c): string => $c === '' ? '<span class="ctag none"><i></i><span>Χωρίς μεταφορέα</span></span>'
-    : '<span class="ctag"><i style="background:' . e(Carriers::CATALOG[$c][1] ?? '#94a3b8') . '"></i><span>' . e(Carriers::name($c)) . '</span></span>';
+    : '<span class="ctag"><i style="background:' . e(Carriers::color($c)) . '"></i><span>' . e(Carriers::name($c)) . '</span></span>';
 ?>
 <div class="topbar"><div><h1>Εκτέλεση</h1><div class="sub">Συσκευασία, voucher, παραστατικό SoftOne και εκτύπωση ανά batch</div></div><div class="grow"></div>
   <?php if ($acsLive ?? false): ?><?php foreach ($pickupLists as $pl): ?><a class="btn" target="_blank" href="/carriers/acs/pickup-list/<?= e($pl) ?>"><?= icon('printer', 16) ?> Λίστα ACS <?= e($pl) ?></a><?php endforeach; ?><form method="post" action="/carriers/acs/pickup-list" target="_blank" onsubmit="return confirm('Έκδοση λίστας παραλαβής ACS για σήμερα; Μετά από αυτό τα voucher της ημέρας δεν διαγράφονται.')"><?= csrf_field() ?><button class="btn"><?= icon('truck', 16) ?> Λίστα παραλαβής ACS</button></form><?php endif; ?>

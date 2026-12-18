@@ -41,16 +41,68 @@ final class Carriers
 
     /** Μεταφορείς με κλείσιμο ημέρας (λίστα παραλαβής). */
     public const CLOSE_DAY = ['ACS', 'GENIKI'];
-    public const MODES = ['off' => 'Ανενεργός', 'test' => 'Test (δοκιμαστικά voucher)', 'manual' => 'Χειροκίνητο voucher', 'live' => 'Live API'];
+    public const MODES = ['off' => 'Ανενεργός', 'simple' => 'Απλός · χωρίς voucher', 'manual' => 'Απλός · χειροκίνητο voucher', 'test' => 'API · test (δοκιμαστικά voucher)', 'live' => 'API · live'];
+    /** Ομάδες λειτουργιών για την οθόνη ρυθμίσεων. */
+    public const MODE_GROUPS = ['Απλός μεταφορέας (χωρίς API)' => ['simple', 'manual'], 'Με σύνδεση API' => ['test', 'live']];
+    /** Λειτουργίες χωρίς έκδοση voucher από την εφαρμογή. */
+    public const NO_VOUCHER = ['off', 'simple'];
+
+    /**
+     * Όλοι οι μεταφορείς: ενσωματωμένοι + δικοί σας (χωρίς API), με το όνομα / χρώμα που ορίσατε.
+     * @return array<string, array{0:string,1:string,2:array,3:string,custom?:bool}>
+     */
+    public static function all(): array
+    {
+        $saved = Settings::get('carriers') ?: [];
+        $out = self::CATALOG;
+        foreach ($saved as $code => $c) {
+            if (!empty($c['custom']) && !isset($out[$code])) {
+                $out[$code] = [(string) ($c['name'] ?? $code), (string) ($c['color'] ?? '#64748b'), [], '', 'custom' => true];
+            }
+        }
+        foreach ($out as $code => &$c) {
+            $c[0] = trim((string) ($saved[$code]['name'] ?? '')) ?: $c[0];
+            $c[1] = preg_match('/^#[0-9a-f]{6}$/i', (string) ($saved[$code]['color'] ?? '')) ? $saved[$code]['color'] : $c[1];
+        }
+        unset($c);
+        return $out;
+    }
+
+    public static function isCustom(string $code): bool
+    {
+        return !isset(self::CATALOG[$code]);
+    }
 
     public static function config(): array
     {
         $saved = Settings::get('carriers') ?: [];
         $out = [];
-        foreach (self::CATALOG as $code => $c) {
-            $out[$code] = array_merge(['mode' => in_array($code, ['ACS', 'BOXNOW', 'STORE'], true) ? 'test' : 'off', 'erp_codes' => self::defaultCodes($code), 'creds' => []], (array) ($saved[$code] ?? []));
+        foreach (self::all() as $code => $c) {
+            $out[$code] = array_merge(['mode' => in_array($code, ['ACS', 'BOXNOW', 'STORE'], true) ? 'test' : 'off', 'erp_codes' => self::defaultCodes($code), 'creds' => [], 'name' => '', 'color' => ''], (array) ($saved[$code] ?? []));
+            // Δικοί σας μεταφορείς δεν έχουν API
+            if (self::isCustom($code) && in_array($out[$code]['mode'], ['test', 'live'], true)) {
+                $out[$code]['mode'] = 'manual';
+            }
+            // Παραλαβή από κατάστημα: πάντα χωρίς voucher (παλιές ρυθμίσεις «test»)
+            if ($code === 'STORE' && in_array($out[$code]['mode'], ['test', 'live', 'manual'], true)) {
+                $out[$code]['mode'] = 'simple';
+            }
         }
         return $out;
+    }
+
+    /** Νέος κωδικός για δικό σας μεταφορέα από το όνομα. */
+    public static function newCode(string $name, array $taken): string
+    {
+        $gr = ['Α' => 'A', 'Ά' => 'A', 'Β' => 'B', 'Γ' => 'G', 'Δ' => 'D', 'Ε' => 'E', 'Έ' => 'E', 'Ζ' => 'Z', 'Η' => 'I', 'Ή' => 'I', 'Θ' => 'TH', 'Ι' => 'I', 'Ί' => 'I', 'Ϊ' => 'I',
+            'Κ' => 'K', 'Λ' => 'L', 'Μ' => 'M', 'Ν' => 'N', 'Ξ' => 'X', 'Ο' => 'O', 'Ό' => 'O', 'Π' => 'P', 'Ρ' => 'R', 'Σ' => 'S', 'Τ' => 'T', 'Υ' => 'Y', 'Ύ' => 'Y', 'Ϋ' => 'Y',
+            'Φ' => 'F', 'Χ' => 'CH', 'Ψ' => 'PS', 'Ω' => 'O', 'Ώ' => 'O'];
+        $base = 'C_' . (substr((string) preg_replace('/[^A-Z0-9]/', '', strtr(mb_strtoupper($name), $gr)), 0, 12) ?: 'CARRIER');
+        $code = $base;
+        for ($i = 2; isset($taken[$code]); $i++) {
+            $code = $base . $i;
+        }
+        return $code;
     }
 
     private static function defaultCodes(string $code): string
@@ -129,7 +181,7 @@ final class Carriers
         $out = [];
         foreach (self::config() as $code => $c) {
             if ($c['mode'] !== 'off') {
-                $out[] = ['code' => $code, 'name' => self::CATALOG[$code][0], 'color' => self::CATALOG[$code][1], 'mode' => $c['mode']];
+                $out[] = ['code' => $code, 'name' => self::name($code), 'color' => self::color($code), 'mode' => $c['mode']];
             }
         }
         return $out;
@@ -137,14 +189,25 @@ final class Carriers
 
     public static function name(?string $code): string
     {
-        return self::CATALOG[$code][0] ?? (string) $code;
+        return self::all()[(string) $code][0] ?? (string) $code;
+    }
+
+    public static function color(?string $code): string
+    {
+        return self::all()[(string) $code][1] ?? '#94a3b8';
+    }
+
+    /** Η λειτουργία εκδίδει voucher (χειροκίνητο, test ή live). */
+    public static function issuesVoucher(?string $code): bool
+    {
+        return $code !== null && $code !== 'STORE' && !in_array(self::config()[$code]['mode'] ?? 'off', self::NO_VOUCHER, true);
     }
 
     public static function make(string $code): Carrier
     {
         $c = self::config()[$code] ?? throw new \RuntimeException("Άγνωστος μεταφορέας $code");
         return match ($c['mode']) {
-            'test'   => new TestCarrier($code, self::CATALOG[$code][3]),
+            'test'   => new TestCarrier($code, self::CATALOG[$code][3] ?? '##########'),
             'live'   => self::live($code),
             default  => throw new \RuntimeException(self::name($code) . ': ο μεταφορέας δεν εκδίδει voucher αυτόματα.'),
         };
@@ -171,7 +234,7 @@ final class Carriers
     public static function credentials(string $code): array
     {
         $c = self::config()[$code]['creds'] ?? [];
-        foreach (self::CATALOG[$code][2] as [$k, , $secret]) {
+        foreach (self::CATALOG[$code][2] ?? [] as [$k, , $secret]) {
             if ($secret && isset($c[$k])) {
                 $c[$k] = Crypto::decrypt($c[$k]) ?? '';
             }

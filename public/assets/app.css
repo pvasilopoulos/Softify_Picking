@@ -1643,3 +1643,160 @@ a.badge.blink:hover{filter:brightness(.95);transform:translateY(-1px)}
 .resbar>.btn{flex:none}
 .selbar>span:first-child,.selbar .sel-sum{white-space:nowrap}
 .selbar{max-width:min(96vw,980px)}
+/* ===== Ρυθμίσεις v2: επισκόπηση, αναζήτηση, ενδείξεις αλλαγών, μεταφορείς ===== */
+.set-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:20px;max-width:1180px}
+.so-card{position:relative;display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;text-decoration:none;box-shadow:var(--sh);transition:border-color .15s,transform .15s,box-shadow .15s}
+.so-card:hover{border-color:color-mix(in srgb,var(--brand) 35%,var(--line));transform:translateY(-1px);box-shadow:0 6px 18px -8px rgba(16,24,40,.18)}
+.so-card.on{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.so-ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;flex:none}
+.so-ic.tone-ok{background:var(--ok-soft);color:var(--ok)}.so-ic.tone-warn{background:var(--warn-soft);color:var(--warn)}
+.so-t{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.so-t small{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.so-t b{font-size:15px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.so-t em{font-style:normal;font-size:12px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.so-dot{position:absolute;top:12px;right:12px;width:8px;height:8px;border-radius:50%}
+.so-dot.tone-ok{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}.so-dot.tone-warn{background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)}
+@media (max-width:1100px){.set-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.set-overview{grid-template-columns:1fr}}
+/* Αναζήτηση στο μενού */
+.set-search{display:flex;align-items:center;gap:7px;height:36px;margin:2px 2px 8px;padding:0 8px 0 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--muted)}
+.set-search:focus-within{border-color:var(--brand-2);background:var(--surface);box-shadow:var(--ring)}
+.set-search input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-size:13px;color:var(--text)}
+.set-search kbd,.save-keys kbd{font:600 10.5px/1 var(--mono,ui-monospace,monospace);padding:3px 6px;border-radius:5px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
+.set-nohit{font-size:12px;color:var(--muted);padding:2px 10px 8px}
+.set-nav a .nav-dirty{display:none;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-left:auto;flex:none;box-shadow:0 0 0 3px var(--warn-soft)}
+.set-nav a.dirty .nav-dirty{display:block}
+.set-nav a .nav-hits{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--brand);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.set-nav a.dirty .nav-hits{margin-left:6px}
+.set-nav a.nohit{opacity:.45}
+.set-hit{outline:2px solid color-mix(in srgb,var(--brand) 45%,transparent);outline-offset:3px;border-radius:8px}
+.set-flash{animation:setflash 1.6s ease}
+@keyframes setflash{0%,40%{background:var(--brand-soft)}100%{background:transparent}}
+/* Μπάρα αποθήκευσης */
+.save-bar{display:flex}
+.save-bar .save-state{margin-right:auto}
+.save-keys{font-size:11.5px;display:inline-flex;gap:4px;align-items:center}
+/* Κάρτες ενοτήτων: πιο «επίσημη» εμφάνιση */
+.settings .set-pane>section.card{border-radius:16px}
+.settings .set-pane .card-h{font-weight:700;letter-spacing:-.01em}
+.settings .f>span{font-weight:600}
+.settings .f-hint{line-height:1.55}
+/* Μεταφορείς */
+.carriers{gap:10px}
+.carrier{transition:border-color .15s,box-shadow .15s}
+.carrier[open]{box-shadow:0 6px 18px -10px rgba(16,24,40,.18)}
+.carrier summary{gap:10px;flex-wrap:wrap}
+.carrier summary b{font-size:14px}
+.carrier .c-logo{width:34px;height:34px;border-radius:10px;font-size:12px;letter-spacing:-.02em;text-transform:uppercase}
+.carrier .c-basic{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,1.6fr)}
+.c-color-row{display:flex;gap:6px;align-items:center}
+.c-color-row input[type=color]{width:40px;height:38px;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--surface);cursor:pointer;flex:none}
+.c-color-row .input{flex:1;min-width:0}
+.c-mode-hint{margin:-6px 14px 12px;font-size:12.5px}
+.c-api{margin:0 14px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2)}
+.c-api .fgrid{padding:4px 12px 12px}
+.c-api .c-test{padding:0 12px 12px}
+.c-api-h{display:flex;align-items:center;gap:7px;padding:10px 12px 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-2)}
+.c-del{display:flex;align-items:center;gap:8px;margin:0 14px 14px;font-size:12.5px;color:var(--bad);cursor:pointer}
+.c-new{border-style:dashed;margin-top:12px}
+.c-new summary .muted{font-size:12.5px}
+.c-new[open]{border-style:solid}
+@media (max-width:760px){.carrier .c-basic{grid-template-columns:1fr}}
+/* Ρυθμίσεις: Γενικά & Εκτυπωτές */
+.card-b>.brand-form>.fgrid{padding:14px 0 0}
+.card-b>.brand-form .brand-prev{max-width:360px}
+.f input[type=file].input{padding:6px;height:auto;cursor:pointer}
+.f input[type=file]::file-selector-button{margin-right:10px;height:30px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-weight:600;font-size:12.5px;cursor:pointer;transition:background .15s,border-color .15s}
+.f input[type=file]::file-selector-button:hover{background:var(--brand-soft);border-color:transparent;color:var(--brand-ink)}
+.unit-in{display:flex;align-items:center;position:relative}
+.unit-in .input{padding-right:70px}
+.unit-in em{position:absolute;right:12px;font-style:normal;font-size:12.5px;color:var(--muted);pointer-events:none}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pchip{height:28px;padding:0 11px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:12px;font-weight:650;color:var(--text-2);cursor:pointer}
+.pchip:hover{border-color:color-mix(in srgb,var(--brand) 40%,var(--line));color:var(--text)}
+.pchip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.f-sub{display:block;margin-top:6px;font-size:12px;color:var(--muted);font-weight:500;line-height:1.45}
+/* Αυτόματη αναγνώριση σταθμού: ευθυγράμμιση με τις υπόλοιπες κάρτες */
+.ws-detect{margin:0;padding:14px 18px 6px;gap:12px 28px}
+.ws-detect>div{padding:10px 14px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface-2);min-width:200px}
+.ws-detect>div .muted{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.ws-detect .btn{align-self:center}
+.card>.f-hint{padding:0 18px;margin:6px 0 12px}
+.ws-now{padding-top:9px}
+/* Κατάσταση QZ Tray */
+.qz-status{display:flex;align-items:center;gap:12px;margin:0 18px 12px;padding:10px 12px 10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.qz-status .qz-dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none;animation:pulse 1.4s ease-in-out infinite}
+.qz-status.ok .qz-dot{background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft);animation:none}
+.qz-status.bad .qz-dot{background:var(--bad);box-shadow:0 0 0 4px var(--bad-soft,#fee4e2);animation:none}
+.qz-status .qz-t{display:flex;flex-direction:column;line-height:1.3;margin-right:auto}
+.qz-status .qz-t small{font-size:12px;color:var(--text-2)}
+.qz-status.ok{border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
+.qz-status.bad{border-color:color-mix(in srgb,var(--bad) 30%,var(--line))}
+.test-row{padding:0 18px}
+/* Κατασκευαστής κανόνα κατανομής */
+.rule-card .card-h{flex-wrap:wrap}
+.rule-sum{font-size:12px;font-weight:600;color:var(--brand-ink);background:var(--brand-soft);padding:4px 10px;border-radius:8px;max-width:100%}
+.rule-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;padding:16px 18px 6px}
+@media (max-width:980px){.rule-grid{grid-template-columns:1fr}}
+.rule-col h5{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
+.rule-col h5 small{font-weight:500;color:var(--muted);font-size:11.5px}
+.rn{width:22px;height:22px;border-radius:7px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:11.5px;font-weight:800}
+.boosts{display:flex;flex-direction:column;gap:6px}
+.boost{display:flex;gap:10px;align-items:flex-start;padding:9px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s}
+.boost:hover{border-color:color-mix(in srgb,var(--brand) 35%,var(--line))}
+.boost:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+.boost input{width:16px;height:16px;margin-top:2px;accent-color:var(--brand);flex:none}
+.boost b{display:block;font-size:13px}.boost small{display:block;font-size:11.5px;color:var(--text-2);margin-top:1px}
+.boost-sub{margin:-2px 0 4px 38px}.boost-sub .input{width:100%}
+.fgrid.tight{padding:0;gap:10px 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rule-col .f.toggle{margin-top:10px}
+.sim{margin:10px 18px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.sim-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;font-size:12.5px}
+.sim-h b{display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.sim-out{padding:0 12px 12px}
+.sim-rule{font-size:12.5px;margin-bottom:8px}
+.sim-tbl{background:var(--surface);border-radius:10px;overflow:hidden;border:1px solid var(--line-2)}
+.sim-tbl td,.sim-tbl th{padding:7px 12px}
+.sim-tbl td.up{color:var(--ok);font-weight:700}.sim-tbl td.down{color:var(--bad);font-weight:700}
+.sim-note{font-size:11.5px;margin-top:8px}
+/* Σύνθεση payload */
+.pm-card .pm-intro{padding:14px 18px 0;margin:0}
+.pm-sec{padding:14px 18px;border-top:1px solid var(--line-2);margin-top:12px}
+.pm-sec-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:13px}
+.pm-sec-h .muted{font-size:12px}
+.pm-presets{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px}
+.pm-head,.pm-row{display:grid;grid-template-columns:18px 110px 140px minmax(0,1fr) 140px auto 34px;gap:6px;align-items:center}
+.pm-head{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:0 0 4px}
+.pm-rows{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.pm-row .input.sm,.pm-row .select.sm{width:100%;max-width:none;height:34px}
+.pm-row .pm-grip{color:var(--muted);display:grid;place-items:center}
+.pm-row .icon-btn{width:30px;height:30px;color:var(--muted)}.pm-row .icon-btn:hover{color:var(--bad);background:var(--bad-soft,#fee4e2)}
+.pm-skip{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-2);white-space:nowrap}
+.pm-empty{font-size:12.5px;padding:8px 0 10px}
+.pm-vars{margin-top:14px;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2);font-size:12px;display:flex;flex-direction:column;gap:6px}
+.pm-vg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pm-vg small{width:80px;font-weight:700;color:var(--text-2)}
+.pm-var{font:600 11px/1 var(--mono,ui-monospace,monospace);padding:5px 7px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--brand-ink);cursor:pointer}
+.pm-var:hover{background:var(--brand-soft);border-color:transparent}
+.pm-two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:22px}
+.seg-radio{display:flex;flex-direction:column;gap:6px}
+.seg-radio label{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.seg-radio label:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+.seg-radio input{accent-color:var(--brand);margin-top:3px}
+.seg-radio b{display:block;font-size:13px}.seg-radio small{display:block;font-size:11.5px;color:var(--text-2)}
+.pm-fields{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.pm-fchip{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;font:600 11px/1.2 var(--mono,ui-monospace,monospace);cursor:pointer}
+.pm-fchip:has(input:checked){border-color:var(--brand);background:var(--brand-soft);color:var(--brand-ink)}
+.pm-fchip input{accent-color:var(--brand);margin:0}
+.pm-tabs{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px}
+.pm-tabs>button[data-pm-tab]{height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-weight:650;font-size:12px;cursor:pointer}
+.pm-tabs>button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.pm-pre{max-height:420px;overflow:auto}
+.pm-pre .j-k{color:#7c3aed}.pm-pre .j-s{color:#047857}.pm-pre .j-n{color:#c2410c}.pm-pre .j-l{color:#2563eb}
+@media (max-width:980px){.pm-two{grid-template-columns:1fr}.pm-head{display:none}.pm-row{grid-template-columns:1fr 1fr;padding:8px;border:1px solid var(--line-2);border-radius:10px}.pm-row .pm-grip{display:none}.pm-row .pm-val{grid-column:1/-1}}
+/* Η ενότητα ρυθμίσεων είναι στενή (~730px): ο κανόνας σε μία στήλη, περιορισμοί σε δύο */
+.rule-grid{grid-template-columns:1fr}
+.boosts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.boost-sub{margin:0;grid-column:1/-1}
+@media (max-width:760px){.boosts{grid-template-columns:1fr}}
+.pm-vars summary{cursor:pointer;font-size:12.5px;font-weight:600}.pm-vars summary b{font-family:var(--mono,monospace);color:var(--brand)}

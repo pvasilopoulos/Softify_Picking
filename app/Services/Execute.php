@@ -55,7 +55,7 @@ final class Execute
         return self::reserveMode() === 'lines' ? (float) $l['qty_alloc'] : (float) $l['qty_open'];
     }
 
-    public function payload(array $o, array $lines, ?array $voucher = null): array
+    public function payload(array $o, array $lines, ?array $voucher = null, bool $raw = false): array
     {
         $cfg = (array) App::config('soft1.execute');
         $items = [];
@@ -146,7 +146,8 @@ final class Execute
             [$table, $col] = str_contains($field, '.') ? explode('.', $field, 2) : [array_key_first($data), $field];
             $data[$table][0][$col] = $voucher['number'];
         }
-        return $data;
+        // Σύνθεση payload από τις Ρυθμίσεις (πεδία, σταθερές, μεταβλητές)
+        return $raw ? $data + ['_order' => $o] : PayloadMap::apply($data, $o);
     }
 
     /** Έλεγχος (packing) με scan: +1 στη γραμμή της παραγγελίας που ταιριάζει. */

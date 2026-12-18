@@ -31,8 +31,8 @@ final class Vouchers
         $db = App::db();
         $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
         $carrier = Carriers::forOrder($o);
-        if ($carrier === null || $carrier === 'STORE') {
-            return null;   // χωρίς μεταφορέα / παραλαβή από κατάστημα: δεν χρειάζεται voucher
+        if (!Carriers::issuesVoucher($carrier)) {
+            return null;   // χωρίς μεταφορέα / παραλαβή από κατάστημα / απλός μεταφορέας: δεν χρειάζεται voucher
         }
         $mode = Carriers::config()[$carrier]['mode'];
         $parcels = max(1, min(20, $parcels));
