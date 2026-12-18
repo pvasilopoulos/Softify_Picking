@@ -346,6 +346,11 @@ try {
     $_GET = [];
     check('Παραγγελίες: φίλτρο καθυστερημένων, σύνολα αποτελεσμάτων, εξαγωγή CSV', $nLate === (int) $d->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open' AND trndate < ?", [\App\Controllers\OrdersController::lateBefore()])
         && str_contains($ordHtml, 'class="resbar"') && str_contains($ordHtml, '/orders/export?'));
+    $dh = [];
+    foreach (['today', 'yesterday', '7d', '30d'] as $dp) { $_GET = ['p' => $dp]; $dh[$dp] = (new \App\Controllers\DashboardController())->index(); }
+    $_GET = [];
+    check('Dashboard: περίοδοι, ροή παραγγελιών, γράφημα ανά ώρα/ημέρα', str_contains($dh['today'], 'class="pipe-steps"') && str_contains($dh['today'], 'class="on">Σήμερα')
+        && str_contains($dh['30d'], 'class="on">30 ημέρες') && substr_count($dh['30d'], 'class="bar-col') === 30 && substr_count($dh['7d'], 'class="bar-col') === 7 && str_contains($dh['yesterday'], 'class="bar-stack"'));
     $exHtml = (new \App\Controllers\ExecuteController())->index();
     $pkHtml = (new \App\Controllers\PickingController())->index();
     check('Εκτέλεση/Picking: λίστες με φίλτρα, αναζήτηση παραγγελίας και απόδοση χρηστών', is_array($us) && str_contains($exHtml, 'data-blist="exec"')
