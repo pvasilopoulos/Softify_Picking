@@ -8,6 +8,7 @@ use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\License;
 use App\Core\Sessions;
+use App\Core\Tenant;
 
 final class AuthController
 {
@@ -19,7 +20,8 @@ final class AuthController
         $opts = $_SESSION['login_opts'] ?? [];
         unset($_SESSION['login_opts']);
         return view('auth/login', ['title' => 'Σύνδεση', 'mode' => $_SESSION['login_mode'] ?? 'password', 'username' => $_SESSION['login_user'] ?? '',
-            'options' => $opts, 'license' => License::info()], 'blank');
+            'options' => $opts, 'license' => License::info(),
+            'multi' => Tenant::count() > 1, 'company' => $_SESSION['login_company'] ?? (string) ($_COOKIE['mys_co'] ?? '')], 'blank');
     }
 
     public function login(): never
@@ -28,6 +30,17 @@ final class AuthController
         $username = trim((string) input('username', ''));
         $_SESSION['login_mode'] = $mode;
         $_SESSION['login_user'] = $username;
+        // Εταιρεία (tenant): με μία μόνο εταιρεία ο κωδικός είναι προαιρετικός
+        $code = trim((string) input('company', ''));
+        $_SESSION['login_company'] = $code;
+        $tenant = $code !== '' ? Tenant::byCode($code) : (Tenant::count() > 1 ? null : Tenant::find(1));
+        if (!$tenant || !(int) $tenant['active']) {
+            Audit::log('login.failed', null, ['company' => mb_substr($code, 0, 30), 'reason' => $tenant ? 'tenant_inactive' : 'unknown_tenant'], 'Αποτυχία σύνδεσης: εταιρεία «' . mb_substr($code, 0, 30) . '»', 'security', 'security');
+            usleep(random_int(200000, 400000));
+            flash('error', $code === '' ? 'Γράψτε τον κωδικό εταιρείας.' : ($tenant ? 'Η εταιρεία είναι απενεργοποιημένη.' : 'Λάθος κωδικός εταιρείας, όνομα χρήστη ή κωδικός.'));
+            redirect('/login');
+        }
+        Tenant::set((int) $tenant['id']);
         $opt = array_intersect_key(array_filter((array) ($_POST['opt'] ?? [])), ['takeover' => 1, 'kick' => 1, 'replace' => 1]);
         $r = Auth::attempt($username, (string) input('secret', ''), $mode, $opt);
         if (!$r['ok']) {
@@ -35,8 +48,11 @@ final class AuthController
             $_SESSION['login_opts'] = $r['options'] ?? [];
             redirect('/login');
         }
+        $_SESSION['tid'] = (int) $tenant['id'];
+        // Η συσκευή θυμάται την εταιρεία (PDA / σταθμοί)
+        setcookie('mys_co', (string) $tenant['code'], ['expires' => time() + 86400 * 365, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
         $to = $_SESSION['intended'] ?? '/';
-        unset($_SESSION['intended'], $_SESSION['login_opts']);
+        unset($_SESSION['intended'], $_SESSION['login_opts'], $_SESSION['login_company']);
         redirect(!empty(Auth::user()['must_change']) ? '/account/password' : $to);
     }
 
@@ -50,7 +66,7 @@ final class AuthController
     public function account(): string
     {
         $u = Auth::user();
-        $sessions = App::db()->all('SELECT s.*, t.name AS terminal_name FROM user_sessions s LEFT JOIN terminals t ON t.id = s.terminal_id WHERE s.user_id = ? ORDER BY s.id DESC LIMIT 10', [$u['id']]);
+        $sessions = App::db()->all('SELECT s.*, t.name AS terminal_name FROM user_sessions s LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id WHERE s.tenant_id = {T} AND s.user_id = ? ORDER BY s.id DESC LIMIT 10', [$u['id']]);
         return view('auth/account', ['title' => 'Ο λογαριασμός μου', 'nav' => 'account', 'u' => $u, 'sessions' => $sessions, 'forced' => (bool) $u['must_change']]);
     }
 
@@ -100,7 +116,7 @@ final class AuthController
                 $data['must_change'] = 0;
                 $db->update('users', $data, 'id = ?', [$u['id']]);
                 // κλείνουν οι υπόλοιπες συνεδρίες του χρήστη
-                foreach ($db->column('SELECT id FROM user_sessions WHERE user_id = ? AND ended_at IS NULL AND id <> ?', [$u['id'], (int) ($_SESSION['sess'] ?? 0)]) as $sid) {
+                foreach ($db->column('SELECT id FROM user_sessions WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL AND id <> ?', [$u['id'], (int) ($_SESSION['sess'] ?? 0)]) as $sid) {
                     Sessions::end((int) $sid, 'password', (int) $u['id']);
                 }
                 Audit::log('password.change', (string) $u['id'], ['password' => $pw !== '', 'pin' => $pin !== ''], 'Αλλαγή ' . implode(' και ', array_filter([$pw !== '' ? 'κωδικού' : null, $pin !== '' ? 'PIN' : null])), 'security', 'security');

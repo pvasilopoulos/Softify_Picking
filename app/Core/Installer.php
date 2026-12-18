@@ -17,7 +17,7 @@ final class Installer
     public static function ensure(): void
     {
         $db = App::db();
-        if ((int) $db->value('SELECT COUNT(*) FROM users') > 0) {
+        if ((int) $db->value('SELECT COUNT(*) FROM users WHERE tenant_id = {T}') > 0) {
             self::secureDefaults($db);
             return;
         }
@@ -37,7 +37,7 @@ final class Installer
     {
         Auth::roles();
         if (Settings::meta('defaults_checked') !== '1') {
-            foreach ($db->all('SELECT * FROM users') as $u) {
+            foreach ($db->all('SELECT * FROM users WHERE tenant_id = {T}') as $u) {
                 if (Auth::hasDefaultSecret($u)) {
                     $db->update('users', ['must_change' => 1], 'id = ?', [$u['id']]);
                 }
@@ -45,7 +45,7 @@ final class Installer
             Settings::setMeta('defaults_checked', '1');
         }
         if (Settings::meta('perms_batches_delete') !== '1') {
-            $role = $db->one("SELECT perms FROM roles WHERE code = 'supervisor'");
+            $role = $db->one("SELECT perms FROM roles WHERE tenant_id = {T} AND code = 'supervisor'");
             if ($role) {
                 $p = (array) (json_decode((string) $role['perms'], true) ?: []);
                 if (!in_array('*', $p, true)) {

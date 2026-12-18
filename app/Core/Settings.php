@@ -12,7 +12,7 @@ final class Settings
     {
         if (self::$cache === null) {
             self::$cache = [];
-            foreach (App::db()->all("SELECT k, v FROM settings WHERE k NOT LIKE '!_%' ESCAPE '!'") as $r) {
+            foreach (App::db()->all("SELECT k, v FROM settings WHERE tenant_id = {T} AND k NOT LIKE '!_%' ESCAPE '!'") as $r) {
                 self::$cache[$r['k']] = json_decode((string) $r['v'], true);
             }
         }
@@ -33,13 +33,13 @@ final class Settings
 
     public static function forget(string $key): void
     {
-        App::db()->run('DELETE FROM settings WHERE k = ?', [$key]);
+        App::db()->run('DELETE FROM settings WHERE tenant_id = {T} AND k = ?', [$key]);
         self::$cache = null;
     }
 
     public static function meta(string $key): ?string
     {
-        $v = App::db()->value('SELECT v FROM settings WHERE k = ?', ['_' . $key]);
+        $v = App::db()->value('SELECT v FROM settings WHERE tenant_id = {T} AND k = ?', ['_' . $key]);
         return $v === null ? null : (string) $v;
     }
 

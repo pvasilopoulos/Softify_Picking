@@ -32,7 +32,7 @@ final class OrderSync
             $stock = $extStock + array_map(static fn() => 0.0, $stock);
         }
         App::db()->tx(function (Db $db) use ($byOrder, $stock, $now, &$stats) {
-            $known = array_flip($db->column('SELECT findoc FROM orders'));
+            $known = array_flip($db->column('SELECT findoc FROM orders WHERE tenant_id = {T}'));
             foreach ($byOrder as $findoc => $lines) {
                 $h = $lines[0];
                 $data = [
@@ -52,7 +52,7 @@ final class OrderSync
                 if (isset($known[$findoc])) {
                     // Τοπική κατάσταση (batch, τελάρο, εκτέλεση) δεν αλλάζει από τον συγχρονισμό
                     $db->update('orders', $data, 'findoc = ?', [$findoc]);
-                    $db->run("UPDATE orders SET status = 'open' WHERE findoc = ? AND status = 'closed'", [$findoc]);
+                    $db->run("UPDATE orders SET status = 'open' WHERE tenant_id = {T} AND findoc = ? AND status = 'closed'", [$findoc]);
                 } else {
                     $db->insert('orders', $data + ['status' => 'open']);
                     $stats['new']++;
@@ -71,14 +71,14 @@ final class OrderSync
                         'dim2' => isset($l['DIM2']) ? (int) $l['DIM2'] : null, 'dim3' => isset($l['DIM3']) ? (int) $l['DIM3'] : null,
                     ], ['findoc', 'mtrlines']);
                 }
-                $db->run('DELETE FROM order_lines WHERE findoc = ? AND mtrlines NOT IN (' . Db::in($ids) . ')', [$findoc, ...$ids]);
+                $db->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrlines NOT IN (' . Db::in($ids) . ')', [$findoc, ...$ids]);
                 $stats['orders']++;
                 $stats['lines'] += count($lines);
             }
             // Ό,τι δεν είναι πια εκκρεμές στο SoftOne (εκτελέστηκε αλλού / ακυρώθηκε) κλείνει — εκτός αν δουλεύεται τώρα
-            $stats['closed'] = $db->run("UPDATE orders SET status = 'closed' WHERE seen_at < ? AND status = 'open'", [$now])->rowCount();
+            $stats['closed'] = $db->run("UPDATE orders SET status = 'closed' WHERE tenant_id = {T} AND seen_at < ? AND status = 'open'", [$now])->rowCount();
 
-            $db->run('DELETE FROM stock');
+            $db->run('DELETE FROM stock WHERE tenant_id = {T}');
             foreach ($stock as $mtrl => $q) {
                 $db->insert('stock', ['mtrl' => $mtrl, 'qty' => $q, 'updated_at' => $now]);
             }

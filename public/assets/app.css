@@ -1169,3 +1169,77 @@ td.ord{min-width:190px}
 .dg-log summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text-2)}
 .dg-log .test-out{margin:8px 0 0;max-height:240px;overflow:auto}
 @media (max-width:860px){.dg{grid-template-columns:1fr}}
+
+/* ===== v8: εμφανής επιλογή, ταξινόμηση, φίλτρα παραγγελιών ===== */
+/* Κάρτες-φίλτρα: η επιλεγμένη γεμίζει με το χρώμα της και παίρνει σημάδι ✓ */
+.stat{border:1.5px solid var(--line)}
+.stat.on{border-color:var(--tone,var(--brand));background:color-mix(in srgb,var(--tone,var(--brand)) 9%,var(--surface));box-shadow:0 0 0 3px color-mix(in srgb,var(--tone,var(--brand)) 22%,transparent),var(--sh-md);transform:translateY(-1px)}
+.stat.on b{color:var(--tone,var(--brand))}
+.stat.on small{color:var(--text);font-weight:650}
+.stat.on .stat-ic{background:var(--tone,var(--brand))!important;color:#fff!important}
+.stat.on::before{content:"✓ Επιλεγμένο";position:absolute;top:8px;right:10px;font-size:10.5px;font-weight:750;letter-spacing:.02em;color:#fff;background:var(--tone,var(--brand));border-radius:20px;padding:2px 8px}
+.stats:has(.stat.on) .stat:not(.on){opacity:.72}
+.stats:has(.stat.on) .stat:not(.on):hover{opacity:1}
+/* Καρτέλες: γεμάτο «χάπι» + παχιά γραμμή */
+.tabs.in-card{gap:6px;padding:8px 10px 0}
+.tabs.in-card a{border-radius:10px 10px 0 0;border-bottom-width:3px}
+.tabs.in-card a.on{background:var(--brand-soft);color:var(--brand-ink);font-weight:750;border-bottom-color:var(--brand)}
+.tabs a.on .cnt{background:var(--brand);color:#fff}
+/* Μεταφορείς: η επιλογή γεμάτη */
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 2px 8px color-mix(in srgb,var(--brand) 35%,transparent)}
+.chip.on .n{color:rgba(255,255,255,.85)}
+.chip.on .ctag,.chip.on .ctag *{color:#fff}
+/* Φίλτρα με τιμή: έγχρωμο πλαίσιο */
+.fsel.on{border:1.5px solid var(--brand);background:var(--brand-soft);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand) 14%,transparent)}
+.fsel.on>span,.fsel.on select,.fsel.on input{color:var(--brand-ink)}
+.fsel.on>span::before{content:"● ";color:var(--brand)}
+.fsel.check{padding:0 10px;cursor:pointer;gap:8px}
+.fsel.check input{width:15px;height:15px;accent-color:var(--brand);padding:0}
+.fsel.check>span::before{content:none}
+.fsel input[name=city]{width:120px;cursor:text}
+/* Ταξινομήσιμες κεφαλίδες */
+.tbl th.sortable{padding:0}
+.tbl th.sortable>a,.th-multi>span>a{display:flex;align-items:center;gap:5px;padding:10px 14px;color:inherit;white-space:nowrap}
+.tbl th.r.sortable>a{justify-content:flex-end}
+.tbl th.sortable a:hover{color:var(--text);background:color-mix(in srgb,var(--brand) 6%,transparent)}
+.sort-ar{font-size:11px;opacity:.35;font-weight:700}
+.tbl th.sortable a:hover .sort-ar{opacity:.8}
+.tbl th.sorted{color:var(--brand-ink);background:var(--brand-soft)}
+.tbl th .sorted>a,.tbl th.sorted>a{color:var(--brand-ink)}
+.tbl th .sorted .sort-ar,.tbl th.sorted>a .sort-ar{opacity:1;color:var(--brand)}
+.th-multi{display:flex;align-items:center}
+.th-multi>span>a{padding:10px 8px}
+.th-multi>span:first-child>a{padding-left:14px}
+.th-multi>span.sorted{background:color-mix(in srgb,var(--brand) 10%,transparent);border-radius:6px}
+/* Εταιρείες (tenants) */
+.tenants{display:grid;gap:14px;margin-bottom:18px}
+.tenant{padding:0;overflow:hidden}
+.tenant.off{opacity:.7}
+.tn-head{display:flex;align-items:center;gap:12px;padding:16px 18px}
+.tn-head .cav{width:42px;height:42px;font-size:17px;border-radius:12px}
+.tn-t b{display:block;font-size:15.5px}
+.tn-t small{color:var(--muted);font-size:12.5px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px}
+.chip-code{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:0 6px;color:var(--text);font-weight:650}
+.tn-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line-2)}
+.tn-stats>div{padding:12px 18px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line-2);min-width:0}
+.tn-stats>div:last-child{border-right:0}
+.tn-stats small{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:650}
+.tn-stats b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-stats span{font-size:12px}
+.bad-t{color:var(--bad)}.warn-t{color:var(--warn)}
+.tn-more{border-top:1px solid var(--line-2)}
+.tn-more>summary{cursor:pointer;padding:11px 18px;font-weight:650;font-size:13px;color:var(--text-2);list-style:none;display:flex;gap:6px;align-items:center}
+.tn-more>summary::-webkit-details-marker{display:none}
+.tn-more[open]>summary .ic{transform:rotate(90deg)}
+.tn-more>summary:hover{color:var(--brand)}
+.tn-grid{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line-2)}
+.tn-form{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.tn-form+.tn-form{border-left:1px solid var(--line-2)}
+.tn-form h4{margin:0;font-size:13.5px}
+.tenant .issued{margin:0 18px 14px}
+.vault-setup{display:flex;flex-direction:column;gap:12px}
+.vault-setup .note{display:flex;gap:10px;align-items:flex-start}
+.vault-remove{margin-top:10px}
+.vault-remove>summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+@media (max-width:860px){.tn-stats{grid-template-columns:1fr 1fr}.tn-grid{grid-template-columns:1fr}.tn-form+.tn-form{border-left:0;border-top:1px solid var(--line-2)}}
+.kpi b.kpi-txt{font-size:15px;letter-spacing:0}

@@ -1,5 +1,6 @@
 <?php
-/** Έκδοση αδειών — μόνο Διαχειριστής, μόνο στον υπολογιστή του εκδότη (φάκελος «MYS Licensing»). */
+/** Έκδοση αδειών — μόνο Διαχειριστής της εταιρείας super admin: φάκελος «MYS Licensing» ή κρυπτογραφημένο κλειδί στον server. */
+$server = ($I['mode'] ?? '') === 'server';
 $old = (array) ($I['old'] ?? []);
 $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
 ?>
@@ -12,11 +13,23 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
     <?php endif; ?>
   </div>
 
-  <?php if (!$I['unlocked']): ?>
+  <?php if (empty($I['available'])): ?>
+    <form method="post" action="/license/issuer/vault" class="card-b vault-setup" autocomplete="off">
+      <?= csrf_field() ?>
+      <div class="note"><?= icon('shield', 16) ?><div><b>Ενεργοποίηση έκδοσης αδειών σε αυτόν τον server.</b> Επικολλήστε το περιεχόμενο του <code>private.key</code> (φάκελος «MYS Licensing», άνοιγμα με Σημειωματάριο) και ορίστε φράση έκδοσης.
+        Το κλειδί αποθηκεύεται <b>μόνο κρυπτογραφημένο</b> με τη φράση (Argon2id)· η φράση δεν αποθηκεύεται πουθενά και χωρίς αυτήν δεν βγαίνει άδεια. Αν τη χάσετε, αφαιρείτε το κλειδί και το ξαναβάζετε.</div></div>
+      <label class="f"><span>Περιεχόμενο private.key</span><textarea class="input mono" name="private_key" rows="3" required spellcheck="false" autocomplete="off" placeholder="128 χαρακτήρες base64"></textarea></label>
+      <div class="fgrid2">
+        <label class="f"><span>Φράση έκδοσης (≥ 14, γράμματα και αριθμοί)</span><input class="input" type="password" name="passphrase" required minlength="14" autocomplete="new-password"></label>
+        <label class="f"><span>Επιβεβαίωση φράσης</span><input class="input" type="password" name="passphrase2" required minlength="14" autocomplete="new-password"></label>
+      </div>
+      <div class="save-row"><button class="btn primary"><?= icon('lock', 16) ?> Κρυπτογράφηση &amp; ενεργοποίηση</button></div>
+    </form>
+  <?php elseif (!$I['unlocked']): ?>
     <form method="post" action="/license/issuer/auth" class="issuer-auth" autocomplete="off">
       <?= csrf_field() ?>
       <?php if ($I['password']): ?>
-        <label class="f"><span>Κωδικός super admin</span><input class="input" type="password" name="password" required autofocus autocomplete="current-password"></label>
+        <label class="f"><span><?= $server ? 'Φράση έκδοσης' : 'Κωδικός super admin' ?></span><input class="input" type="password" name="password" required autofocus autocomplete="current-password"></label>
         <button class="btn primary"><?= icon('lock', 16) ?> Ξεκλείδωμα</button>
       <?php else: ?>
         <div class="f-hint">Πρώτη χρήση: ορίστε κωδικό super admin (τουλάχιστον 12 χαρακτήρες με γράμματα και αριθμούς). Ο ίδιος κωδικός ισχύει και στη σελίδα <code>start-web.cmd</code>.</div>
@@ -25,7 +38,17 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
         <button class="btn primary"><?= icon('check', 16) ?> Ορισμός κωδικού</button>
       <?php endif; ?>
     </form>
-    <div class="f-hint">Η ενότητα φαίνεται μόνο σε αυτόν τον υπολογιστή, επειδή εδώ βρίσκεται το ιδιωτικό κλειδί (φάκελος «MYS Licensing»). Στους servers των πελατών δεν υπάρχει.</div>
+    <?php if ($server): ?>
+      <div class="f-hint">Το κλειδί υπογραφής είναι αποθηκευμένο κρυπτογραφημένο σε αυτόν τον server και ανοίγει μόνο με τη φράση έκδοσης, για 15′.</div>
+      <details class="vault-remove"><summary>Αφαίρεση κλειδιού από τον server</summary>
+        <form method="post" action="/license/issuer/vault/remove" class="issuer-auth" onsubmit="return confirm('Αφαίρεση του κλειδιού έκδοσης από τον server; Οι άδειες που έχουν εκδοθεί συνεχίζουν να ισχύουν.')">
+          <?= csrf_field() ?>
+          <label class="f"><span>Φράση έκδοσης</span><input class="input" type="password" name="passphrase" required autocomplete="current-password"></label>
+          <button class="btn danger-o"><?= icon('trash', 15) ?> Αφαίρεση</button>
+        </form></details>
+    <?php else: ?>
+      <div class="f-hint">Το ιδιωτικό κλειδί βρίσκεται στον φάκελο «MYS Licensing» αυτού του υπολογιστή.</div>
+    <?php endif; ?>
   <?php else: ?>
 
     <?php if (!empty($I['issued'])): $d = $I['issued']['data']; ?>

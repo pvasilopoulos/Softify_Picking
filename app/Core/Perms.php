@@ -29,7 +29,8 @@ final class Perms
             'sessions.manage' => 'Ενεργές συνδέσεις και τερματικά (αποσύνδεση, αποκλεισμός)',
             'audit.view'      => 'Προβολή audit log',
             'license.manage'  => 'Άδεια χρήσης',
-            'license.issue'   => 'Έκδοση αδειών πελατών (μόνο στον υπολογιστή του εκδότη, με κωδικό super admin)',
+            'license.issue'   => 'Έκδοση αδειών πελατών (μόνο εταιρεία super admin, με φράση/κωδικό έκδοσης)',
+            'tenants.manage'  => 'Διαχείριση εταιρειών (tenants) — μόνο εταιρεία super admin',
         ]],
     ];
 

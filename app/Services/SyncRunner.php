@@ -5,6 +5,7 @@ namespace App\Services;
 
 use App\Core\App;
 use App\Core\Settings;
+use App\Core\Tenant;
 
 /**
  * Συγχρονισμός παραγγελιών σε ξεχωριστή διεργασία (bin/sync.php), ώστε ο browser να μη περιμένει το SoftOne.
@@ -20,7 +21,8 @@ final class SyncRunner
         // Ένα κλείδωμα ανά βάση: δύο εγκαταστάσεις / τα tests στον ίδιο φάκελο δεν μπλοκάρουν η μία την άλλη
         $db = (array) App::config('db', []);
         $id = ($db['driver'] ?? '') === 'mysql' ? 'mysql:' . ($db['mysql']['host'] ?? '') . ':' . ($db['mysql']['port'] ?? '') . '/' . ($db['mysql']['database'] ?? '') : 'sqlite:' . ($db['sqlite'] ?? '');
-        return ROOT . '/storage/sync-' . substr(sha1($id), 0, 10) . '.lock';
+        // …και ανά tenant: κάθε εταιρεία συγχρονίζεται ανεξάρτητα
+        return ROOT . '/storage/sync-' . substr(sha1($id), 0, 10) . '-t' . Tenant::id() . '.lock';
     }
 
     /** Τρέχει τώρα συγχρονισμός; (δοκιμή κλειδώματος χωρίς αναμονή) */
@@ -62,7 +64,7 @@ final class SyncRunner
                     $ext .= ' -d extension=' . $x;   // όπως στη διεργασία του server (το «ήδη φορτωμένο» προειδοποιεί μόνο)
                 }
             }
-            $cmd = 'start "" /B "' . $php . '"' . $ext . ' -d display_errors=0 "' . $script . '" ' . escapeshellarg($by) . ' > NUL 2>&1';
+            $cmd = 'start "" /B "' . $php . '"' . $ext . ' -d display_errors=0 "' . $script . '" ' . escapeshellarg($by) . ' --tenant=' . Tenant::id() . ' > NUL 2>&1';
             $p = @popen($cmd, 'r');
             if ($p === false) {
                 return self::inline($by, 'popen απέτυχε');
@@ -74,8 +76,8 @@ final class SyncRunner
             if (is_file($log) && filesize($log) > 200000) {
                 @unlink($log);
             }
-            @file_put_contents($log, '[' . now() . "] $php bin/sync.php $by\n", FILE_APPEND);
-            $cmd = escapeshellarg($php) . ' -d display_errors=stderr ' . escapeshellarg($script) . ' ' . escapeshellarg($by)
+            @file_put_contents($log, '[' . now() . "] $php bin/sync.php $by --tenant=" . Tenant::id() . "\n", FILE_APPEND);
+            $cmd = escapeshellarg($php) . ' -d display_errors=stderr ' . escapeshellarg($script) . ' ' . escapeshellarg($by) . ' --tenant=' . Tenant::id()
                 . ' >> ' . escapeshellarg($log) . ' 2>&1 &';
             $out = [];
             $rc = 0;

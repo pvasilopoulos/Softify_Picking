@@ -13,16 +13,16 @@ final class DashboardController
         $db = App::db();
         $today = date('Y-m-d 00:00:00');
         $kpi = [
-            'open'      => (int) $db->value("SELECT COUNT(*) FROM orders WHERE status = 'open'"),
-            'full'      => (int) $db->value("SELECT COUNT(*) FROM orders WHERE status = 'open' AND availability = 'full'"),
-            'batched'   => (int) $db->value("SELECT COUNT(*) FROM orders WHERE status = 'batched'"),
-            'executed'  => (int) $db->value("SELECT COUNT(*) FROM orders WHERE status = 'executed' AND executed_at >= ?", [$today]),
-            'pieces'    => (float) $db->value("SELECT COALESCE(SUM(CASE WHEN o.picked_at IS NOT NULL THEN l.qty_picked ELSE l.qty_open END), 0) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'executed' AND o.executed_at >= ?", [$today]),
-            'problems'  => (int) $db->value("SELECT COUNT(*) FROM outbox WHERE status IN ('failed', 'uncertain')"),
-            'oldest'    => $db->value("SELECT MIN(trndate) FROM orders WHERE status = 'open'"),
+            'open'      => (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open'"),
+            'full'      => (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open' AND availability = 'full'"),
+            'batched'   => (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'batched'"),
+            'executed'  => (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'executed' AND executed_at >= ?", [$today]),
+            'pieces'    => (float) $db->value("SELECT COALESCE(SUM(CASE WHEN o.picked_at IS NOT NULL THEN l.qty_picked ELSE l.qty_open END), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status = 'executed' AND o.executed_at >= ?", [$today]),
+            'problems'  => (int) $db->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND status IN ('failed', 'uncertain')"),
+            'oldest'    => $db->value("SELECT MIN(trndate) FROM orders WHERE tenant_id = {T} AND status = 'open'"),
         ];
         $byHour = [];
-        foreach ($db->column("SELECT executed_at FROM orders WHERE status = 'executed' AND executed_at >= ?", [$today]) as $at) {
+        foreach ($db->column("SELECT executed_at FROM orders WHERE tenant_id = {T} AND status = 'executed' AND executed_at >= ?", [$today]) as $at) {
             $h = (int) date('G', strtotime((string) $at));
             $byHour[$h] = ($byHour[$h] ?? 0) + 1;
         }
@@ -34,16 +34,16 @@ final class DashboardController
         $people = $db->all(
             "SELECT u.name,
                     SUM(CASE WHEN e.type = 'execute' THEN 1 ELSE 0 END) AS executed,
-                    (SELECT COUNT(*) FROM pick_events p WHERE p.user_id = u.id AND p.at >= ? AND p.result = 'ok') AS scans,
-                    (SELECT COUNT(*) FROM pick_events p WHERE p.user_id = u.id AND p.at >= ? AND p.result IN ('unknown','extra')) AS errors
-               FROM users u LEFT JOIN events e ON e.user_id = u.id AND e.at >= ?
-              WHERE u.active = 1 GROUP BY u.id, u.name ORDER BY executed DESC, scans DESC",
+                    (SELECT COUNT(*) FROM pick_events p WHERE p.tenant_id = {T} AND p.user_id = u.id AND p.at >= ? AND p.result = 'ok') AS scans,
+                    (SELECT COUNT(*) FROM pick_events p WHERE p.tenant_id = {T} AND p.user_id = u.id AND p.at >= ? AND p.result IN ('unknown','extra')) AS errors
+               FROM users u LEFT JOIN events e ON e.tenant_id = {T} AND e.user_id = u.id AND e.at >= ?
+              WHERE u.tenant_id = {T} AND u.active = 1 GROUP BY u.id, u.name ORDER BY executed DESC, scans DESC",
             [$today, $today, $today],
         );
         $couriers = $db->all("SELECT courier_code, MAX(courier_name) AS courier_name, MAX(shipment_id) AS shipment_id, COALESCE(MAX(courier_name), '—') AS name, COUNT(*) AS n, SUM(CASE WHEN availability = 'full' THEN 1 ELSE 0 END) AS ready
-                                FROM orders WHERE status = 'open' GROUP BY courier_code ORDER BY n DESC");
-        $activity = $db->all("SELECT e.*, u.name AS user_name FROM events e LEFT JOIN users u ON u.id = e.user_id
-                               WHERE e.type IN ('execute','execute_failed','batch_create','pick_finish','sync') ORDER BY e.id DESC LIMIT 12");
+                                FROM orders WHERE tenant_id = {T} AND status = 'open' GROUP BY courier_code ORDER BY n DESC");
+        $activity = $db->all("SELECT e.*, u.name AS user_name FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
+                               WHERE e.tenant_id = {T} AND e.type IN ('execute','execute_failed','batch_create','pick_finish','sync') ORDER BY e.id DESC LIMIT 12");
         return view('dashboard/index', [
             'title' => 'Dashboard', 'nav' => 'dashboard', 'kpi' => $kpi, 'hours' => $hours, 'people' => $people, 'couriers' => $couriers,
             'activity' => $activity, 'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),

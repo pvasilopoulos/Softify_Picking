@@ -16,6 +16,13 @@ final class Sessions
     private static ?array $terminal = null;
     private static bool $terminalLoaded = false;
 
+    /** Νέο tenant: το τερματικό ξαναδιαβάζεται (τα τερματικά είναι ανά εταιρεία). */
+    public static function reset(): void
+    {
+        self::$terminal = null;
+        self::$terminalLoaded = false;
+    }
+
     public static function idleMinutes(): int
     {
         return max(5, (int) (Settings::get('security.idle_minutes') ?? 30));
@@ -51,7 +58,7 @@ final class Sessions
         if (!self::$terminalLoaded) {
             self::$terminalLoaded = true;
             $d = self::deviceId(false);
-            self::$terminal = $d ? App::db()->one('SELECT * FROM terminals WHERE device = ?', [$d]) : null;
+            self::$terminal = $d ? App::db()->one('SELECT * FROM terminals WHERE tenant_id = {T} AND device = ?', [$d]) : null;
         }
         return self::$terminal;
     }
@@ -71,7 +78,7 @@ final class Sessions
         $db = App::db();
         $dev = (string) self::deviceId(true);
         $now = now();
-        $t = $db->one('SELECT * FROM terminals WHERE device = ?', [$dev]);
+        $t = $db->one('SELECT * FROM terminals WHERE tenant_id = {T} AND device = ?', [$dev]);
         $data = ['ip' => Audit::ip(), 'user_agent' => mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255), 'last_seen' => $now, 'last_user' => $userId];
         if ($t) {
             $db->update('terminals', $data, 'id = ?', [$t['id']]);
@@ -89,8 +96,8 @@ final class Sessions
         self::expire();
         return App::db()->all(
             'SELECT s.*, u.name AS user_name, u.username, u.role, t.name AS terminal_name, t.hostname, t.device
-               FROM user_sessions s JOIN users u ON u.id = s.user_id LEFT JOIN terminals t ON t.id = s.terminal_id
-              WHERE s.ended_at IS NULL ORDER BY s.last_seen DESC',
+               FROM user_sessions s JOIN users u ON u.tenant_id = {T} AND u.id = s.user_id LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id
+              WHERE s.tenant_id = {T} AND s.ended_at IS NULL ORDER BY s.last_seen DESC',
         );
     }
 
@@ -98,7 +105,7 @@ final class Sessions
     public static function expire(): void
     {
         $limit = date('Y-m-d H:i:s', time() - self::idleMinutes() * 60);
-        App::db()->run("UPDATE user_sessions SET ended_at = last_seen, end_reason = 'timeout' WHERE ended_at IS NULL AND last_seen < ?", [$limit]);
+        App::db()->run("UPDATE user_sessions SET ended_at = last_seen, end_reason = 'timeout' WHERE tenant_id = {T} AND ended_at IS NULL AND last_seen < ?", [$limit]);
     }
 
     /** @return array{users:int, terminals:int, sessions:int} */
@@ -111,7 +118,7 @@ final class Sessions
                 $users[$r['user_id']] = true;
             }
         }
-        foreach (App::db()->column("SELECT id FROM terminals WHERE status = 'active'") as $t) {
+        foreach (App::db()->column("SELECT id FROM terminals WHERE tenant_id = {T} AND status = 'active'") as $t) {
             if ((int) $t !== $exceptTerminal) {
                 $terms[$t] = true;
             }
@@ -135,7 +142,7 @@ final class Sessions
 
     public static function end(int $id, string $reason, ?int $by = null): void
     {
-        App::db()->run('UPDATE user_sessions SET ended_at = ?, end_reason = ?, ended_by = ? WHERE id = ? AND ended_at IS NULL', [now(), $reason, $by, $id]);
+        App::db()->run('UPDATE user_sessions SET ended_at = ?, end_reason = ?, ended_by = ? WHERE tenant_id = {T} AND id = ? AND ended_at IS NULL', [now(), $reason, $by, $id]);
     }
 
     /** Έλεγχος της συνεδρίας του αιτήματος· επιστρέφει λόγο λήξης ή null αν είναι έγκυρη. */
@@ -145,7 +152,7 @@ final class Sessions
         if (!$id) {
             return 'missing';
         }
-        $s = App::db()->one('SELECT * FROM user_sessions WHERE id = ?', [$id]);
+        $s = App::db()->one('SELECT * FROM user_sessions WHERE tenant_id = {T} AND id = ?', [$id]);
         if (!$s || !hash_equals((string) $s['sid'], (string) ($_SESSION['sess_tok'] ?? ''))) {
             return 'missing';
         }
@@ -163,9 +170,9 @@ final class Sessions
         }
         if (time() - (int) ($_SESSION['sess_touch'] ?? 0) >= self::TOUCH_SEC) {
             $_SESSION['sess_touch'] = time();
-            App::db()->run('UPDATE user_sessions SET last_seen = ?, ip = ? WHERE id = ?', [now(), Audit::ip(), $id]);
+            App::db()->run('UPDATE user_sessions SET last_seen = ?, ip = ? WHERE tenant_id = {T} AND id = ?', [now(), Audit::ip(), $id]);
             if ($t) {
-                App::db()->run('UPDATE terminals SET last_seen = ?, ip = ? WHERE id = ?', [now(), Audit::ip(), $t['id']]);
+                App::db()->run('UPDATE terminals SET last_seen = ?, ip = ? WHERE tenant_id = {T} AND id = ?', [now(), Audit::ip(), $t['id']]);
             }
         }
         return null;

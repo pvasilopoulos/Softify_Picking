@@ -12,7 +12,7 @@ final class Vouchers
 {
     public function active(int $findoc): ?array
     {
-        $v = App::db()->one("SELECT * FROM vouchers WHERE findoc = ? AND status = 'active' ORDER BY id DESC LIMIT 1", [$findoc]);
+        $v = App::db()->one("SELECT * FROM vouchers WHERE tenant_id = {T} AND findoc = ? AND status = 'active' ORDER BY id DESC LIMIT 1", [$findoc]);
         if ($v) {
             $v['parcel_list'] = json_decode((string) $v['parcel_numbers'], true) ?: [$v['number']];
         }
@@ -29,7 +29,7 @@ final class Vouchers
             return $v;
         }
         $db = App::db();
-        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
         $carrier = Carriers::forOrder($o);
         if ($carrier === null || $carrier === 'STORE') {
             return null;   // χωρίς μεταφορέα / παραλαβή από κατάστημα: δεν χρειάζεται voucher
@@ -44,8 +44,8 @@ final class Vouchers
             $res = ['number' => $manual, 'parcels' => [$manual], 'test' => false];
         } else {
             // Μοναδικός αριθμός αναφοράς: μετά από ακύρωση ο μεταφορέας μπορεί να μη δέχεται ξανά τον ίδιο
-            $prev = (int) $db->value('SELECT COUNT(*) FROM vouchers WHERE findoc = ?', [$findoc]);
-            $value = (float) $db->value('SELECT COALESCE(SUM(lineval), 0) FROM order_lines WHERE findoc = ?', [$findoc]);
+            $prev = (int) $db->value('SELECT COUNT(*) FROM vouchers WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
+            $value = (float) $db->value('SELECT COALESCE(SUM(lineval), 0) FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
             try {
                 $res = Carriers::make($carrier)->create([
                     'findoc' => $findoc, 'ref' => $o['fincode'] . ($prev ? '-' . ($prev + 1) : ''), 'name' => $o['customer_name'], 'phone' => $o['phone'],
@@ -82,7 +82,7 @@ final class Vouchers
         $v = $this->active($findoc) ?? throw new \RuntimeException('Δεν υπάρχει ενεργό voucher.');
         if (($v['source'] ?? '') === 'live') {
             Carriers::live($v['carrier'])->cancel($v);
-            foreach (glob(\ROOT . '/storage/labels/' . preg_replace('/[^\w\-]/', '_', $v['carrier'] . '_' . $v['number']) . '_*.pdf') ?: [] as $file) {
+            foreach (glob(\App\Core\Tenant::dir() . '/labels/' . preg_replace('/[^\w\-]/', '_', $v['carrier'] . '_' . $v['number']) . '_*.pdf') ?: [] as $file) {
                 @unlink($file);
             }
         }

@@ -36,7 +36,7 @@ final class SettingsController
                 'convert_mode' => \App\Services\Execute::convertMode(), 'reserve_mode' => \App\Services\Execute::reserveMode(),
                 'picklist_group' => (string) App::config('app.picklist_group', 'model'),
                 'picklist' => \App\Services\PickList::config(),
-                'picklist_preview' => (int) App::db()->value("SELECT MAX(id) FROM batches WHERE status = 'open'"),
+                'picklist_preview' => (int) App::db()->value("SELECT MAX(id) FROM batches WHERE tenant_id = {T} AND status = 'open'"),
                 'print_doc' => (bool) App::config('app.print_doc', false),
             ],
             'rule' => \App\Services\Fifo::rule(), 'print' => (array) App::config('soft1.print', []),
@@ -44,7 +44,7 @@ final class SettingsController
             'pane' => in_array($_GET['pane'] ?? '', self::PANES, true) ? $_GET['pane'] : 'soft1',
             'stockKpi' => ['orders' => count($plan), 'full' => $cnt('full'), 'partial' => $cnt('partial'), 'none' => $cnt('none')],
             'workstations' => \App\Services\Workstations::all(), 'currentWs' => \App\Services\Workstations::current(),
-            'userWs' => !empty($user['workstation_id']) ? App::db()->one('SELECT * FROM workstations WHERE id = ?', [(int) $user['workstation_id']]) : null,
+            'userWs' => !empty($user['workstation_id']) ? App::db()->one('SELECT * FROM workstations WHERE tenant_id = {T} AND id = ?', [(int) $user['workstation_id']]) : null,
             'hasCert' => \App\Services\Workstations::hasCert(),
         ]);
     }
@@ -136,7 +136,7 @@ final class SettingsController
             $name = mb_substr(trim((string) ($w['name'] ?? '')), 0, 80);
             if ($id !== 'new' && !empty($w['delete'])) {
                 $db->update('users', ['workstation_id' => null], 'workstation_id = ?', [(int) $id]);
-                $db->run('DELETE FROM workstations WHERE id = ?', [(int) $id]);
+                $db->run('DELETE FROM workstations WHERE tenant_id = {T} AND id = ?', [(int) $id]);
                 continue;
             }
             if ($name === '') {
@@ -207,8 +207,8 @@ final class SettingsController
         $db = App::db();
         return view('settings/monitor', [
             'title' => 'SoftOne', 'nav' => 'soft1',
-            'jobs' => $db->all("SELECT x.*, o.fincode FROM outbox x LEFT JOIN orders o ON o.findoc = x.findoc ORDER BY CASE x.status WHEN 'uncertain' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END, x.id DESC LIMIT 100"),
-            'log' => $db->all('SELECT id, at, service, ok, ms, error FROM soft1_log ORDER BY id DESC LIMIT 100'),
+            'jobs' => $db->all("SELECT x.*, o.fincode FROM outbox x LEFT JOIN orders o ON o.tenant_id = {T} AND o.findoc = x.findoc WHERE x.tenant_id = {T} ORDER BY CASE x.status WHEN 'uncertain' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END, x.id DESC LIMIT 100"),
+            'log' => $db->all('SELECT id, at, service, ok, ms, error FROM soft1_log WHERE tenant_id = {T} ORDER BY id DESC LIMIT 100'),
             'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),
             'diag' => \App\Services\SyncRunner::diagnostics(),
         ]);
@@ -229,7 +229,7 @@ final class SettingsController
 
     public function logEntry(string $id): never
     {
-        json_out(App::db()->one('SELECT * FROM soft1_log WHERE id = ?', [(int) $id]) ?? []);
+        json_out(App::db()->one('SELECT * FROM soft1_log WHERE tenant_id = {T} AND id = ?', [(int) $id]) ?? []);
     }
 
     /**
@@ -241,7 +241,7 @@ final class SettingsController
     public function resolve(string $id): never
     {
         $db = App::db();
-        $j = $db->one('SELECT * FROM outbox WHERE id = ?', [(int) $id]) ?? abort(404);
+        $j = $db->one('SELECT * FROM outbox WHERE tenant_id = {T} AND id = ?', [(int) $id]) ?? abort(404);
         $action = (string) input('do');
         if (!in_array($j['status'], ['failed', 'uncertain'], true)) {
             flash('error', 'Η κίνηση δεν είναι σε κατάσταση προς επίλυση.');
@@ -255,7 +255,7 @@ final class SettingsController
             }
             $db->update('outbox', ['status' => 'done', 'sent_at' => now(), 'response' => json_encode(['manual' => $doc], JSON_UNESCAPED_UNICODE)], 'id = ?', [$j['id']]);
             $db->update('orders', ['status' => 'executed', 'executed_at' => now(), 'erp_doc' => $doc], 'findoc = ?', [$j['findoc']]);
-            if ($bid = (int) $db->value('SELECT batch_id FROM orders WHERE findoc = ?', [$j['findoc']])) {
+            if ($bid = (int) $db->value('SELECT batch_id FROM orders WHERE tenant_id = {T} AND findoc = ?', [$j['findoc']])) {
                 (new \App\Services\Batches())->closeIfDone($db, $bid);
             }
             event('outbox_manual_done', (string) $j['findoc'], ['doc' => $doc]);

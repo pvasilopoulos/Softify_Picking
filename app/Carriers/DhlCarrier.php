@@ -90,7 +90,7 @@ final class DhlCarrier implements Carrier
     /** Η DHL επιστρέφει την ετικέτα μόνο στη δημιουργία: φυλάσσεται εκεί όπου τη βρίσκει το Carriers::labelPdfs. */
     private static function cacheLabels(string $no, array $pdfs): void
     {
-        $dir = \ROOT . '/storage/labels';
+        $dir = \App\Core\Tenant::dir() . '/labels';
         is_dir($dir) || mkdir($dir, 0775, true);
         foreach ($pdfs as $i => $pdf) {
             file_put_contents($dir . '/' . preg_replace('/[^\w\-]/', '_', 'DHL_' . $no) . '_' . $i . '.pdf', $pdf);

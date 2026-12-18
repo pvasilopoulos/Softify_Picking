@@ -26,16 +26,16 @@ final class Batches
         }
         return App::db()->tx(function (Db $db) use ($findocs, $userId) {
             // Μέσα στη συναλλαγή: μόνο όσες είναι ακόμη ελεύθερες
-            $free = $db->column("SELECT findoc FROM orders WHERE status = 'open' AND findoc IN (" . Db::in($findocs) . ') ORDER BY findoc', $findocs);
+            $free = $db->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND findoc IN (" . Db::in($findocs) . ') ORDER BY findoc', $findocs);
             if (!$free) {
                 throw new \RuntimeException('Οι παραγγελίες έχουν ήδη μπει σε άλλο batch ή δεν είναι πια εκκρεμείς.');
             }
             $day = date('ymd');
-            $n = 1 + (int) $db->value('SELECT COUNT(*) FROM batches WHERE code LIKE ?', ["PK-$day-%"]);
+            $n = 1 + (int) $db->value('SELECT COUNT(*) FROM batches WHERE tenant_id = {T} AND code LIKE ?', ["PK-$day-%"]);
             $code = sprintf('PK-%s-%03d', $day, $n);
             $id = $db->insert('batches', ['code' => $code, 'user_id' => $userId ?? Auth::id(), 'status' => 'open', 'created_by' => Auth::id(), 'created_at' => now()]);
             foreach (array_values($free) as $i => $f) {
-                $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ? WHERE findoc = ? AND status = 'open'", [$id, $i + 1, $f]);
+                $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ? WHERE tenant_id = {T} AND findoc = ? AND status = 'open'", [$id, $i + 1, $f]);
             }
             return ['id' => $id, 'code' => $code, 'taken' => array_values(array_diff($findocs, array_map('intval', $free)))];
         });
@@ -54,17 +54,17 @@ final class Batches
             $p[] = $courier;
         }
         $p[] = max(1, $n);
-        return array_map('intval', App::db()->column('SELECT findoc FROM orders WHERE ' . implode(' AND ', $w) . ' ORDER BY COALESCE(fifo_rank, 999999), findoc LIMIT ?', $p));
+        return array_map('intval', App::db()->column('SELECT findoc FROM orders WHERE tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY COALESCE(fifo_rank, 999999), findoc LIMIT ?', $p));
     }
 
     /** Αποδέσμευση όσων δεν εκτελέστηκαν και κλείσιμο batch. */
     public function release(int $batchId): int
     {
         return App::db()->tx(function (Db $db) use ($batchId) {
-            $db->run("UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE findoc IN (SELECT findoc FROM orders WHERE batch_id = ? AND status = 'batched' AND packed_at IS NULL)", [$batchId]);
-            $n = $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE batch_id = ? AND status = 'batched' AND packed_at IS NULL", [$batchId])->rowCount();
+            $db->run("UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE tenant_id = {T} AND findoc IN (SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched' AND packed_at IS NULL)", [$batchId]);
+            $n = $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched' AND packed_at IS NULL", [$batchId])->rowCount();
             // Όσες συσκευάστηκαν (voucher) μένουν στο batch μέχρι τον μετασχηματισμό
-            if (!(int) $db->value("SELECT COUNT(*) FROM orders WHERE batch_id = ? AND status = 'batched'", [$batchId])) {
+            if (!(int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched'", [$batchId])) {
                 $this->closeIfDone($db, $batchId, true);
             }
             return $n;
@@ -75,15 +75,15 @@ final class Batches
     public function unbatch(int $findoc): void
     {
         App::db()->tx(function (Db $db) use ($findoc) {
-            $batch = (int) $db->value("SELECT batch_id FROM orders WHERE findoc = ? AND status = 'batched'", [$findoc]);
+            $batch = (int) $db->value("SELECT batch_id FROM orders WHERE tenant_id = {T} AND findoc = ? AND status = 'batched'", [$findoc]);
             if (!$batch) {
                 throw new \RuntimeException('Η παραγγελία δεν είναι σε batch.');
             }
-            if ($db->value('SELECT packed_at FROM orders WHERE findoc = ?', [$findoc])) {
+            if ($db->value('SELECT packed_at FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc])) {
                 throw new \RuntimeException('Η παραγγελία έχει συσκευαστεί (voucher) και περιμένει μετασχηματισμό· δεν επιστρέφει στις εκκρεμείς.');
             }
-            $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE findoc = ?", [$findoc]);
-            $db->run('UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE findoc = ?', [$findoc]);
+            $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE tenant_id = {T} AND findoc = ?", [$findoc]);
+            $db->run('UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
             $this->closeIfDone($db, $batch);
         });
         event('unbatch', (string) $findoc);
@@ -96,17 +96,17 @@ final class Batches
     public function delete(int $batchId): int
     {
         $n = App::db()->tx(function (Db $db) use ($batchId) {
-            $b = $db->one('SELECT * FROM batches WHERE id = ?', [$batchId]);
+            $b = $db->one('SELECT * FROM batches WHERE tenant_id = {T} AND id = ?', [$batchId]);
             if (!$b || $b['status'] !== 'open') {
                 throw new \RuntimeException('Το picking δεν είναι ενεργό.');
             }
-            if ((int) $db->value("SELECT COUNT(*) FROM orders WHERE batch_id = ? AND status = 'batched' AND packed_at IS NOT NULL", [$batchId])) {
+            if ((int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched' AND packed_at IS NOT NULL", [$batchId])) {
                 throw new \RuntimeException('Υπάρχουν παραγγελίες με voucher σε αυτό το picking· ακυρώστε πρώτα τα vouchers ή ολοκληρώστε την εκτέλεση.');
             }
-            $orders = $db->all("SELECT findoc, tote, picked_at FROM orders WHERE batch_id = ? AND status = 'batched'", [$batchId]);
-            $lines = $orders ? $db->all('SELECT id, findoc, qty_picked, qty_short, qty_checked FROM order_lines WHERE findoc IN (' . Db::in(array_column($orders, 'findoc')) . ')', array_column($orders, 'findoc')) : [];
-            $db->run("UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE findoc IN (SELECT findoc FROM orders WHERE batch_id = ? AND status = 'batched')", [$batchId]);
-            $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE batch_id = ? AND status = 'batched'", [$batchId]);
+            $orders = $db->all("SELECT findoc, tote, picked_at FROM orders WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched'", [$batchId]);
+            $lines = $orders ? $db->all('SELECT id, findoc, qty_picked, qty_short, qty_checked FROM order_lines WHERE tenant_id = {T} AND findoc IN (' . Db::in(array_column($orders, 'findoc')) . ')', array_column($orders, 'findoc')) : [];
+            $db->run("UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE tenant_id = {T} AND findoc IN (SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched')", [$batchId]);
+            $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched'", [$batchId]);
             $db->update('batches', ['status' => 'deleted', 'deleted_at' => now(), 'deleted_by' => Auth::id(), 'closed_at' => now(),
                 'snapshot' => json_encode(['orders' => $orders, 'lines' => $lines])], 'id = ?', [$batchId]);
             return count($orders);
@@ -123,7 +123,7 @@ final class Batches
     public function restore(int $batchId): array
     {
         $res = App::db()->tx(function (Db $db) use ($batchId) {
-            $b = $db->one('SELECT * FROM batches WHERE id = ?', [$batchId]);
+            $b = $db->one('SELECT * FROM batches WHERE tenant_id = {T} AND id = ?', [$batchId]);
             if (!$b || $b['status'] !== 'deleted') {
                 throw new \RuntimeException('Το picking δεν είναι διαγραμμένο.');
             }
@@ -131,7 +131,7 @@ final class Batches
             $ok = [];
             $skipped = [];
             foreach ((array) ($snap['orders'] ?? []) as $o) {
-                $n = $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ?, picked_at = ? WHERE findoc = ? AND status = 'open' AND batch_id IS NULL",
+                $n = $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ?, picked_at = ? WHERE tenant_id = {T} AND findoc = ? AND status = 'open' AND batch_id IS NULL",
                     [$batchId, $o['tote'], $o['picked_at'], (int) $o['findoc']])->rowCount();
                 $n ? $ok[(int) $o['findoc']] = true : $skipped[] = (int) $o['findoc'];
             }
@@ -141,7 +141,7 @@ final class Batches
             foreach ((array) ($snap['lines'] ?? []) as $l) {
                 if (isset($ok[(int) $l['findoc']])) {
                     // Ποτέ πάνω από την τρέχουσα ανοιχτή ποσότητα (μπορεί να άλλαξε στο SoftOne)
-                    $open = (float) $db->value('SELECT qty_open FROM order_lines WHERE id = ? AND findoc = ?', [(int) $l['id'], (int) $l['findoc']]);
+                    $open = (float) $db->value('SELECT qty_open FROM order_lines WHERE tenant_id = {T} AND id = ? AND findoc = ?', [(int) $l['id'], (int) $l['findoc']]);
                     $picked = min((float) $l['qty_picked'], $open);
                     $short = min((float) $l['qty_short'], $open - $picked);
                     $db->update('order_lines', ['qty_picked' => $picked, 'qty_short' => $short, 'qty_checked' => min((float) $l['qty_checked'], $picked)],
@@ -157,9 +157,9 @@ final class Batches
 
     public function closeIfDone(Db $db, int $batchId, bool $force = false): void
     {
-        $left = (int) $db->value("SELECT COUNT(*) FROM orders WHERE batch_id = ? AND status = 'batched'", [$batchId]);
+        $left = (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched'", [$batchId]);
         if ($left === 0 || $force) {
-            $db->run("UPDATE batches SET status = 'done', closed_at = ? WHERE id = ? AND status = 'open'", [now(), $batchId]);
+            $db->run("UPDATE batches SET status = 'done', closed_at = ? WHERE tenant_id = {T} AND id = ? AND status = 'open'", [now(), $batchId]);
         }
     }
 }

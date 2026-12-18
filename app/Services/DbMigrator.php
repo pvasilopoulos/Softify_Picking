@@ -127,7 +127,8 @@ final class DbMigrator
             (string) $d->value('SELECT ROUND(SUM(lineval), 2) FROM order_lines'),
             (int) $d->value("SELECT COUNT(*) FROM orders WHERE status = 'open'"),
         ];
-        if ($sum($src) != $sum($dst)) {
+        // σύνολα όλης της βάσης (όλες οι εταιρείες)
+        if (\App\Core\Tenant::unguarded(static fn() => $sum($src) != $sum($dst))) {
             $bad[] = 'σύνολα παραγγελιών';
         }
         if ($bad) {

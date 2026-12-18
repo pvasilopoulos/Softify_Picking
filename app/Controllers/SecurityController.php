@@ -20,7 +20,7 @@ final class SecurityController
     public function roles(): string
     {
         $counts = [];
-        foreach (App::db()->all('SELECT role, COUNT(*) n FROM users GROUP BY role') as $r) {
+        foreach (App::db()->all('SELECT role, COUNT(*) n FROM users WHERE tenant_id = {T} GROUP BY role') as $r) {
             $counts[$r['role']] = (int) $r['n'];
         }
         return view('security/roles', ['title' => 'Ρόλοι & δικαιώματα', 'nav' => 'roles', 'roles' => Auth::roles(), 'counts' => $counts]);
@@ -79,12 +79,12 @@ final class SecurityController
         if (!isset($roles[$code]) || $roles[$code][2]) {
             abort(404);
         }
-        $n = (int) App::db()->value('SELECT COUNT(*) FROM users WHERE role = ?', [$code]);
+        $n = (int) App::db()->value('SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND role = ?', [$code]);
         if ($n) {
             flash('error', "Ο ρόλος χρησιμοποιείται από $n χρήστες· αλλάξτε τους ρόλο πρώτα.");
             redirect('/roles/' . rawurlencode($code));
         }
-        App::db()->run('DELETE FROM roles WHERE code = ?', [$code]);
+        App::db()->run('DELETE FROM roles WHERE tenant_id = {T} AND code = ?', [$code]);
         Auth::resetRoles();
         Audit::log('role.delete', $code, ['label' => $roles[$code][0], 'perms' => $roles[$code][1]], 'Διαγραφή ρόλου ' . $roles[$code][0], 'security', 'users');
         flash('success', 'Ο ρόλος διαγράφηκε.');
@@ -99,12 +99,12 @@ final class SecurityController
         $active = Sessions::active();
         $terminals = $db->all(
             'SELECT t.*, w.name AS ws_name, u.name AS user_name,
-                    (SELECT COUNT(*) FROM user_sessions s WHERE s.terminal_id = t.id AND s.ended_at IS NULL) AS online
-               FROM terminals t LEFT JOIN workstations w ON w.id = t.workstation_id LEFT JOIN users u ON u.id = t.last_user
-              ORDER BY t.status, t.last_seen DESC',
+                    (SELECT COUNT(*) FROM user_sessions s WHERE s.tenant_id = {T} AND s.terminal_id = t.id AND s.ended_at IS NULL) AS online
+               FROM terminals t LEFT JOIN workstations w ON w.tenant_id = {T} AND w.id = t.workstation_id LEFT JOIN users u ON u.tenant_id = {T} AND u.id = t.last_user
+              WHERE t.tenant_id = {T} ORDER BY t.status, t.last_seen DESC',
         );
-        $recent = $db->all('SELECT s.*, u.name AS user_name, t.name AS terminal_name FROM user_sessions s JOIN users u ON u.id = s.user_id
-                             LEFT JOIN terminals t ON t.id = s.terminal_id WHERE s.ended_at IS NOT NULL ORDER BY s.ended_at DESC LIMIT 30');
+        $recent = $db->all('SELECT s.*, u.name AS user_name, t.name AS terminal_name FROM user_sessions s JOIN users u ON u.tenant_id = {T} AND u.id = s.user_id
+                             LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id WHERE s.tenant_id = {T} AND s.ended_at IS NOT NULL ORDER BY s.ended_at DESC LIMIT 30');
         return view('security/sessions', ['title' => 'Συνδέσεις & τερματικά', 'nav' => 'sessions', 'active' => $active, 'terminals' => $terminals,
             'recent' => $recent, 'usage' => Sessions::usage(), 'license' => License::info(), 'me' => (int) ($_SESSION['sess'] ?? 0),
             'myTerminal' => Sessions::terminalIdQuiet(), 'workstations' => \App\Services\Workstations::all()]);
@@ -112,7 +112,7 @@ final class SecurityController
 
     public function kick(string $id): never
     {
-        $s = App::db()->one('SELECT s.*, u.name FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?', [(int) $id]) ?? abort(404);
+        $s = App::db()->one('SELECT s.*, u.name FROM user_sessions s JOIN users u ON u.tenant_id = {T} AND u.id = s.user_id WHERE s.tenant_id = {T} AND s.id = ?', [(int) $id]) ?? abort(404);
         if ((int) $id === (int) ($_SESSION['sess'] ?? 0)) {
             flash('error', 'Για τη δική σας σύνδεση χρησιμοποιήστε την Αποσύνδεση.');
             redirect('/sessions');
@@ -126,7 +126,7 @@ final class SecurityController
     public function terminal(string $id): never
     {
         $db = App::db();
-        $t = $db->one('SELECT * FROM terminals WHERE id = ?', [(int) $id]) ?? abort(404);
+        $t = $db->one('SELECT * FROM terminals WHERE tenant_id = {T} AND id = ?', [(int) $id]) ?? abort(404);
         $act = (string) input('action', 'save');
         $mine = (int) $t['id'] === Sessions::terminalIdQuiet();
         if ($act === 'delete' || $act === 'block') {
@@ -134,12 +134,12 @@ final class SecurityController
                 flash('error', 'Δεν μπορείτε να αφαιρέσετε ή να αποκλείσετε το τερματικό από το οποίο είστε συνδεδεμένοι.');
                 redirect('/sessions');
             }
-            foreach ($db->column('SELECT id FROM user_sessions WHERE terminal_id = ? AND ended_at IS NULL', [$t['id']]) as $sid) {
+            foreach ($db->column('SELECT id FROM user_sessions WHERE tenant_id = {T} AND terminal_id = ? AND ended_at IS NULL', [$t['id']]) as $sid) {
                 Sessions::end((int) $sid, 'terminal_blocked', Auth::id());
             }
         }
         if ($act === 'delete') {
-            $db->run('DELETE FROM terminals WHERE id = ?', [$t['id']]);
+            $db->run('DELETE FROM terminals WHERE tenant_id = {T} AND id = ?', [$t['id']]);
             Audit::log('terminal.remove', (string) $t['id'], ['name' => $t['name']], 'Αφαίρεση τερματικού «' . $t['name'] . '»', 'security', 'security');
             flash('success', 'Το τερματικό αφαιρέθηκε· ελευθερώθηκε μία θέση της άδειας.');
         } elseif ($act === 'block' || $act === 'unblock') {
@@ -216,25 +216,25 @@ final class SecurityController
         [$w, $p] = self::auditQuery($f);
         $page = max(1, (int) input('page', 1));
         $per = 100;
-        $total = (int) $db->value("SELECT COUNT(*) FROM events e WHERE $w", $p);
-        $rows = $db->all("SELECT e.*, u.name AS user_name, t.name AS terminal_name FROM events e LEFT JOIN users u ON u.id = e.user_id
-                          LEFT JOIN terminals t ON t.id = e.terminal_id WHERE $w ORDER BY e.id DESC LIMIT $per OFFSET " . (($page - 1) * $per), $p);
+        $total = (int) $db->value("SELECT COUNT(*) FROM events e WHERE e.tenant_id = {T} AND $w", $p);
+        $rows = $db->all("SELECT e.*, u.name AS user_name, t.name AS terminal_name FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
+                          LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = e.terminal_id WHERE e.tenant_id = {T} AND $w ORDER BY e.id DESC LIMIT $per OFFSET " . (($page - 1) * $per), $p);
         $byModule = [];
-        foreach ($db->all("SELECT COALESCE(e.module, 'system') m, COUNT(*) n FROM events e WHERE e.at >= ? GROUP BY m", [date('Y-m-d 00:00:00')]) as $r) {
+        foreach ($db->all("SELECT COALESCE(e.module, 'system') m, COUNT(*) n FROM events e WHERE e.tenant_id = {T} AND e.at >= ? GROUP BY m", [date('Y-m-d 00:00:00')]) as $r) {
             $byModule[$r['m']] = (int) $r['n'];
         }
         return view('security/audit', ['title' => 'Audit log', 'nav' => 'audit', 'rows' => $rows, 'f' => $f, 'total' => $total, 'page' => $page, 'per' => $per,
-            'users' => $db->all('SELECT id, name FROM users ORDER BY name'), 'terminals' => $db->all('SELECT id, name FROM terminals ORDER BY name'),
-            'types' => $db->column('SELECT DISTINCT type FROM events ORDER BY type'), 'byModule' => $byModule,
-            'security24' => (int) $db->value("SELECT COUNT(*) FROM events WHERE level = 'security' AND type IN ('login.failed','access.denied','login.lockout','login.denied') AND at >= ?", [date('Y-m-d H:i:s', time() - 86400)])]);
+            'users' => $db->all('SELECT id, name FROM users WHERE tenant_id = {T} ORDER BY name'), 'terminals' => $db->all('SELECT id, name FROM terminals WHERE tenant_id = {T} ORDER BY name'),
+            'types' => $db->column('SELECT DISTINCT type FROM events WHERE tenant_id = {T} ORDER BY type'), 'byModule' => $byModule,
+            'security24' => (int) $db->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND level = 'security' AND type IN ('login.failed','access.denied','login.lockout','login.denied') AND at >= ?", [date('Y-m-d H:i:s', time() - 86400)])]);
     }
 
     public function auditCsv(): never
     {
         $f = self::auditFilters();
         [$w, $p] = self::auditQuery($f);
-        $rows = App::db()->all("SELECT e.*, u.username, t.name AS terminal_name FROM events e LEFT JOIN users u ON u.id = e.user_id
-                                LEFT JOIN terminals t ON t.id = e.terminal_id WHERE $w ORDER BY e.id DESC LIMIT 50000", $p);
+        $rows = App::db()->all("SELECT e.*, u.username, t.name AS terminal_name FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
+                                LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = e.terminal_id WHERE e.tenant_id = {T} AND $w ORDER BY e.id DESC LIMIT 50000", $p);
         Audit::log('audit.export', null, ['filters' => array_filter($f), 'rows' => count($rows)], 'Εξαγωγή audit log (' . count($rows) . ' εγγραφές)', 'security', 'security');
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="audit-' . date('Ymd-His') . '.csv"');
@@ -251,14 +251,15 @@ final class SecurityController
 
     public function license(): string
     {
-        if (!Auth::can('license.manage') && !LicenseIssuer::allowed()) {
+        if (!Auth::can('license.manage') && !LicenseIssuer::eligible()) {
             abort(403);
         }
         return view('security/license', ['title' => 'Άδεια χρήσης & ασφάλεια', 'nav' => 'license', 'license' => License::info(), 'usage' => Sessions::usage(),
-            'named' => (int) App::db()->value('SELECT COUNT(*) FROM users WHERE active = 1'), 'installId' => License::installId(),
+            'named' => (int) App::db()->value('SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND active = 1'), 'installId' => License::installId(),
             'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'auditDays' => (int) (Settings::get('audit.days') ?? 365),
             'levels' => array_combine(array_keys(Perms::moduleLabels()), array_map([Audit::class, 'level'], array_keys(Perms::moduleLabels()))),
-            'issuer' => LicenseIssuer::allowed() ? [
+            'issuer' => LicenseIssuer::eligible() ? [
+                'available' => LicenseIssuer::available(), 'mode' => LicenseIssuer::folderMode() ? 'folder' : 'server',
                 'password' => LicenseIssuer::hasPassword(), 'unlocked' => LicenseIssuer::unlocked(), 'minutes' => LicenseIssuer::minutesLeft(),
                 'history' => LicenseIssuer::unlocked() ? LicenseIssuer::history() : [], 'issued' => LicenseIssuer::unlocked() ? ($_SESSION['lic_issued'] ?? null) : null,
                 'verify' => $_SESSION['lic_verify'] ?? null, 'old' => $_SESSION['lic_old'] ?? [],
@@ -270,7 +271,7 @@ final class SecurityController
     private static function issuerGuard(bool $needUnlock = true): void
     {
         if (!LicenseIssuer::allowed()) {
-            abort(403, 'Η έκδοση αδειών επιτρέπεται μόνο με το δικαίωμα «Έκδοση αδειών», στον υπολογιστή του εκδότη.');
+            abort(403, 'Η έκδοση αδειών επιτρέπεται μόνο στην εταιρεία super admin, με το δικαίωμα «Έκδοση αδειών».');
         }
         if ($needUnlock && !LicenseIssuer::unlocked()) {
             flash('error', 'Η έκδοση αδειών κλείδωσε· δώστε ξανά τον κωδικό super admin.');
@@ -288,6 +289,31 @@ final class SecurityController
         if ($err) {
             flash('error', $err);
         }
+        redirect('/license#issuer');
+    }
+
+    /** Ενεργοποίηση έκδοσης αδειών στον server: private.key κρυπτογραφημένο με φράση έκδοσης. */
+    public function issuerVault(): never
+    {
+        if (!LicenseIssuer::eligible()) {
+            abort(403);
+        }
+        $err = LicenseIssuer::createVault((string) input('private_key', ''), (string) input('passphrase', ''), (string) input('passphrase2', ''));
+        flash($err ? 'error' : 'success', $err ?? 'Η έκδοση αδειών ενεργοποιήθηκε σε αυτόν τον server. Το κλειδί αποθηκεύτηκε κρυπτογραφημένο· φυλάξτε τη φράση έκδοσης.');
+        redirect('/license#issuer');
+    }
+
+    public function issuerVaultRemove(): never
+    {
+        if (!LicenseIssuer::eligible() || !LicenseIssuer::vaultMode()) {
+            abort(403);
+        }
+        if (LicenseIssuer::unlock((string) input('passphrase', '')) !== null) {
+            flash('error', 'Για αφαίρεση χρειάζεται η σωστή φράση έκδοσης.');
+            redirect('/license#issuer');
+        }
+        LicenseIssuer::removeVault();
+        flash('success', 'Το κλειδί έκδοσης αφαιρέθηκε από τον server.');
         redirect('/license#issuer');
     }
 

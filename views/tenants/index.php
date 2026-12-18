@@ -1,0 +1,113 @@
+<?php
+/** Εταιρείες (tenants) — super admin. */
+$v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
+$nActive = count(array_filter($tenants, static fn($t) => (int) $t['active']));
+$nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed']));
+?>
+<div class="topbar">
+  <div>
+    <h1>Εταιρείες</h1>
+    <div class="sub">Multi-tenant · κάθε εταιρεία έχει δικά της δεδομένα, χρήστες, SoftOne, μεταφορείς και άδεια</div>
+  </div>
+  <div class="grow"></div>
+  <a class="btn primary" href="#new"><?= icon('plus', 16) ?> Νέα εταιρεία</a>
+</div>
+
+<div class="content">
+  <?= partial('partials/flashes') ?>
+
+  <div class="kpis kpis-ic">
+    <div class="kpi"><span class="kpi-ic"><?= icon('users', 18) ?></span><div><small>Εταιρείες</small><b class="num"><?= count($tenants) ?></b></div></div>
+    <div class="kpi ok"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Ενεργές</small><b class="num"><?= $nActive ?></b></div></div>
+    <div class="kpi"><span class="kpi-ic"><?= icon('key', 18) ?></span><div><small>Με άδεια</small><b class="num"><?= $nLic ?></b></div></div>
+    <div class="kpi <?= $issuer['unlocked'] ? 'ok' : 'warn' ?>"><span class="kpi-ic"><?= icon('lock', 18) ?></span><div><small>Έκδοση αδειών<?= $issuer['unlocked'] ? ' · ' . (int) $issuer['minutes'] . '′' : '' ?> · <a href="/license#issuer">ρυθμίσεις</a></small><b class="kpi-txt"><?= $issuer['available'] ? ($issuer['unlocked'] ? 'Ξεκλείδωτη' : 'Κλειδωμένη') : 'Ανενεργή' ?></b></div></div>
+  </div>
+
+  <div class="tenants">
+    <?php foreach ($tenants as $t): $L = $t['license']; $id = (int) $t['id']; ?>
+      <section class="card tenant <?= (int) $t['active'] ? '' : 'off' ?>" id="t<?= $id ?>">
+        <div class="tn-head">
+          <span class="cav" style="--h:<?= crc32((string) $t['code']) % 360 ?>"><?= e(mb_strtoupper(mb_substr((string) $t['name'], 0, 1))) ?></span>
+          <div class="tn-t">
+            <b><?= e($t['name']) ?></b>
+            <small>κωδικός εταιρείας <span class="mono chip-code"><?= e($t['code']) ?></span><?php if ((int) $t['is_super']): ?> · <span class="badge brand">super admin</span><?php endif; ?><?php if (!(int) $t['active']): ?> · <span class="badge bad">ανενεργή</span><?php endif; ?></small>
+          </div>
+          <div class="grow"></div>
+          <?php if (!(int) $t['is_super']): ?>
+            <form method="post" action="/tenants/<?= $id ?>" class="inline" onsubmit="return confirm(<?= e(json_encode((int) $t['active'] ? 'Απενεργοποίηση της εταιρείας; Οι χρήστες της θα αποσυνδεθούν.' : 'Ενεργοποίηση της εταιρείας;')) ?>)">
+              <?= csrf_field() ?><input type="hidden" name="toggle" value="<?= (int) $t['active'] ? 0 : 1 ?>">
+              <button class="btn sm <?= (int) $t['active'] ? 'danger-o' : '' ?>"><?= icon((int) $t['active'] ? 'x' : 'check', 14) ?> <?= (int) $t['active'] ? 'Απενεργοποίηση' : 'Ενεργοποίηση' ?></button>
+            </form>
+          <?php endif; ?>
+        </div>
+
+        <div class="tn-stats">
+          <div><small>Χρήστες</small><b class="num"><?= (int) $t['n_users'] ?></b><span class="muted"><?= (int) $t['online'] ?> online</span></div>
+          <div><small>Εκκρεμείς</small><b class="num"><?= (int) $t['n_open'] ?></b><span class="muted">συγχρ. <?= e($t['last_sync'] ? ago($t['last_sync']) : '—') ?></span></div>
+          <div><small>SoftOne</small><b class="tn-s1"><?= $t['soft1'] !== '' ? e(parse_url($t['soft1'], PHP_URL_HOST) ?: $t['soft1']) : 'δοκιμαστικά' ?></b><span class="muted"><?= $t['soft1'] !== '' ? 'live' : 'demo' ?></span></div>
+          <div><small>Άδεια</small>
+            <?php if ($L['licensed']): ?><b><?= (int) $L['users'] ?> χρ. · <?= (int) $L['terminals'] ?> τερμ.</b><span class="<?= $L['grace'] ? 'warn-t' : 'muted' ?>"><?= $L['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($L['expires']))) : 'χωρίς λήξη' ?></span>
+            <?php else: ?><b class="bad-t">Χωρίς άδεια</b><span class="muted"><?= e($L['error'] ?? 'όρια δοκιμής') ?></span><?php endif; ?>
+          </div>
+        </div>
+
+        <?php if (($issued['id'] ?? 0) === $id): ?>
+          <div class="issued"><b>✓ Νέο κλειδί άδειας (εγκαταστάθηκε)</b>
+            <textarea class="input mono key-out" id="tkey<?= $id ?>" rows="2" readonly><?= e($issued['key']) ?></textarea>
+            <button type="button" class="btn sm" data-copy="#tkey<?= $id ?>"><?= icon('check', 14) ?> Αντιγραφή</button></div>
+        <?php endif; ?>
+
+        <details class="tn-more">
+          <summary><?= icon('chevron', 14) ?> Στοιχεία &amp; άδεια</summary>
+          <div class="tn-grid">
+            <form method="post" action="/tenants/<?= $id ?>" class="tn-form">
+              <?= csrf_field() ?>
+              <h4>Στοιχεία</h4>
+              <label class="f"><span>Επωνυμία</span><input class="input" name="name" required maxlength="150" value="<?= e($t['name']) ?>"></label>
+              <label class="f"><span>Κωδικός εταιρείας (στη σύνδεση)</span><input class="input mono" name="code" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,29}" value="<?= e($t['code']) ?>"></label>
+              <label class="f"><span>Σημείωση</span><input class="input" name="note" maxlength="255" value="<?= e((string) $t['note']) ?>"></label>
+              <?php if ((int) $t['is_super']): ?><input type="hidden" name="active" value="1"><?php else: ?>
+              <label class="f toggle"><input type="checkbox" name="active" value="1" <?= (int) $t['active'] ? 'checked' : '' ?>><span><b>Ενεργή</b><small>Ανενεργή = κανείς δεν συνδέεται, ο συγχρονισμός σταματά.</small></span></label><?php endif; ?>
+              <div class="muted sm-t">Install ID <span class="mono"><?= e($t['install_id']) ?></span> · δημιουργήθηκε <?= e(dt($t['created_at'], 'd/m/Y')) ?></div>
+              <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση</button></div>
+            </form>
+
+            <form method="post" action="/tenants/<?= $id ?>/license" class="tn-form">
+              <?= csrf_field() ?>
+              <h4>Έκδοση άδειας</h4>
+              <?php if (!$issuer['unlocked']): ?>
+                <div class="note"><?= icon('lock', 15) ?> <?= $issuer['available'] ? 'Ξεκλειδώστε την έκδοση αδειών στη σελίδα <a href="/license#issuer">Άδεια χρήσης</a>.' : 'Ενεργοποιήστε πρώτα την έκδοση αδειών στη σελίδα <a href="/license#issuer">Άδεια χρήσης</a>.' ?></div>
+              <?php else: ?>
+                <div class="fgrid2">
+                  <label class="f"><span>Ταυτόχρονοι χρήστες</span><input class="input" type="number" name="users" min="1" max="999" required value="<?= (int) ($L['licensed'] ? $L['users'] : 5) ?>"></label>
+                  <label class="f"><span>Τερματικά</span><input class="input" type="number" name="terminals" min="1" max="999" required value="<?= (int) ($L['licensed'] ? $L['terminals'] : 6) ?>"></label>
+                  <label class="f"><span>Λογαριασμοί (0 = ∞)</span><input class="input" type="number" name="named" min="0" max="9999" value="<?= (int) ($L['licensed'] ? $L['named'] : 0) ?>"></label>
+                  <label class="f"><span>Λήξη (κενό = χωρίς)</span><input class="input" type="date" name="expires" value="<?= e((string) ($L['expires'] ?? date('Y-m-d', strtotime('+1 year')))) ?>"></label>
+                </div>
+                <label class="f"><span>Σημείωση</span><input class="input" name="note" maxlength="150" placeholder="π.χ. τιμολόγιο 123"></label>
+                <div class="muted sm-t">Δεσμεύεται στο Install ID της εταιρείας και εγκαθίσταται αμέσως.</div>
+                <div class="save-row"><button class="btn primary"><?= icon('key', 15) ?> Έκδοση &amp; εγκατάσταση</button></div>
+              <?php endif; ?>
+            </form>
+          </div>
+        </details>
+      </section>
+    <?php endforeach; ?>
+  </div>
+
+  <section class="card" id="new">
+    <div class="card-h"><span class="h-ic"><?= icon('plus', 17) ?></span><span class="h-t"><b>Νέα εταιρεία</b><small>Δημιουργείται με τους προεπιλεγμένους ρόλους και έναν διαχειριστή</small></span></div>
+    <form method="post" action="/tenants" class="card-b" autocomplete="off">
+      <?= csrf_field() ?>
+      <div class="fgrid">
+        <label class="f"><span>Επωνυμία</span><input class="input" name="name" required maxlength="150" value="<?= $v('name') ?>" placeholder="π.χ. Fashion Shop ΑΕ"></label>
+        <label class="f"><span>Κωδικός εταιρείας</span><input class="input mono" name="code" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,29}" value="<?= $v('code') ?>" placeholder="π.χ. fashionshop"><small class="muted">Τον γράφουν οι χρήστες στη σύνδεση.</small></label>
+        <label class="f"><span>Όνομα χρήστη διαχειριστή</span><input class="input" name="admin_user" required value="<?= $v('admin_user', 'admin') ?>" autocomplete="off"></label>
+        <label class="f"><span>Ονοματεπώνυμο διαχειριστή</span><input class="input" name="admin_name" value="<?= $v('admin_name') ?>"></label>
+        <label class="f"><span>Αρχικός κωδικός διαχειριστή</span><input class="input" type="password" name="admin_password" required minlength="8" autocomplete="new-password"><small class="muted">Θα ζητηθεί αλλαγή στην πρώτη σύνδεση.</small></label>
+        <label class="f"><span>Σημείωση</span><input class="input" name="note" maxlength="255" value="<?= $v('note') ?>"></label>
+      </div>
+      <div class="save-row"><button class="btn primary"><?= icon('plus', 16) ?> Δημιουργία εταιρείας</button></div>
+    </form>
+  </section>
+</div>

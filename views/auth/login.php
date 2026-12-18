@@ -22,7 +22,10 @@
         <label><input type="radio" name="mode" value="password" <?= $mode !== 'pin' ? 'checked' : '' ?>>Κωδικός</label>
         <label><input type="radio" name="mode" value="pin" <?= $mode === 'pin' ? 'checked' : '' ?>>PIN</label>
       </div>
-      <label class="field"><span>Όνομα χρήστη</span><input class="input" name="username" value="<?= e($username) ?>" required autofocus autocapitalize="none"></label>
+      <?php if (!empty($multi)): ?>
+        <label class="field"><span>Κωδικός εταιρείας</span><input class="input" name="company" value="<?= e((string) ($company ?? '')) ?>" required autocapitalize="none" spellcheck="false" <?= ($company ?? '') === '' ? 'autofocus' : '' ?>></label>
+      <?php endif; ?>
+      <label class="field"><span>Όνομα χρήστη</span><input class="input" name="username" value="<?= e($username) ?>" required <?= empty($multi) || ($company ?? '') !== '' ? 'autofocus' : '' ?> autocapitalize="none"></label>
       <label class="field"><span id="secretLabel"><?= $mode === 'pin' ? 'PIN' : 'Κωδικός' ?></span><input class="input" type="password" name="secret" required <?= $mode === 'pin' ? 'inputmode="numeric"' : '' ?>></label>
       <?php foreach ($options as $k => $label): ?>
         <label class="field" style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="opt[<?= e($k) ?>]" value="1" checked style="margin-top:3px"><span><?= e($label) ?></span></label>

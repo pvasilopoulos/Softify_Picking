@@ -23,7 +23,7 @@ final class Auth
     public static function user(): ?array
     {
         if (self::$user === null && !empty($_SESSION['uid'])) {
-            $u = App::db()->one('SELECT * FROM users WHERE id = ? AND active = 1', [(int) $_SESSION['uid']]);
+            $u = App::db()->one('SELECT * FROM users WHERE tenant_id = {T} AND id = ? AND active = 1', [(int) $_SESSION['uid']]);
             if ($u && !self::$checked && PHP_SAPI !== 'cli') {
                 self::$checked = true;
                 $why = Sessions::validate();
@@ -63,7 +63,7 @@ final class Auth
     public static function attempt(string $username, string $secret, string $mode, array $opt = []): array
     {
         $db = App::db();
-        $u = $db->one('SELECT * FROM users WHERE username = ?', [trim($username)]);
+        $u = $db->one('SELECT * FROM users WHERE tenant_id = {T} AND username = ?', [trim($username)]);
         if ($u && $u['locked_until'] && strtotime((string) $u['locked_until']) > time()) {
             Audit::log('login.locked', (string) $u['id'], ['username' => $username], 'Απόπειρα σε κλειδωμένο λογαριασμό', 'security', 'security', (int) $u['id']);
             return ['ok' => false, 'code' => 'locked', 'error' => 'Ο λογαριασμός κλειδώθηκε προσωρινά λόγω αποτυχημένων προσπαθειών. Δοκιμάστε ξανά μετά τις ' . date('H:i', strtotime((string) $u['locked_until'])) . '.'];
@@ -107,11 +107,11 @@ final class Auth
         }
 
         // --- Χρήστης: μία συνεδρία ανά χρήστη ---
-        $mine = $db->all('SELECT * FROM user_sessions WHERE user_id = ? AND ended_at IS NULL', [$uid]);
+        $mine = $db->all('SELECT * FROM user_sessions WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL', [$uid]);
         $elsewhere = array_filter($mine, static fn($s) => !$term || (int) $s['terminal_id'] !== (int) $term['id']);
         if ($elsewhere && Sessions::singleSession() && empty($opt['takeover'])) {
             $s = reset($elsewhere);
-            $where = $s['terminal_id'] ? (string) $db->value('SELECT name FROM terminals WHERE id = ?', [$s['terminal_id']]) : (string) $s['ip'];
+            $where = $s['terminal_id'] ? (string) $db->value('SELECT name FROM terminals WHERE tenant_id = {T} AND id = ?', [$s['terminal_id']]) : (string) $s['ip'];
             Audit::log('login.denied', (string) $uid, ['reason' => 'user_active', 'session' => $s['id']], 'Ο χρήστης είναι ήδη συνδεδεμένος αλλού', 'security', 'security', $uid);
             return ['ok' => false, 'code' => 'user_active', 'error' => 'Ο χρήστης είναι ήδη συνδεδεμένος σε άλλο τερματικό (' . $where . ', τελευταία δραστηριότητα ' . date('H:i', strtotime((string) $s['last_seen'])) . ').',
                 'options' => ['takeover' => 'Σύνδεση εδώ και αποσύνδεση από το άλλο τερματικό']];
@@ -175,18 +175,26 @@ final class Auth
             return self::$roles;
         }
         $db = App::db();
-        $rows = $db->all('SELECT * FROM roles ORDER BY system DESC, label');
+        $rows = $db->all('SELECT * FROM roles WHERE tenant_id = {T} ORDER BY system DESC, label');
         if (!$rows) {
             foreach (Perms::DEFAULT_ROLES as $code => [$label, $perms]) {
                 $db->insert('roles', ['code' => $code, 'label' => $label, 'perms' => json_encode($perms), 'system' => $code === 'admin' ? 1 : 0, 'created_at' => now()]);
             }
-            $rows = $db->all('SELECT * FROM roles ORDER BY system DESC, label');
+            $rows = $db->all('SELECT * FROM roles WHERE tenant_id = {T} ORDER BY system DESC, label');
         }
         self::$roles = [];
         foreach ($rows as $r) {
             self::$roles[$r['code']] = [$r['label'], (array) json_decode((string) $r['perms'], true), (bool) $r['system']];
         }
         return self::$roles;
+    }
+
+    /** Νέο tenant: καθαρισμός cache χρήστη/ρόλων. */
+    public static function reset(): void
+    {
+        self::$user = null;
+        self::$checked = false;
+        self::$roles = null;
     }
 
     public static function resetRoles(): void
@@ -298,7 +306,7 @@ final class Auth
 
     private static function kickIdlest(int $except): bool
     {
-        $s = App::db()->one('SELECT * FROM user_sessions WHERE ended_at IS NULL AND user_id <> ? ORDER BY last_seen LIMIT 1', [$except]);
+        $s = App::db()->one('SELECT * FROM user_sessions WHERE tenant_id = {T} AND ended_at IS NULL AND user_id <> ? ORDER BY last_seen LIMIT 1', [$except]);
         if (!$s) {
             return false;
         }
@@ -310,11 +318,11 @@ final class Auth
     private static function replaceTerminal(int $by): bool
     {
         $db = App::db();
-        $t = $db->one("SELECT * FROM terminals t WHERE status = 'active' AND NOT EXISTS (SELECT 1 FROM user_sessions s WHERE s.terminal_id = t.id AND s.ended_at IS NULL) ORDER BY last_seen LIMIT 1");
+        $t = $db->one("SELECT * FROM terminals t WHERE t.tenant_id = {T} AND status = 'active' AND NOT EXISTS (SELECT 1 FROM user_sessions s WHERE s.tenant_id = {T} AND s.terminal_id = t.id AND s.ended_at IS NULL) ORDER BY last_seen LIMIT 1");
         if (!$t) {
             return false;
         }
-        $db->run('DELETE FROM terminals WHERE id = ?', [$t['id']]);
+        $db->run('DELETE FROM terminals WHERE tenant_id = {T} AND id = ?', [$t['id']]);
         Audit::log('terminal.remove', (string) $t['id'], ['name' => $t['name'], 'reason' => 'replace'], 'Αντικατάσταση τερματικού «' . $t['name'] . '»', 'security', 'security', $by);
         return true;
     }

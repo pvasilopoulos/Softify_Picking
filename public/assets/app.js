@@ -169,6 +169,12 @@ document.addEventListener('click', function (e) {
 // Φίλτρα που εφαρμόζονται αμέσως όταν αλλάξουν
 document.addEventListener('change', function (e) {
   if (e.target.matches && e.target.matches('[data-autosubmit]') && e.target.form) { e.target.form.submit(); }
+  // Ταξινόμηση από τη λίστα: κάθε επιλογή είναι έτοιμο URL (κενή = προεπιλογή)
+  if (e.target.matches && e.target.matches('[data-sort-select]')) {
+    var u = e.target.value;
+    if (!u) { var x = new URL(location.href); x.searchParams.delete('sort'); x.searchParams.delete('dir'); u = x.pathname + x.search; }
+    location.href = u;
+  }
 });
 
 /* ---------- Εκτύπωση ανά σταθμό εργασίας (παράθυρο / kiosk / QZ Tray) ---------- */

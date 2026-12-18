@@ -41,7 +41,7 @@ $backup = is_file($stateFile) ? file_get_contents($stateFile) : null;
 @unlink($stateFile);
 $_SESSION = [];
 \App\Core\Installer::ensure();
-$_SESSION['uid'] = (int) App::db()->value("SELECT id FROM users WHERE username = 'admin'");
+$_SESSION['uid'] = (int) App::db()->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'admin'");
 
 $pass = $fail = 0;
 function check(string $n, bool $ok, string $info = ''): void
@@ -56,13 +56,13 @@ try {
     $s = (new OrderSync())->run();
     check('Λήψη παραγγελιών από SoftOne', $s['orders'] > 0, json_encode($s));
     $d = App::db();
-    check('Όλες οι εκκρεμείς έχουν διαθεσιμότητα', (int) $d->value("SELECT COUNT(*) FROM orders WHERE status='open' AND availability IS NULL") === 0);
+    check('Όλες οι εκκρεμείς έχουν διαθεσιμότητα', (int) $d->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status='open' AND availability IS NULL") === 0);
     // FIFO: για κάθε είδος, το δεσμευμένο δεν ξεπερνά το απόθεμα
-    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN stock s ON s.mtrl = l.mtrl GROUP BY l.mtrl) x WHERE a > q + 0.0001');
+    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN stock s ON s.tenant_id = {T} AND s.mtrl = l.mtrl WHERE l.tenant_id = {T} GROUP BY l.mtrl) x WHERE a > q + 0.0001');
     check('FIFO: η κατανομή δεν ξεπερνά το απόθεμα', (int) $over === 0);
-    $first = $d->one("SELECT l.mtrl FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.availability = 'none' LIMIT 1");
+    $first = $d->one("SELECT l.mtrl FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.availability = 'none' LIMIT 1");
     if ($first) {
-        $earlier = (int) $d->value("SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE l.mtrl = ? AND l.qty_alloc > 0", [$first['mtrl']]);
+        $earlier = (int) $d->value("SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND l.mtrl = ? AND l.qty_alloc > 0", [$first['mtrl']]);
         check('FIFO: προηγούμενες παραγγελίες πήραν το απόθεμα', $earlier >= 0);
     }
 
@@ -76,7 +76,7 @@ try {
         $b2err = $e->getMessage();
     }
     check('Δεν μπαίνει η ίδια παραγγελία σε δεύτερο batch', $b2err !== null);
-    check('Τελάρα 1..N', $d->column('SELECT tote FROM orders WHERE batch_id = ? ORDER BY tote', [$b1['id']]) === array_map('intval', range(1, count($ids))) || $d->column('SELECT tote FROM orders WHERE batch_id = ? ORDER BY tote', [$b1['id']]) == range(1, count($ids)));
+    check('Τελάρα 1..N', $d->column('SELECT tote FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote', [$b1['id']]) === array_map('intval', range(1, count($ids))) || $d->column('SELECT tote FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote', [$b1['id']]) == range(1, count($ids)));
 
     echo "▶ Picking\n";
     $p = new Picking();
@@ -95,30 +95,30 @@ try {
     $p->finish($b1['id']);
 
     echo "▶ Εκτέλεση\n";
-    $o = $d->one('SELECT findoc FROM orders WHERE batch_id = ? ORDER BY tote LIMIT 1', [$b1['id']]);
+    $o = $d->one('SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote LIMIT 1', [$b1['id']]);
     $ex = new Execute();
-    $payload = $ex->payload($d->one('SELECT * FROM orders WHERE findoc = ?', [$o['findoc']]), $d->all('SELECT * FROM order_lines WHERE findoc = ?', [$o['findoc']]));
+    $payload = $ex->payload($d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$o['findoc']]), $d->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$o['findoc']]));
     check('Payload: γραμμές με FINDOCS/MTRLINESS', !empty($payload['ITELINES']) && isset($payload['ITELINES'][0]['FINDOCS'], $payload['ITELINES'][0]['MTRLINESS']));
     $res = $ex->run((int) $o['findoc']);
     check('Εκτέλεση → παραστατικό', $res['ok'] && $res['doc'] !== '');
-    check('Δεύτερη εκτέλεση δεν δημιουργεί νέο', $ex->run((int) $o['findoc'])['doc'] === $res['doc'] && (int) $d->value("SELECT COUNT(*) FROM outbox WHERE findoc = ? AND status = 'done'", [$o['findoc']]) === 1);
+    check('Δεύτερη εκτέλεση δεν δημιουργεί νέο', $ex->run((int) $o['findoc'])['doc'] === $res['doc'] && (int) $d->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND findoc = ? AND status = 'done'", [$o['findoc']]) === 1);
     (new OrderSync())->run();
-    check('Μετά τον συγχρονισμό η εκτελεσμένη δεν ξαναγίνεται εκκρεμής', $d->value('SELECT status FROM orders WHERE findoc = ?', [$o['findoc']]) === 'executed');
+    check('Μετά τον συγχρονισμό η εκτελεσμένη δεν ξαναγίνεται εκκρεμής', $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = ?', [$o['findoc']]) === 'executed');
 
     echo "▶ Voucher & εκτυπώσεις\n";
-    $acs = $d->value("SELECT findoc FROM orders WHERE status = 'open' AND courier_code = '101' AND availability = 'full' ORDER BY findoc LIMIT 1");
+    $acs = $d->value("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND courier_code = '101' AND availability = 'full' ORDER BY findoc LIMIT 1");
     if ($acs) {
         $b = (new Batches())->create([(int) $acs]);
         $r = (new Execute())->run((int) $acs, ['parcels' => 2, 'weight' => 1.5]);
         $v = (new \App\Services\Vouchers())->active((int) $acs);
         check('Εκτέλεση εκδίδει voucher ACS (test) με 2 δέματα', $r['ok'] && $v && $v['carrier'] === 'ACS' && count($v['parcel_list']) === 2 && preg_match('/^70\d{8}$/', $v['number']));
         check('Ο αριθμός voucher περνά στο παραστατικό όταν οριστεί πεδίο', (function () use ($d, $acs) {
-            $o = $d->one('SELECT * FROM orders WHERE findoc = ?', [$acs]);
+            $o = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$acs]);
             \App\Core\Settings::set('soft1.execute', ['object' => 'SALDOC', 'series' => 7021, 'header' => [], 'voucher_field' => 'MTRDOC.CCCVOUCHER']);
-            $p = (new Execute())->payload(array_merge($o, ['picked_at' => null]), $d->all('SELECT * FROM order_lines WHERE findoc = ?', [$acs]), ['number' => 'V123']);
+            $p = (new Execute())->payload(array_merge($o, ['picked_at' => null]), $d->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$acs]), ['number' => 'V123']);
             return ($p['MTRDOC'][0]['CCCVOUCHER'] ?? null) === 'V123';
         })());
-        check('Δεύτερη εκτέλεση δεν εκδίδει νέο voucher', (int) $d->value('SELECT COUNT(*) FROM vouchers WHERE findoc = ?', [$acs]) === 1);
+        check('Δεύτερη εκτέλεση δεν εκδίδει νέο voucher', (int) $d->value('SELECT COUNT(*) FROM vouchers WHERE tenant_id = {T} AND findoc = ?', [$acs]) === 1);
         $html = \App\Core\Barcode::svg('7012345678');
         check('Code128 barcode SVG', str_contains($html, '<rect') && str_contains($html, 'viewBox'));
     } else {
@@ -162,7 +162,7 @@ try {
         'BOXNOW' => ['mode' => 'live', 'erp_codes' => '102', 'creds' => ['client_id' => 'cid', 'client_secret' => $enc('csec'), 'origin' => '2', 'api_url' => 'https://api-stage.boxnow.gr']],
     ]);
     $V = new \App\Services\Vouchers();
-    $acsLive = (int) $d->value("SELECT findoc FROM orders WHERE status = 'open' AND courier_code = '101' AND voucher IS NULL ORDER BY findoc LIMIT 1");
+    $acsLive = (int) $d->value("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND courier_code = '101' AND voucher IS NULL ORDER BY findoc LIMIT 1");
     $d->update('orders', ['ship_address' => 'Τσιμισκή 18Α', 'phone' => '+30 6912345678', 'cod_amount' => 42.5], 'findoc = ?', [$acsLive]);
     $v = $V->issue($acsLive, 2, 1.2);
     $create = array_values(array_filter($calls, fn($c) => ($c['j']['ACSAlias'] ?? '') === 'ACS_Create_Voucher'))[0]['j']['ACSInputParameters'] ?? [];
@@ -185,13 +185,13 @@ try {
         && \App\Carriers\AcsCarrier::phones('2310 555 555') === ['2310555555', null]);
 
     $calls = [];
-    $bn = $d->column("SELECT findoc FROM orders WHERE status = 'open' AND courier_code = '102' AND locker_id IS NOT NULL AND email IS NOT NULL AND voucher IS NULL ORDER BY findoc LIMIT 2");
+    $bn = $d->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND courier_code = '102' AND locker_id IS NOT NULL AND email IS NOT NULL AND voucher IS NULL ORDER BY findoc LIMIT 2");
     if (count($bn) === 2) {
         \App\Core\Settings::setMeta('boxnow_token', '');
         $d->update('orders', ['cod_amount' => 0, 'phone' => '6987654321'], 'findoc = ?', [$bn[0]]);
         $v = $V->issue((int) $bn[0], 1, 0.8);
         $req = array_values(array_filter($calls, fn($c) => str_ends_with($c['url'], '/delivery-requests')))[0];
-        $o = $d->one('SELECT * FROM orders WHERE findoc = ?', [$bn[0]]);
+        $o = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$bn[0]]);
         check('BOX NOW live: OAuth και delivery request στο σωστό API', $calls[0]['url'] === 'https://api-stage.boxnow.gr/api/v1/auth-sessions' && $calls[0]['j']['client_secret'] === 'csec'
             && in_array('Authorization: Bearer tok123', $req['h'], true) && $v['source'] === 'live' && $v['ext_id'] !== null);
         check('BOX NOW live: locker, email, τηλέφωνο +30, prepaid', $req['j']['destination']['locationId'] === $o['locker_id'] && $req['j']['destination']['contactEmail'] === $o['email']
@@ -216,45 +216,45 @@ try {
     $count = static function (array $over) use ($d) {
         $f = ['q' => '', 'courier' => '', 'av' => '', 'from' => '', 'to' => '', 'pay' => '', 'pcs' => '', 'cat' => ''];
         [$w, $p] = \App\Controllers\OrdersController::where($over + $f, 'open');
-        return (int) $d->value('SELECT COUNT(*) FROM orders o WHERE ' . implode(' AND ', $w), $p);
+        return (int) $d->value('SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w), $p);
     };
     $all = $count([]);
     $single = $count(['pcs' => '1']);
-    $realSingle = (int) $d->value("SELECT COUNT(*) FROM orders o WHERE status = 'open' AND (SELECT SUM(qty_open) FROM order_lines l WHERE l.findoc = o.findoc) = 1");
+    $realSingle = (int) $d->value("SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND status = 'open' AND (SELECT SUM(qty_open) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) = 1");
     check('Φίλτρο τεμαχίων (μονοτεμάχιες)', $single === $realSingle && $single > 0 && $single < $all, "$single/$realSingle/$all");
-    $pay = (string) $d->value("SELECT payment_name FROM orders WHERE status = 'open' LIMIT 1");
-    check('Φίλτρο τρόπου πληρωμής', $count(['pay' => $pay]) === (int) $d->value("SELECT COUNT(*) FROM orders WHERE status = 'open' AND payment_name = ?", [$pay]));
-    $cat = (string) $d->value("SELECT l.category FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'open' AND l.category IS NOT NULL LIMIT 1");
+    $pay = (string) $d->value("SELECT payment_name FROM orders WHERE tenant_id = {T} AND status = 'open' LIMIT 1");
+    check('Φίλτρο τρόπου πληρωμής', $count(['pay' => $pay]) === (int) $d->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open' AND payment_name = ?", [$pay]));
+    $cat = (string) $d->value("SELECT l.category FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status = 'open' AND l.category IS NOT NULL LIMIT 1");
     check('Φίλτρο κατηγορίας (από CATEGORY_NAME)', $cat !== '' && $count(['cat' => $cat]) > 0 && $count(['cat' => $cat]) < $all);
     check('Φίλτρο ημερομηνίας', $count(['from' => date('Y-m-d', strtotime('+1 day'))]) === 0 && $count(['to' => date('Y-m-d', strtotime('+1 day'))]) === $all);
 
     $S::set('app.stock_reserve', 1);
     (new \App\Services\Fifo())->run();
-    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN orders o ON o.findoc = l.findoc AND o.status = \'open\' JOIN stock s ON s.mtrl = l.mtrl GROUP BY l.mtrl) x WHERE a > (CASE WHEN q - 1 > 0 THEN q - 1 ELSE 0 END) + 0.0001');
+    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc AND o.status = \'open\' JOIN stock s ON s.tenant_id = {T} AND s.mtrl = l.mtrl WHERE l.tenant_id = {T} GROUP BY l.mtrl) x WHERE a > (CASE WHEN q - 1 > 0 THEN q - 1 ELSE 0 END) + 0.0001');
     check('Απόθεμα ασφαλείας: δεν δίνεται σε ανοιχτές παραγγελίες', (int) $over === 0);
     $S::set('app.stock_reserve', 0);
     $S::set('app.alloc_order', 'small_first');
     (new \App\Services\Fifo())->run();
-    $pcsByRank = $d->column("SELECT (SELECT SUM(qty_open) FROM order_lines l WHERE l.findoc = o.findoc) FROM orders o WHERE status = 'open' ORDER BY fifo_rank");
+    $pcsByRank = $d->column("SELECT (SELECT SUM(qty_open) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) FROM orders o WHERE o.tenant_id = {T} AND status = 'open' ORDER BY fifo_rank");
     $sorted = $pcsByRank;
     sort($sorted);
     check('Κανόνας «πρώτα οι μικρές»: σειρά κατά τεμάχια', array_map('floatval', $pcsByRank) === array_map('floatval', $sorted));
     $S::set('app.alloc_order', 'fifo');
     $S::set('app.alloc_all_or_nothing', true);
     (new \App\Services\Fifo())->run();
-    check('Όλα ή τίποτα: οι μερικές δεν δεσμεύουν απόθεμα', (int) $d->value("SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'open' AND o.availability <> 'full' AND l.qty_alloc > 0") === 0);
+    check('Όλα ή τίποτα: οι μερικές δεν δεσμεύουν απόθεμα', (int) $d->value("SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status = 'open' AND o.availability <> 'full' AND l.qty_alloc > 0") === 0);
     $S::set('app.alloc_all_or_nothing', false);
     (new \App\Services\Fifo())->run();
 
     // Εκτέλεση μόνο των διαθέσιμων: μερική παραγγελία στέλνει μόνο την κατανεμημένη ποσότητα
     $S::set('app.exec_qty', 'alloc');
     $S::set('app.voucher_on_execute', false);
-    $partial = (int) $d->value("SELECT findoc FROM orders WHERE status = 'open' AND availability = 'partial' LIMIT 1");
+    $partial = (int) $d->value("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND availability = 'partial' LIMIT 1");
     if ($partial) {
         $bp = (new Batches())->create([$partial]);
-        $alloc = (float) $d->value('SELECT SUM(qty_alloc) FROM order_lines WHERE findoc = ?', [$partial]);
+        $alloc = (float) $d->value('SELECT SUM(qty_alloc) FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$partial]);
         $r = (new Execute())->run($partial);
-        $sent = json_decode((string) $d->value("SELECT payload FROM outbox WHERE findoc = ? AND status = 'done'", [$partial]), true);
+        $sent = json_decode((string) $d->value("SELECT payload FROM outbox WHERE tenant_id = {T} AND findoc = ? AND status = 'done'", [$partial]), true);
         check('Κανόνας «μόνο διαθέσιμα»: εκτελείται η κατανεμημένη ποσότητα', $r['ok'] && abs(array_sum(array_column($sent['data']['ITELINES'], 'QTY1')) - $alloc) < 0.001, "alloc=$alloc");
     } else {
         check('Υπάρχει μερική παραγγελία για το test', false);
@@ -264,11 +264,11 @@ try {
     // Μετασχηματισμός στο τέλος του batch
     $S::set('app.convert_mode', 'batch');
     $S::set('app.print_doc', true);
-    $two = array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' AND availability = 'full' ORDER BY fifo_rank LIMIT 2"));
+    $two = array_map('intval', $d->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND availability = 'full' ORDER BY fifo_rank LIMIT 2"));
     $bb = (new Batches())->create($two);
     $p1 = (new Execute())->run($two[0]);
-    check('Τέλος batch: η Εκτέλεση μόνο συσκευάζει', $p1['ok'] && empty($p1['doc']) && $d->value('SELECT status FROM orders WHERE findoc = ?', [$two[0]]) === 'batched'
-        && $d->value('SELECT packed_at FROM orders WHERE findoc = ?', [$two[0]]) !== null && !in_array('/print/doc/' . $two[0], $p1['print'], true));
+    check('Τέλος batch: η Εκτέλεση μόνο συσκευάζει', $p1['ok'] && empty($p1['doc']) && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = ?', [$two[0]]) === 'batched'
+        && $d->value('SELECT packed_at FROM orders WHERE tenant_id = {T} AND findoc = ?', [$two[0]]) !== null && !in_array('/print/doc/' . $two[0], $p1['print'], true));
     $unb = null;
     try {
         (new Batches())->unbatch($two[0]);
@@ -277,12 +277,12 @@ try {
     }
     check('Συσκευασμένη δεν επιστρέφει στις εκκρεμείς', $unb !== null);
     $n = (new Batches())->release($bb['id']);
-    check('Αποδέσμευση: μένει η συσκευασμένη, το batch μένει ανοιχτό', $n === 1 && $d->value('SELECT status FROM batches WHERE id = ?', [$bb['id']]) === 'open'
-        && $d->value('SELECT status FROM orders WHERE findoc = ?', [$two[1]]) === 'open');
+    check('Αποδέσμευση: μένει η συσκευασμένη, το batch μένει ανοιχτό', $n === 1 && $d->value('SELECT status FROM batches WHERE tenant_id = {T} AND id = ?', [$bb['id']]) === 'open'
+        && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = ?', [$two[1]]) === 'open');
     $c1 = (new Execute())->convert($two[0]);
     check('Τέλος batch: μετασχηματισμός → παραστατικό και εκτύπωση παραστατικού', $c1['ok'] && $c1['doc'] !== '' && in_array('/print/doc/' . $two[0], $c1['print'], true)
-        && !in_array('/print/label/' . $two[0], $c1['print'], true) && $d->value('SELECT status FROM batches WHERE id = ?', [$bb['id']]) === 'done');
-    $erp = (int) $d->value('SELECT erp_findoc FROM orders WHERE findoc = ?', [$two[0]]);
+        && !in_array('/print/label/' . $two[0], $c1['print'], true) && $d->value('SELECT status FROM batches WHERE tenant_id = {T} AND id = ?', [$bb['id']]) === 'done');
+    $erp = (int) $d->value('SELECT erp_findoc FROM orders WHERE tenant_id = {T} AND findoc = ?', [$two[0]]);
     $pdf = App::soft1()->printDoc('SALDOC', (string) $erp);
     check('Παραστατικό SoftOne σε PDF (δοκιμαστικό)', $erp > 0 && str_starts_with($pdf, '%PDF') && str_contains($pdf, '%%EOF'));
     ob_start();
@@ -297,11 +297,11 @@ try {
     echo "▶ Αυστηρή δέσμευση αποθέματος\n";
     // Α (προηγούμενη) έχει το τελευταίο τεμάχιο του είδους Χ· η Β (επόμενη) έχει επίσης το Χ και μπαίνει πρώτη σε batch
     $S::set('app.voucher_on_execute', false);
-    [$A, $B] = array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' ORDER BY findoc LIMIT 2"));
-    $la = $d->one('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum LIMIT 1', [$A]);
-    $d->run("UPDATE orders SET trndate = '2000-01-01 00:00:00' WHERE findoc = ?", [$A]);
-    $d->run('DELETE FROM stock WHERE mtrl = ?', [$la['mtrl']]);
-    $d->insert('stock', ['mtrl' => $la['mtrl'], 'qty' => (float) $d->value('SELECT SUM(qty_open) FROM order_lines WHERE findoc = ? AND mtrl = ?', [$A, $la['mtrl']]), 'updated_at' => now()]);
+    [$A, $B] = array_map('intval', $d->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' ORDER BY findoc LIMIT 2"));
+    $la = $d->one('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? ORDER BY linenum LIMIT 1', [$A]);
+    $d->run("UPDATE orders SET trndate = '2000-01-01 00:00:00' WHERE tenant_id = {T} AND findoc = ?", [$A]);
+    $d->run('DELETE FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$la['mtrl']]);
+    $d->insert('stock', ['mtrl' => $la['mtrl'], 'qty' => (float) $d->value('SELECT SUM(qty_open) FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrl = ?', [$A, $la['mtrl']]), 'updated_at' => now()]);
     $d->insert('order_lines', ['findoc' => $B, 'mtrlines' => 999001, 'linenum' => 99, 'mtrl' => $la['mtrl'], 'item_code' => $la['item_code'], 'item_name' => $la['item_name'],
         'qty_ordered' => 1, 'qty_open' => 1, 'price' => 1, 'lineval' => 1]);
     (new Batches())->create([$B]);
@@ -312,10 +312,10 @@ try {
     } catch (\RuntimeException $e) {
         $err = $e->getMessage();
     }
-    $fa = (string) $d->value('SELECT fincode FROM orders WHERE findoc = ?', [$A]);
+    $fa = (string) $d->value('SELECT fincode FROM orders WHERE tenant_id = {T} AND findoc = ?', [$A]);
     check('Αυστηρή: η επόμενη παραγγελία δεν εκτελείται, η δέσμευση μένει στην προηγούμενη', $err !== null && str_contains($err, $fa)
-        && (float) $d->value('SELECT SUM(qty_alloc) FROM order_lines WHERE findoc = ? AND mtrl = ?', [$A, $la['mtrl']]) > 0
-        && $d->value('SELECT packed_at FROM orders WHERE findoc = ?', [$B]) === null, (string) $err);
+        && (float) $d->value('SELECT SUM(qty_alloc) FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrl = ?', [$A, $la['mtrl']]) > 0
+        && $d->value('SELECT packed_at FROM orders WHERE tenant_id = {T} AND findoc = ?', [$B]) === null, (string) $err);
     $S::set('app.reserve_mode', 'none');
     (new \App\Services\Fifo())->run();
     $okB = (new Execute())->run($B);
@@ -323,7 +323,7 @@ try {
     $S::set('app.voucher_on_execute', true);
 
     echo "▶ Picking list\n";
-    $bl = (new Batches())->create(array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' ORDER BY findoc LIMIT 5")));
+    $bl = (new Batches())->create(array_map('intval', $d->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' ORDER BY findoc LIMIT 5")));
     foreach (['model', 'category', 'bin'] as $g) {
         $_GET['group'] = $g;
         $html = (new \App\Controllers\PickingController())->printList((string) $bl['id']);
@@ -342,28 +342,28 @@ try {
     (new Batches())->release($bl['id']);
 
     echo "▶ Διαγραφή / επαναφορά picking\n";
-    $three = array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' ORDER BY findoc LIMIT 3"));
+    $three = array_map('intval', $d->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' ORDER BY findoc LIMIT 3"));
     $bd = (new Batches())->create($three);
-    $pl = $d->one("SELECT l.id, l.findoc, l.qty_open FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.batch_id = ? ORDER BY l.id LIMIT 1", [$bd['id']]);
+    $pl = $d->one("SELECT l.id, l.findoc, l.qty_open FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = ? ORDER BY l.id LIMIT 1", [$bd['id']]);
     $d->update('order_lines', ['qty_picked' => 1], 'id = ?', [$pl['id']]);
-    $tote = (int) $d->value('SELECT tote FROM orders WHERE findoc = ?', [$pl['findoc']]);
+    $tote = (int) $d->value('SELECT tote FROM orders WHERE tenant_id = {T} AND findoc = ?', [$pl['findoc']]);
     $n = (new Batches())->delete($bd['id']);
-    $bdr = $d->one('SELECT * FROM batches WHERE id = ?', [$bd['id']]);
+    $bdr = $d->one('SELECT * FROM batches WHERE tenant_id = {T} AND id = ?', [$bd['id']]);
     check('Διαγραφή picking: παραγγελίες στις εκκρεμείς, στιγμιότυπο, μηδενισμένη συλλογή', $n === 3 && $bdr['status'] === 'deleted' && $bdr['deleted_at'] !== null
-        && (int) $d->value("SELECT COUNT(*) FROM orders WHERE findoc IN (" . \App\Core\Db::in($three) . ") AND status = 'open' AND batch_id IS NULL", $three) === 3
-        && (float) $d->value('SELECT qty_picked FROM order_lines WHERE id = ?', [$pl['id']]) == 0.0 && str_contains((string) $bdr['snapshot'], '"tote"'));
+        && (int) $d->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND findoc IN (" . \App\Core\Db::in($three) . ") AND status = 'open' AND batch_id IS NULL", $three) === 3
+        && (float) $d->value('SELECT qty_picked FROM order_lines WHERE tenant_id = {T} AND id = ?', [$pl['id']]) == 0.0 && str_contains((string) $bdr['snapshot'], '"tote"'));
     $other = (new Batches())->create([$three[2]]);   // μία παραγγελία πήρε άλλο δρόμο
     $rr = (new Batches())->restore($bd['id']);
     check('Επαναφορά picking: τελάρα και συλλεγμένα πίσω, όσες πήγαν αλλού μένουν εκεί', $rr['restored'] === 2 && $rr['skipped'] === [$three[2]]
-        && $d->value('SELECT status FROM batches WHERE id = ?', [$bd['id']]) === 'open' && (int) $d->value('SELECT tote FROM orders WHERE findoc = ?', [$pl['findoc']]) === $tote
-        && (float) $d->value('SELECT qty_picked FROM order_lines WHERE id = ?', [$pl['id']]) == 1.0 && (int) $d->value('SELECT batch_id FROM orders WHERE findoc = ?', [$three[2]]) === $other['id']);
+        && $d->value('SELECT status FROM batches WHERE tenant_id = {T} AND id = ?', [$bd['id']]) === 'open' && (int) $d->value('SELECT tote FROM orders WHERE tenant_id = {T} AND findoc = ?', [$pl['findoc']]) === $tote
+        && (float) $d->value('SELECT qty_picked FROM order_lines WHERE tenant_id = {T} AND id = ?', [$pl['id']]) == 1.0 && (int) $d->value('SELECT batch_id FROM orders WHERE tenant_id = {T} AND findoc = ?', [$three[2]]) === $other['id']);
     $again = false;
     try { (new Batches())->restore($bd['id']); } catch (\RuntimeException) { $again = true; }
-    $d->run("UPDATE orders SET packed_at = ? WHERE findoc = ?", [now(), $three[0]]);
+    $d->run("UPDATE orders SET packed_at = ? WHERE tenant_id = {T} AND findoc = ?", [now(), $three[0]]);
     $packed = false;
     try { (new Batches())->delete($bd['id']); } catch (\RuntimeException) { $packed = true; }
-    $d->run('UPDATE orders SET packed_at = NULL WHERE findoc = ?', [$three[0]]);
-    check('Διαγραφή: όχι με voucher · επαναφορά μόνο διαγραμμένου', $packed && $again && $d->value('SELECT status FROM batches WHERE id = ?', [$bd['id']]) === 'open');
+    $d->run('UPDATE orders SET packed_at = NULL WHERE tenant_id = {T} AND findoc = ?', [$three[0]]);
+    check('Διαγραφή: όχι με voucher · επαναφορά μόνο διαγραμμένου', $packed && $again && $d->value('SELECT status FROM batches WHERE tenant_id = {T} AND id = ?', [$bd['id']]) === 'open');
     $sup = \App\Core\Auth::roles()['supervisor'][1] ?? [];
     check('Δικαιώματα διαγραφής / επαναφοράς στους ρόλους (Υπεύθυνος)', isset(\App\Core\Perms::all()['batches.delete'], \App\Core\Perms::all()['batches.restore'])
         && in_array('batches.delete', $sup, true) && in_array('batches.restore', $sup, true) && !in_array('batches.delete', \App\Core\Auth::roles()['picker'][1] ?? [], true));
@@ -393,7 +393,7 @@ try {
         $dc = \App\Services\DbMigrator::dumpSql($d, $fh);
         rewind($fh);
         $sqlDump = stream_get_contents($fh);
-        check('Dump MySQL για Plesk: όλοι οι πίνακες με τις εγγραφές τους', $dc['orders'] === (int) $d->value('SELECT COUNT(*) FROM orders') && str_contains($sqlDump, 'CREATE TABLE `order_lines`') && !str_contains($sqlDump, 'uca1400'));
+        check('Dump MySQL για Plesk: όλοι οι πίνακες με τις εγγραφές τους', $dc['orders'] === (int) $d->value('SELECT COUNT(*) FROM orders WHERE tenant_id = {T}') && str_contains($sqlDump, 'CREATE TABLE `order_lines`') && !str_contains($sqlDump, 'uca1400'));
     }
 
     echo "▶ Ανάλυση αποθέματος, custom SoftOne, σταθμοί εργασίας\n";
@@ -404,7 +404,7 @@ try {
         $ok = $ok && array_sum(array_column($t, 'got')) <= ($plan['stock'][$m]['start'] ?? 0) + 1e-9;
     }
     check('Ανάλυση: καμία υπέρβαση αποθέματος ανά είδος', $ok && count($plan['orders']) > 0);
-    $dbAv = $d->all("SELECT findoc, availability FROM orders WHERE status IN ('open','batched')");
+    $dbAv = $d->all("SELECT findoc, availability FROM orders WHERE tenant_id = {T} AND status IN ('open','batched')");
     $planAv = array_column($plan['orders'], 'av', 'findoc');
     check('Ανάλυση = αποθηκευμένη διαθεσιμότητα', array_reduce($dbAv, static fn($c, $r) => $c && ($planAv[$r['findoc']] ?? null) === $r['availability'], true));
     $html = (new \App\Controllers\StockController())->index();
@@ -414,13 +414,13 @@ try {
     try { $hc->pendingOrders(); $msg = ''; } catch (\App\Soft1\Soft1Exception $e) { $msg = $e->getMessage(); }
     check('Custom: χωρίς διαδρομή → σαφές μήνυμα (χωρίς κλήση)', str_contains($msg, 'λήψης παραγγελιών'));
     check('Custom: η παλιά ρύθμιση εκτύπωσης μεταφέρεται', $hc->endpoint('print') === 'JS/Old/print' && $hc->api() === 'custom');
-    $d->run('DELETE FROM workstations');
+    $d->run('DELETE FROM workstations WHERE tenant_id = {T}');
     $wid = $d->insert('workstations', ['name' => 'Test WS', 'method' => 'qz', 'printer_label' => 'Zebra', 'active' => 1, 'created_at' => now()]);
     $_COOKIE['ws'] = (string) $wid;
     $pc = \App\Services\Workstations::client();
     check('Σταθμός εργασίας από cookie', $pc['method'] === 'qz' && $pc['printers']['label'] === 'Zebra');
     unset($_COOKIE['ws']);
-    $d->run('DELETE FROM workstations');
+    $d->run('DELETE FROM workstations WHERE tenant_id = {T}');
 
     echo "▶ Μεταφορείς (SOAP / REST) και αναγνώριση σταθμού\n";
     $ship = ['findoc' => 1, 'ref' => 'ΠΑΡ-1', 'name' => 'Γιώργος Παπ', 'phone' => '6912345678', 'email' => 'a@b.gr', 'address' => 'Τσιμισκή 18', 'city' => 'Θεσσαλονίκη', 'zip' => '54624',
@@ -465,7 +465,7 @@ try {
     \App\Carriers\Http::$fake = null;
     check('Όλοι οι live μεταφορείς έχουν adapter', array_reduce(\App\Carriers\Carriers::LIVE, static function ($c, $code) { try { \App\Carriers\Carriers::live($code); return $c; } catch (\App\Carriers\CarrierException) { return $c; } catch (\Throwable) { return false; } }, true));
 
-    $d->run('DELETE FROM workstations');
+    $d->run('DELETE FROM workstations WHERE tenant_id = {T}');
     $_SERVER['REMOTE_ADDR'] = '192.168.1.50';
     $det = \App\Services\Workstations::detect('PACKING-PC1');
     check('Αναγνώριση: άγνωστος υπολογιστής → νέος σταθμός QZ', $det['created'] && $det['ws']['hostname'] === 'PACKING-PC1' && $det['ws']['method'] === 'qz' && $det['ws']['ip'] === '192.168.1.50');
@@ -476,7 +476,7 @@ try {
     $tok = \App\Services\Workstations::setupToken();
     check('Σύνδεσμος εγκατάστασης QZ: έγκυρος / πλαστός', \App\Services\Workstations::setupTokenValid($tok) && !\App\Services\Workstations::setupTokenValid('9999999999.abc') && str_contains(\App\Services\Workstations::setupCmd('http://srv'), '/qz/setup/' . $tok . '.ps1'));
     unset($_COOKIE['ws'], $_SERVER['REMOTE_ADDR']);
-    $d->run('DELETE FROM workstations');
+    $d->run('DELETE FROM workstations WHERE tenant_id = {T}');
     echo "▶ Μορφή παραγγελιών SoftOne (HEADER / DETAILS)\n";
     $nested = json_decode((string) file_get_contents(ROOT . '/tests/fixtures/soft1_orders.json'), true);
     $flat = \App\Soft1\OrderFormat::flatten($nested);
@@ -502,17 +502,17 @@ try {
     $prop = new \ReflectionProperty(App::class, 'soft1');
     $prop->setValue(null, $fake);
     $st = (new \App\Services\OrderSync())->run();
-    $line = $d->one('SELECT * FROM order_lines WHERE findoc = 2314049 AND mtrlines = 2');
-    $o = $d->one('SELECT * FROM orders WHERE findoc = 2316079');
-    $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE findoc = 2314049'));
+    $line = $d->one('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049 AND mtrlines = 2');
+    $o = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2316079');
+    $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049'));
     check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
-        && (float) $d->value('SELECT qty FROM stock WHERE mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
-    $st0 = $d->one('SELECT * FROM orders WHERE findoc = 2314049');
+        && (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
+    $st0 = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2314049');
     check('Χωρίς μεταφορέα: τρόπος αποστολής «παραλαβή από κατάστημα» → STORE', $st0['courier_code'] === 'S:7' && $st0['courier_name'] === 'Παραλαβή από κατάστημα'
         && \App\Carriers\Carriers::forOrder($st0) === 'STORE' && \App\Carriers\Carriers::forOrder(['courier_code' => 'S:9', 'courier_name' => 'Μεταφορική Χ']) === null);
     check('Μεταφορέας από ShipmentId (προηγείται του CarrierId)', \App\Carriers\Carriers::forOrder(['courier_code' => '102', 'shipment_id' => '101', 'courier_name' => 'X']) === 'ACS'
         && \App\Carriers\Carriers::forOrder(['courier_code' => '99', 'shipment_id' => '102', 'courier_name' => 'X']) === 'BOXNOW' && $st0['shipment_id'] === '7');
-    check('Αριθμός παραγγελίας από OrderNo (αλλιώς FINDOC)', $o['fincode'] === '1396870' && $d->value('SELECT fincode FROM orders WHERE findoc = 2314049') === '2314049');
+    check('Αριθμός παραγγελίας από OrderNo (αλλιώς FINDOC)', $o['fincode'] === '1396870' && $d->value('SELECT fincode FROM orders WHERE tenant_id = {T} AND findoc = 2314049') === '2314049');
     check("SoftOne Windows-1253 → UTF-8", \App\Soft1\HttpClient::fromGreek("\xC1\xE8\xDE\xED\xE1") === "Αθήνα");
     check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));
     $code = \App\Services\SyncRunner::work('test');
@@ -532,33 +532,33 @@ try {
     App::resetSoft1();
     echo "▶ Ασφάλεια\n";
     check('Κρυπτογράφηση κωδικού', Crypto::decrypt(Crypto::encrypt('μυστικό')) === 'μυστικό' && Crypto::decrypt('v1:xx') === null);
-    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'picker1'");
     Auth::logout();
-    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'picker1'");
     check('Picker χωρίς ρυθμίσεις/εκτέλεση', !Auth::can('settings.manage') && !Auth::can('execute.run') && Auth::can('picking.run'));
     $OC = \App\Controllers\OrdersController::class;
     $def = $OC::visibleColumns();
     Auth::setPref('orders.columns', ['phone', 'customer', 'bogus']);
     $mine = $OC::visibleColumns();
-    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'packer1'");
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'packer1'");
     (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
     $other = $OC::visibleColumns();
-    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'picker1'");
     (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
     check('Στήλες ανά χρήστη: αποθήκευση, άγνωστες αγνοούνται, άλλοι χρήστες ανεπηρέαστοι', $mine === ['customer', 'phone'] && $other === $def && $OC::visibleColumns() === ['customer', 'phone'] && in_array('status', $def, true));
     Auth::setPref('orders.columns', null);
     check('Επαναφορά στηλών στην προεπιλογή', $OC::visibleColumns() === $def && $OC::visibleColumns('lines') === array_keys(array_filter($OC::LINE_COLUMNS, static fn($c) => $c[1])));
 
     echo "▶ Ρόλοι, συνδέσεις, άδεια, audit\n";
-    $pk = $d->one("SELECT * FROM users WHERE username = 'picker1'");
+    $pk = $d->one("SELECT * FROM users WHERE tenant_id = {T} AND username = 'picker1'");
     check('Ρόλοι στη βάση (προεπιλεγμένοι)', count(Auth::roles()) === 4 && Auth::roles()['admin'][2] === true);
     $d->update('users', ['perms' => json_encode(['execute.run' => true, 'picking.run' => false])], 'id = ?', [$pk['id']]);
-    $pk = $d->one('SELECT * FROM users WHERE id = ?', [$pk['id']]);
+    $pk = $d->one('SELECT * FROM users WHERE tenant_id = {T} AND id = ?', [$pk['id']]);
     $pp = Auth::permsFor($pk);
     check('Εξαιρέσεις χρήστη: προσθήκη και αφαίρεση δικαιώματος', in_array('execute.run', $pp, true) && !in_array('picking.run', $pp, true) && in_array('orders.view', $pp, true));
     check('Διαχειριστής: πάντα όλα', Auth::permsFor(['role' => 'admin', 'perms' => json_encode(['settings.manage' => false])]) === ['*']);
     $d->update('users', ['perms' => null], 'id = ?', [$pk['id']]);
-    check('Αρχικοί κωδικοί → υποχρεωτική αλλαγή', (int) $d->value("SELECT COUNT(*) FROM users WHERE must_change = 1") === 4);
+    check('Αρχικοί κωδικοί → υποχρεωτική αλλαγή', (int) $d->value("SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND must_change = 1") === 4);
     check('Πολιτική κωδικού / PIN', Auth::passwordProblem('admin123') !== null && Auth::passwordProblem('abc') !== null && Auth::passwordProblem('Kalimera2027') === null
         && Auth::pinProblem('1111') !== null && Auth::pinProblem('1234') !== null && Auth::pinProblem('4071') === null);
 
@@ -580,7 +580,7 @@ try {
     check('Χωρίς άδεια: 2 χρήστες / 2 τερματικά', \App\Core\License::info()['users'] === 2 && \App\Core\License::info()['terminals'] === 2);
 
     $dev = static function (string $id): void { $_COOKIE['mysdev'] = $id; \App\Core\Sessions::resetCache(); $_SESSION = []; };
-    $d->run('DELETE FROM user_sessions'); $d->run('DELETE FROM terminals');
+    $d->run('DELETE FROM user_sessions WHERE tenant_id = {T}'); $d->run('DELETE FROM terminals WHERE tenant_id = {T}');
     $dev(str_repeat('a', 32));
     $r1 = Auth::attempt('admin', 'admin123', 'password');
     $dev(str_repeat('b', 32));
@@ -596,7 +596,7 @@ try {
     $r5 = Auth::attempt('picker1', '1111', 'pin');
     $r6 = Auth::attempt('picker1', '1111', 'pin', ['takeover' => 1]);
     check('Ίδιος χρήστης σε 2ο τερματικό: ζητά ανάληψη, μετά κλείνει την άλλη', !$r5['ok'] && $r5['code'] === 'user_active' && $r6['ok']
-        && (int) $d->value("SELECT COUNT(*) FROM user_sessions WHERE end_reason = 'takeover'") === 1);
+        && (int) $d->value("SELECT COUNT(*) FROM user_sessions WHERE tenant_id = {T} AND end_reason = 'takeover'") === 1);
     $d->update('terminals', ['status' => 'blocked'], 'device = ?', [str_repeat('b', 32)]);
     $dev(str_repeat('b', 32));
     $r7 = Auth::attempt('admin', 'admin123', 'password');
@@ -605,15 +605,74 @@ try {
     $r8 = Auth::attempt('packer1', 'packer123', 'password');
     check('Κλείδωμα μετά από ' . Auth::MAX_FAILS . ' αποτυχίες', !$r8['ok'] && $r8['code'] === 'locked');
     check('Audit: αποτυχίες, αρνήσεις, συνδέσεις στο module ασφάλειας',
-        (int) $d->value("SELECT COUNT(*) FROM events WHERE module = 'security' AND type = 'login.failed'") === Auth::MAX_FAILS
-        && (int) $d->value("SELECT COUNT(*) FROM events WHERE type = 'login.denied'") >= 4 && (int) $d->value("SELECT COUNT(*) FROM events WHERE type = 'login.lockout'") === 1
-        && $d->value("SELECT ip FROM events WHERE type = 'login' LIMIT 1") !== false);
+        (int) $d->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND module = 'security' AND type = 'login.failed'") === Auth::MAX_FAILS
+        && (int) $d->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND type = 'login.denied'") >= 4 && (int) $d->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND type = 'login.lockout'") === 1
+        && $d->value("SELECT ip FROM events WHERE tenant_id = {T} AND type = 'login' LIMIT 1") !== false);
     \App\Core\Settings::set('scan.beep', false);
     \App\Core\Settings::set('soft1.password_enc', 'v1:xyz');
     \App\Core\Audit::flush();
-    $ch = (string) $d->value("SELECT data FROM events WHERE type = 'settings.change' ORDER BY id DESC LIMIT 1");
+    $ch = (string) $d->value("SELECT data FROM events WHERE tenant_id = {T} AND type = 'settings.change' ORDER BY id DESC LIMIT 1");
     check('Audit ρυθμίσεων: τιμές καταγράφονται, μυστικά όχι', str_contains($ch, 'scan.beep') && str_contains($ch, 'soft1.password_enc') && !str_contains($ch, 'xyz'));
-    $_SESSION = []; $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'admin'");
+    $_SESSION = []; $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'admin'");
+
+    echo "▶ Multi-tenant (εταιρείες)\n";
+    $T = \App\Core\Tenant::class;
+    check('Τα υπάρχοντα δεδομένα ανήκουν στην εταιρεία 1 (super admin)', $T::id() === 1 && $T::isSuper() && (int) $d->value('SELECT COUNT(*) FROM orders WHERE tenant_id <> 1') === 0);
+    $guard = false;
+    try { $d->value('SELECT COUNT(*) FROM orders'); } catch (\LogicException) { $guard = true; }
+    $guard2 = false;
+    try { $d->all('SELECT o.findoc FROM orders o JOIN order_lines l ON l.findoc = o.findoc WHERE o.tenant_id = {T}'); } catch (\LogicException) { $guard2 = true; }
+    check('Query χωρίς φίλτρο tenant απορρίπτεται (και σε JOIN)', $guard && $guard2);
+    $bad = \App\Services\Tenants::create(['code' => 'main', 'name' => 'X', 'admin_user' => 'admin', 'admin_password' => 'Kodikos2026x']);
+    $weak = \App\Services\Tenants::create(['code' => 'shop2', 'name' => 'Shop 2', 'admin_user' => 'admin', 'admin_password' => '123']);
+    $c = \App\Services\Tenants::create(['code' => 'shop2', 'name' => 'Δεύτερο Κατάστημα', 'admin_user' => 'admin', 'admin_name' => 'Μαρία', 'admin_password' => 'Kodikos2026x']);
+    check('Νέα εταιρεία: μοναδικός κωδικός, πολιτική κωδικού', !$bad['ok'] && !$weak['ok'] && $c['ok']);
+    $t2 = (int) $c['id'];
+    $own = $T::as($t2, static fn() => [(int) $d->value('SELECT COUNT(*) FROM orders WHERE tenant_id = {T}'), (int) $d->value('SELECT COUNT(*) FROM roles WHERE tenant_id = {T}'),
+        (string) $d->value("SELECT username FROM users WHERE tenant_id = {T} AND role = 'admin'"), (int) $d->value('SELECT must_change FROM users WHERE tenant_id = {T}'),
+        \App\Core\App::config('soft1.mode'), \App\Core\App::config('soft1.url'), \App\Core\License::installId()]);
+    check('Νέα εταιρεία: καμία παραγγελία, δικοί της ρόλοι και διαχειριστής (αλλαγή κωδικού), χωρίς SoftOne της κύριας',
+        $own[0] === 0 && $own[1] === count(\App\Core\Perms::DEFAULT_ROLES) && $own[2] === 'admin' && $own[3] === 1 && $own[4] === 'demo' && $own[5] === null);
+    check('Διαφορετικό Install ID ανά εταιρεία (το της κύριας δεν αλλάζει)', $own[6] !== \App\Core\License::installId() && preg_match('/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/', $own[6]) === 1);
+    // Ίδιος FINDOC σε δύο εταιρείες
+    $f1 = (int) $d->value('SELECT findoc FROM orders WHERE tenant_id = {T} ORDER BY findoc LIMIT 1');
+    $T::as($t2, static function () use ($d, $f1) {
+        $d->insert('orders', ['findoc' => $f1, 'fincode' => 'T2-1', 'customer_name' => 'Πελάτης εταιρείας 2', 'status' => 'open', 'synced_at' => now(), 'seen_at' => now()]);
+        $d->insert('order_lines', ['findoc' => $f1, 'mtrlines' => 1, 'linenum' => 1, 'mtrl' => 1, 'item_code' => 'X', 'qty_ordered' => 1, 'qty_open' => 1]);
+        \App\Core\Settings::set('app.company_name', 'Δεύτερο Κατάστημα');
+    });
+    $mine = $d->one('SELECT fincode, customer_name FROM orders WHERE tenant_id = {T} AND findoc = ?', [$f1]);
+    $theirs = $T::as($t2, static fn() => $d->one('SELECT fincode FROM orders WHERE tenant_id = {T} AND findoc = ?', [$f1]));
+    check('Ίδιος FINDOC σε δύο εταιρείες χωρίς σύγκρουση· η καθεμία βλέπει τη δική της', $mine['fincode'] !== 'T2-1' && $theirs['fincode'] === 'T2-1'
+        && (int) $d->value('SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.findoc = ?', [$f1]) >= 1
+        && \App\Core\Settings::get('app.company_name') !== 'Δεύτερο Κατάστημα');
+    // Σύνδεση με κωδικό εταιρείας: ο admin της κύριας δεν μπαίνει στη shop2 με τον δικό του κωδικό
+    $_SESSION = [];
+    $T::set($t2);
+    $x1 = Auth::attempt('admin', 'admin123', 'password');
+    $x2 = Auth::attempt('admin', 'Kodikos2026x', 'password');
+    $u2 = Auth::user();
+    check('Σύνδεση: ίδιο όνομα χρήστη σε άλλη εταιρεία = άλλος λογαριασμός', !$x1['ok'] && $x2['ok'] && (int) ($u2['tenant_id'] ?? 0) === $t2 && !$T::isSuper()
+        && !\App\Services\Tenants::allowed() && !\App\Core\LicenseIssuer::eligible());
+    $_SESSION = [];
+    $T::set(1);
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'admin'");
+    check('Ο super admin διαχειρίζεται εταιρείες', \App\Services\Tenants::allowed() && count(\App\Services\Tenants::overview()) === 2);
+    $off = \App\Services\Tenants::update($t2, ['code' => 'shop2', 'name' => 'Δεύτερο Κατάστημα', 'active' => 0]);
+    $offSuper = \App\Services\Tenants::update(1, ['code' => 'main', 'name' => 'Κύρια', 'active' => 0]);
+    check('Απενεργοποίηση εταιρείας (όχι της super admin)', $off === null && $offSuper !== null && (int) $T::find($t2)['active'] === 0 && $T::byCode('SHOP2') !== null);
+    // Έκδοση αδειών στον server: μόνο με το κλειδί της εφαρμογής, κρυπτογραφημένο
+    $kp = sodium_crypto_sign_keypair();
+    $wrong = \App\Core\LicenseIssuer::available() ? 'skip' : \App\Core\LicenseIssuer::createVault(base64_encode($kp), 'Fraseis-ekdosis-2026', 'Fraseis-ekdosis-2026');
+    check('Κλειδί έκδοσης άλλου εκδότη απορρίπτεται· η φράση έχει κανόνες', ($wrong === 'skip' || str_contains((string) $wrong, 'άλλος εκδότης'))
+        && \App\Core\LicenseIssuer::passphraseProblem('short1', 'short1') !== null && \App\Core\LicenseIssuer::passphraseProblem('Fraseis-ekdosis-2026', 'x') !== null
+        && !is_file(\App\Core\LicenseIssuer::vaultFile()) || \App\Core\LicenseIssuer::folderMode());
+    // Συγχρονισμός ανά εταιρεία: ξεχωριστό κλείδωμα
+    $l1 = \App\Services\SyncRunner::lockFile();
+    $l2 = $T::as($t2, static fn() => \App\Services\SyncRunner::lockFile());
+    check('Ξεχωριστό κλείδωμα συγχρονισμού και φάκελος αρχείων ανά εταιρεία', $l1 !== $l2 && $T::dir() !== $T::as($t2, static fn() => $T::dir()));
+    foreach (glob(ROOT . '/storage/t' . $t2 . '/*') ?: [] as $fx) { @unlink($fx); }
+    @rmdir(ROOT . '/storage/t' . $t2);
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

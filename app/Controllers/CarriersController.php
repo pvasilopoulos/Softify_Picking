@@ -42,7 +42,7 @@ final class CarriersController
     /** ACS: έκδοση λίστας παραλαβής της ημέρας και εκτύπωσή της (οριστικοποιεί τα voucher). */
     public function acsPickup(): string
     {
-        $dir = \ROOT . '/storage/labels';
+        $dir = \App\Core\Tenant::dir() . '/labels';
         try {
             $acs = Carriers::live('ACS');
             if (!$acs instanceof AcsCarrier) {
@@ -68,7 +68,7 @@ final class CarriersController
     /** Επανεκτύπωση λίστας παραλαβής ACS που έχει ήδη εκδοθεί σήμερα. */
     public function acsPickupFile(string $no): string
     {
-        $file = \ROOT . '/storage/labels/acs_pickup_' . date('Y-m-d') . '_' . preg_replace('/\D/', '', $no) . '.pdf';
+        $file = \App\Core\Tenant::dir() . '/labels/acs_pickup_' . date('Y-m-d') . '_' . preg_replace('/\D/', '', $no) . '.pdf';
         is_file($file) || abort(404);
         header('Content-Type: application/pdf');
         return (string) file_get_contents($file);
@@ -78,7 +78,7 @@ final class CarriersController
     public static function todayPickupLists(): array
     {
         $out = [];
-        foreach (glob(\ROOT . '/storage/labels/acs_pickup_' . date('Y-m-d') . '_*.pdf') ?: [] as $f) {
+        foreach (glob(\App\Core\Tenant::dir() . '/labels/acs_pickup_' . date('Y-m-d') . '_*.pdf') ?: [] as $f) {
             $out[] = preg_replace('/^.*_(\d+)\.pdf$/', '$1', $f);
         }
         return $out;

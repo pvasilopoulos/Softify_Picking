@@ -36,6 +36,23 @@ final class OrdersController
         'status'   => ['Κατάσταση', true],
     ];
 
+    /** Ταξινόμηση λίστας: κλειδί → [ετικέτα, έκφραση SQL]. Με ίδια τιμή, δευτερεύουσα σειρά ο αριθμός παραγγελίας. */
+    public const SORTS = [
+        'fifo'     => ['Σειρά FIFO', 'COALESCE(o.fifo_rank, 999999)'],
+        'order'    => ['Παραγγελία', 'o.findoc'],
+        'date'     => ['Ημερομηνία', 'o.trndate'],
+        'customer' => ['Πελάτης', 'o.customer_name'],
+        'city'     => ['Πόλη', 'o.ship_city'],
+        'zip'      => ['Τ.Κ.', 'o.ship_zip'],
+        'payment'  => ['Πληρωμή', 'o.payment_name'],
+        'carrier'  => ['Μεταφορέας', 'o.courier_name'],
+        'cod'      => ['Αντικαταβολή', 'o.cod_amount'],
+        'series'   => ['Σειρά', 'o.series'],
+        'pieces'   => ['Τεμάχια', 'pieces'],
+        'value'    => ['Αξία', 'total'],
+        'status'   => ['Κατάσταση', "CASE o.availability WHEN 'full' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END"],
+    ];
+
     /** Επιλέξιμα πεδία των γραμμών ειδών στις λεπτομέρειες. Περιγραφή και ποσότητα φαίνονται πάντα. */
     public const LINE_COLUMNS = [
         'color'    => ['Χρώμα', true],
@@ -89,28 +106,28 @@ final class OrdersController
         [$w, $p] = self::where($f, $tab);
         $orders = $db->all(
             'SELECT o.*, b.code AS batch_code, u.name AS picker_name,
-                    (SELECT COUNT(*) FROM order_lines l WHERE l.findoc = o.findoc) AS n_lines,
-                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS pieces,
-                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS total
-               FROM orders o LEFT JOIN batches b ON b.id = o.batch_id LEFT JOIN users u ON u.id = b.user_id
-              WHERE ' . implode(' AND ', $w) . ' ORDER BY ' . ($tab === 'open' ? 'COALESCE(o.fifo_rank, 999999), o.findoc' : 'o.findoc DESC') . ' LIMIT 500',
+                    (SELECT COUNT(*) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS n_lines,
+                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pieces,
+                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS total
+               FROM orders o LEFT JOIN batches b ON b.tenant_id = {T} AND b.id = o.batch_id LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id
+              WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY ' . self::orderBy($f, $tab) . ' LIMIT 500',
             $p,
         );
         $counts = [];
         foreach (array_keys(self::TABS) as $t) {
             $counts[$t] = (int) ($t === 'executed'
-                ? $db->value("SELECT COUNT(*) FROM orders WHERE status = 'executed' AND executed_at >= ?", [date('Y-m-d 00:00:00')])
-                : $db->value('SELECT COUNT(*) FROM orders WHERE status = ?', [$t]));
+                ? $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'executed' AND executed_at >= ?", [date('Y-m-d 00:00:00')])
+                : $db->value('SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = ?', [$t]));
         }
-        $av = array_column($db->all("SELECT availability AS a, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY availability"), 'n', 'a');
-        $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, MAX(shipment_id) AS shipment_id, MAX(carrier) AS carrier, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY courier_code ORDER BY n DESC");
+        $av = array_column($db->all("SELECT availability AS a, COUNT(*) AS n FROM orders WHERE tenant_id = {T} AND status = 'open' GROUP BY availability"), 'n', 'a');
+        $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, MAX(shipment_id) AS shipment_id, MAX(carrier) AS carrier, COUNT(*) AS n FROM orders WHERE tenant_id = {T} AND status = 'open' GROUP BY courier_code ORDER BY n DESC");
 
         return view('orders/index', [
             'title' => 'Παραγγελίες', 'nav' => 'orders', 'cols' => self::visibleColumns(), 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'counts' => $counts, 'av' => $av,
-            'couriers' => $couriers, 'payments' => $db->column("SELECT DISTINCT payment_name FROM orders WHERE status = 'open' AND payment_name IS NOT NULL ORDER BY payment_name"),
-            'categories' => $db->column("SELECT DISTINCT l.category FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'open' AND l.category IS NOT NULL ORDER BY l.category"), 'lastSync' => Settings::meta('last_sync'), 'syncError' => $syncError, 'sync' => $sync, 'mode' => App::soft1()->mode(),
-            'myBatches' => $db->all("SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status = 'batched') AS n_left
-                                      FROM batches b WHERE b.status = 'open' ORDER BY b.id DESC LIMIT 6"),
+            'couriers' => $couriers, 'payments' => $db->column("SELECT DISTINCT payment_name FROM orders WHERE tenant_id = {T} AND status = 'open' AND payment_name IS NOT NULL ORDER BY payment_name"),
+            'categories' => $db->column("SELECT DISTINCT l.category FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status = 'open' AND l.category IS NOT NULL ORDER BY l.category"), 'lastSync' => Settings::meta('last_sync'), 'syncError' => $syncError, 'sync' => $sync, 'mode' => App::soft1()->mode(),
+            'myBatches' => $db->all("SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS n_left
+                                      FROM batches b WHERE b.tenant_id = {T} AND b.status = 'open' ORDER BY b.id DESC LIMIT 6"),
         ]);
     }
 
@@ -123,7 +140,29 @@ final class OrdersController
             'av' => in_array(input('av'), ['full', 'partial', 'none'], true) ? (string) input('av') : '',
             'from' => $date('from'), 'to' => $date('to'), 'pay' => trim((string) input('pay', '')),
             'pcs' => in_array(input('pcs'), ['1', '2', '3+'], true) ? (string) input('pcs') : '', 'cat' => trim((string) input('cat', '')),
+            'cod' => in_array(input('cod'), ['yes', 'no'], true) ? (string) input('cod') : '',
+            'prio' => input('prio') === '1' ? '1' : '', 'city' => mb_substr(trim((string) input('city', '')), 0, 60),
+            'sort' => array_key_exists((string) input('sort'), self::SORTS) ? (string) input('sort') : '',
+            'dir' => input('dir') === 'desc' ? 'desc' : (input('dir') === 'asc' ? 'asc' : ''),
         ];
+    }
+
+    /** Φίλτρα που περιορίζουν τη λίστα (όχι η ταξινόμηση). */
+    public static function activeFilters(array $f): int
+    {
+        return count(array_filter(array_diff_key($f, ['sort' => 1, 'dir' => 1]), static fn($v) => $v !== ''));
+    }
+
+    /** ORDER BY από τη στήλη που επέλεξε ο χρήστης (whitelist)· εξ ορισμού FIFO στις εκκρεμείς, νεότερες πρώτα αλλού. */
+    public static function orderBy(array $f, string $tab): string
+    {
+        if ($f['sort'] === '') {
+            return $tab === 'open' ? 'COALESCE(o.fifo_rank, 999999), o.findoc' : 'o.findoc DESC';
+        }
+        $dir = $f['dir'] === 'desc' ? 'DESC' : 'ASC';
+        $expr = self::SORTS[$f['sort']][1];
+        // κενές τιμές πάντα στο τέλος
+        return "($expr IS NULL), $expr $dir, o.findoc $dir";
     }
 
     /** @return array{0:list<string>, 1:list<mixed>} */
@@ -132,7 +171,7 @@ final class OrdersController
         $w = [$tab === 'executed' ? "o.status = 'executed' AND o.executed_at >= ?" : 'o.status = ?'];
         $p = [$tab === 'executed' ? date('Y-m-d 00:00:00') : $tab];
         if ($f['q'] !== '') {
-            $w[] = '(o.fincode LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ? OR o.findoc = ? OR EXISTS (SELECT 1 FROM order_lines x WHERE x.findoc = o.findoc AND (x.item_code LIKE ? OR x.item_name LIKE ? OR x.barcode = ?)))';
+            $w[] = '(o.fincode LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ? OR o.findoc = ? OR EXISTS (SELECT 1 FROM order_lines x WHERE x.tenant_id = {T} AND x.findoc = o.findoc AND (x.item_code LIKE ? OR x.item_name LIKE ? OR x.barcode = ?)))';
             $like = '%' . $f['q'] . '%';
             array_push($p, $like, $like, $like, ctype_digit($f['q']) ? (int) $f['q'] : -1, $like, $like, $f['q']);
         }
@@ -157,10 +196,20 @@ final class OrdersController
             $p[] = $f['pay'];
         }
         if ($f['pcs'] !== '') {
-            $w[] = '(SELECT COALESCE(SUM(y.qty_open), 0) FROM order_lines y WHERE y.findoc = o.findoc) ' . ['1' => '= 1', '2' => '= 2', '3+' => '>= 3'][$f['pcs']];
+            $w[] = '(SELECT COALESCE(SUM(y.qty_open), 0) FROM order_lines y WHERE y.tenant_id = {T} AND y.findoc = o.findoc) ' . ['1' => '= 1', '2' => '= 2', '3+' => '>= 3'][$f['pcs']];
+        }
+        if (($f['cod'] ?? '') !== '') {
+            $w[] = $f['cod'] === 'yes' ? 'o.cod_amount > 0' : 'COALESCE(o.cod_amount, 0) = 0';
+        }
+        if (($f['prio'] ?? '') !== '') {
+            $w[] = 'o.priority > 0';
+        }
+        if (($f['city'] ?? '') !== '') {
+            $w[] = '(o.ship_city LIKE ? OR o.ship_zip LIKE ?)';
+            array_push($p, $f['city'] . '%', $f['city'] . '%');
         }
         if ($f['cat'] !== '') {
-            $w[] = 'EXISTS (SELECT 1 FROM order_lines z WHERE z.findoc = o.findoc AND z.category = ?)';
+            $w[] = 'EXISTS (SELECT 1 FROM order_lines z WHERE z.tenant_id = {T} AND z.findoc = o.findoc AND z.category = ?)';
             $p[] = $f['cat'];
         }
         return [$w, $p];
@@ -169,8 +218,8 @@ final class OrdersController
     public function show(string $findoc): string
     {
         $db = App::db();
-        $o = $db->one('SELECT o.*, b.code AS batch_code FROM orders o LEFT JOIN batches b ON b.id = o.batch_id WHERE o.findoc = ?', [(int) $findoc]) ?? abort(404);
-        $lines = $db->all('SELECT l.*, s.qty AS stock FROM order_lines l LEFT JOIN stock s ON s.mtrl = l.mtrl WHERE l.findoc = ? ORDER BY l.linenum', [(int) $findoc]);
+        $o = $db->one('SELECT o.*, b.code AS batch_code FROM orders o LEFT JOIN batches b ON b.tenant_id = {T} AND b.id = o.batch_id WHERE o.tenant_id = {T} AND o.findoc = ?', [(int) $findoc]) ?? abort(404);
+        $lines = $db->all('SELECT l.*, s.qty AS stock FROM order_lines l LEFT JOIN stock s ON s.tenant_id = {T} AND s.mtrl = l.mtrl WHERE l.tenant_id = {T} AND l.findoc = ? ORDER BY l.linenum', [(int) $findoc]);
         return partial('orders/_panel', ['o' => $o, 'lines' => $lines]);
     }
 
@@ -211,7 +260,7 @@ final class OrdersController
         }
         [$w, $p] = self::where($f, 'open');
         $p[] = max(1, min((int) App::config('app.batch_max', 30), (int) input('n', 10)));
-        $ids = array_map('intval', App::db()->column('SELECT o.findoc FROM orders o WHERE ' . implode(' AND ', $w) . ' ORDER BY COALESCE(o.fifo_rank, 999999), o.findoc LIMIT ?', $p));
+        $ids = array_map('intval', App::db()->column('SELECT o.findoc FROM orders o WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY COALESCE(o.fifo_rank, 999999), o.findoc LIMIT ?', $p));
         if (!$ids) {
             flash('warning', 'Δεν βρέθηκαν εξυπηρετήσιμες παραγγελίες με αυτά τα κριτήρια.');
             redirect('/orders');

@@ -97,8 +97,8 @@ final class Setup
             $tables = $db->column('SHOW TABLES');
             $mys = in_array('orders', $tables, true) && in_array('users', $tables, true);
             return ['ok' => true, 'version' => (string) $db->value('SELECT VERSION()'), 'tables' => count($tables),
-                'rows' => $mys ? DbMigrator::rowsIn($db) : 0, 'users' => $mys ? (int) $db->value('SELECT COUNT(*) FROM users') : 0,
-                'schema' => $mys ? (int) $db->value("SELECT v FROM settings WHERE k = '_schema'") : 0, 'foreign' => $tables && !$mys];
+                'rows' => $mys ? DbMigrator::rowsIn($db) : 0, 'users' => $mys ? (int) \App\Core\Tenant::unguarded(static fn() => $db->value('SELECT COUNT(*) FROM users')) : 0,
+                'schema' => $mys ? (int) \App\Core\Tenant::unguarded(static fn() => $db->value("SELECT v FROM settings WHERE k = '_schema'")) : 0, 'foreign' => $tables && !$mys];
         } catch (\Throwable $e) {
             return ['ok' => false, 'error' => self::dbError($e)];
         }
@@ -199,7 +199,7 @@ final class Setup
         } else {
             Schema::migrate($db);
         }
-        $users = (int) $db->value('SELECT COUNT(*) FROM users');
+        $users = (int) \App\Core\Tenant::unguarded(static fn() => $db->value('SELECT COUNT(*) FROM users'));
         if ($s['mode'] === 'new' && $users > 0) {
             throw new \RuntimeException('Η βάση έχει ήδη χρήστες· επιλέξτε «Υπάρχοντα δεδομένα».');
         }

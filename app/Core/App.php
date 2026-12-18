@@ -13,6 +13,8 @@ final class App
     private static array $config = [];
     private static ?Db $db = null;
     private static ?Client $soft1 = null;
+    /** Ρυθμίσεις του config.php που ισχύουν για όλα τα tenants */
+    private const SHARED = ['soft1.timeout', 'soft1.module', 'soft1.refid', 'soft1.api', 'soft1.auth'];
 
     public static function boot(array $config): void
     {
@@ -28,6 +30,11 @@ final class App
             $override = Settings::get($key);
             if ($override !== null) {
                 return $override;
+            }
+            // Άλλες εταιρείες (tenants) δεν κληρονομούν σύνδεση SoftOne / στοιχεία εταιρείας από το config.php της κύριας
+            if (Tenant::id() > 1 && !in_array($key, self::SHARED, true)
+                && (str_starts_with($key, 'soft1.') || str_starts_with($key, 'app.company_'))) {
+                return $key === 'soft1.mode' ? 'demo' : $default;
             }
         }
         $v = self::$config;

@@ -168,10 +168,29 @@ final class Schema
                 'ALTER TABLE batches ADD COLUMN deleted_by INTEGER NULL',
                 "ALTER TABLE batches ADD COLUMN snapshot $txt NULL",
             ],
+            16 => [
+                // Multi-tenant σε κοινή βάση: tenants + tenant_id σε κάθε πίνακα πελάτη (τα υπάρχοντα δεδομένα → tenant 1, super admin)
+                "CREATE TABLE tenants (
+                    id $pk, code VARCHAR(30) NOT NULL UNIQUE, name VARCHAR(150) NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+                    is_super INTEGER NOT NULL DEFAULT 0, note VARCHAR(255) NULL, created_at DATETIME NOT NULL, created_by VARCHAR(80) NULL)",
+                [self::class, 'tenantize'],
+            ],
+            17 => [
+                // Ιστορικό εκδόσεων αδειών (κοινό, μόνο για τον super admin)
+                "CREATE TABLE license_log (
+                    id $pk, at DATETIME NOT NULL, by_user VARCHAR(80) NULL, for_tenant INTEGER NULL, customer VARCHAR(150) NOT NULL,
+                    users INTEGER NOT NULL, terminals INTEGER NOT NULL, named INTEGER NOT NULL DEFAULT 0, expires DATE NULL, install VARCHAR(20) NULL,
+                    note VARCHAR(200) NULL, lic_key $txt NOT NULL)",
+            ],
         ];
     }
 
     public static function migrate(Db $db): void
+    {
+        Tenant::unguarded(static fn() => self::run($db));
+    }
+
+    private static function run(Db $db): void
     {
         try {
             $current = (int) $db->value("SELECT v FROM settings WHERE k = '_schema'");
@@ -184,13 +203,98 @@ final class Schema
             }
             $db->tx(function (Db $db) use ($statements, $n) {
                 foreach ($statements as $sql) {
+                    if (is_array($sql)) {
+                        $sql($db);
+                        continue;
+                    }
                     if ($db->driver === 'mysql' && preg_match('/^\s*CREATE TABLE/i', $sql)) {
                         $sql .= ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
                     }
                     $db->pdo->exec($sql);
                 }
-                $db->upsert('settings', ['k' => '_schema', 'v' => (string) $n], ['k']);
+                // Έκδοση σχήματος: κοινή για όλα τα tenants (tenant_id 0 μετά το migration 16)
+                $db->pdo->prepare("DELETE FROM settings WHERE k = '_schema'")->execute();
+                $n >= 16
+                    ? $db->pdo->prepare("INSERT INTO settings (tenant_id, k, v) VALUES (0, '_schema', ?)")->execute([(string) $n])
+                    : $db->pdo->prepare("INSERT INTO settings (k, v) VALUES ('_schema', ?)")->execute([(string) $n]);
             });
         }
+    }
+
+    /**
+     * Migration 16: στήλη tenant_id σε κάθε πίνακα πελάτη (υπάρχοντα δεδομένα → tenant 1) και μοναδικότητα ανά tenant.
+     * Ο tenant 1 γίνεται ο super admin tenant (διαχείριση tenants και έκδοση αδειών).
+     */
+    public static function tenantize(Db $db): void
+    {
+        // πίνακας => [αλλαγή ορισμού στήλης (SQLite), νέο κλειδί]
+        $keys = [
+            'settings' => ['k VARCHAR(100) PRIMARY KEY', 'k VARCHAR(100) NOT NULL', 'PRIMARY KEY (tenant_id, k)'],
+            'users' => ['username VARCHAR(60) NOT NULL UNIQUE', 'username VARCHAR(60) NOT NULL', 'UNIQUE (tenant_id, username)'],
+            'orders' => ['findoc BIGINT PRIMARY KEY', 'findoc BIGINT NOT NULL', 'PRIMARY KEY (tenant_id, findoc)'],
+            'order_lines' => ['UNIQUE (findoc, mtrlines)', 'UNIQUE (tenant_id, findoc, mtrlines)', null],
+            'stock' => ['mtrl BIGINT PRIMARY KEY', 'mtrl BIGINT NOT NULL', 'PRIMARY KEY (tenant_id, mtrl)'],
+            'batches' => ['code VARCHAR(30) NOT NULL UNIQUE', 'code VARCHAR(30) NOT NULL', 'UNIQUE (tenant_id, code)'],
+            'roles' => ['code VARCHAR(30) PRIMARY KEY', 'code VARCHAR(30) NOT NULL', 'PRIMARY KEY (tenant_id, code)'],
+            'terminals' => ['device VARCHAR(64) NOT NULL UNIQUE', 'device VARCHAR(64) NOT NULL', 'UNIQUE (tenant_id, device)'],
+        ];
+        foreach (Tenant::SCOPED as $t) {
+            $k = $keys[$t] ?? null;
+            if ($db->driver === 'mysql') {
+                $db->pdo->exec("ALTER TABLE $t ADD COLUMN tenant_id INT NOT NULL DEFAULT 1 FIRST");
+                if ($k) {
+                    $pk = str_starts_with((string) ($k[2] ?? $k[1]), 'PRIMARY');
+                    $alter = [];
+                    foreach ($db->all("SHOW INDEX FROM $t WHERE Non_unique = 0") as $ix) {
+                        $name = $ix['Key_name'];
+                        if ($name === 'PRIMARY' ? $pk : true) {
+                            $alter[$name] = $name === 'PRIMARY' ? 'DROP PRIMARY KEY' : "DROP INDEX `$name`";
+                        }
+                    }
+                    $new = $k[2] ?? $k[1];
+                    $alter[] = $pk ? 'ADD ' . $new : 'ADD ' . preg_replace('/^UNIQUE/', 'UNIQUE KEY ux_' . $t . '_tenant', $new);
+                    $db->pdo->exec("ALTER TABLE $t " . implode(', ', array_values($alter)));
+                }
+            } elseif ($k) {
+                // SQLite: ανακατασκευή πίνακα με νέο ορισμό
+                $create = (string) $db->value("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", [$t]);
+                $idx = $db->column("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL", [$t]);
+                if (!str_contains($create, $k[0])) {
+                    throw new \RuntimeException("Migration 16: δεν βρέθηκε ο ορισμός «{$k[0]}» στον πίνακα $t.");
+                }
+                $create = str_replace($k[0], $k[1], $create);
+                $create = (string) preg_replace('/^(CREATE TABLE\s+"?' . $t . '"?\s*\()/i', '$1tenant_id INTEGER NOT NULL DEFAULT 1, ', $create);
+                if ($k[2]) {
+                    $create = (string) preg_replace('/\)\s*$/', ', ' . $k[2] . ')', $create);
+                }
+                $cols = implode(', ', array_column($db->all("PRAGMA table_info($t)"), 'name'));
+                $db->pdo->exec("ALTER TABLE $t RENAME TO {$t}__old");
+                $db->pdo->exec($create);
+                $db->pdo->exec("INSERT INTO $t ($cols) SELECT $cols FROM {$t}__old");
+                $db->pdo->exec("DROP TABLE {$t}__old");
+                foreach ($idx as $sql) {
+                    $db->pdo->exec($sql);
+                }
+            } else {
+                $db->pdo->exec("ALTER TABLE $t ADD COLUMN tenant_id INTEGER NOT NULL DEFAULT 1");
+            }
+            if (!$k) {
+                $db->pdo->exec("CREATE INDEX ix_{$t}_tenant ON $t (tenant_id)");
+            }
+        }
+        // Ευρετήρια συχνών αναζητήσεων με πρώτο το tenant
+        foreach (['ix_orders_status' => 'orders (tenant_id, status, fifo_rank)', 'ix_lines_item' => 'order_lines (tenant_id, item_code)',
+            'ix_lines_mtrl' => 'order_lines (tenant_id, mtrl)', 'ix_events_at' => 'events (tenant_id, at)', 'ix_orders_batch' => 'orders (tenant_id, batch_id)'] as $name => $def) {
+            $db->pdo->exec($db->driver === 'mysql' ? 'DROP INDEX ' . $name . ' ON ' . strtok($def, ' ') : 'DROP INDEX ' . $name);
+            $db->pdo->exec("CREATE INDEX $name ON $def");
+        }
+        $name = '';
+        try {
+            $v = $db->pdo->query("SELECT v FROM settings WHERE k = 'app.company_name'")->fetchColumn();
+            $name = $v ? (string) json_decode((string) $v, true) : '';
+        } catch (\Throwable) {
+        }
+        $st = $db->pdo->prepare('INSERT INTO tenants (id, code, name, active, is_super, created_at, created_by) VALUES (1, ?, ?, 1, 1, ?, ?)');
+        $st->execute(['main', $name !== '' ? $name : 'Κύρια εταιρεία', date('Y-m-d H:i:s'), 'migration']);
     }
 }

@@ -55,6 +55,12 @@ final class License
         return self::$cache = $info;
     }
 
+    /** Δημόσιο κλειδί επαλήθευσης (bytes). */
+    public static function publicKey(): string
+    {
+        return base64_decode(self::PUBLIC_KEY);
+    }
+
     /** Επαλήθευση κλειδιού· επιστρέφει τα δεδομένα ή πετά εξαίρεση. */
     public static function verify(string $key): array
     {
@@ -80,7 +86,9 @@ final class License
     public static function installId(): string
     {
         $k = Crypto::keyMaterial();
-        return strtoupper(implode('-', str_split(substr(hash('sha256', 'mys-install|' . $k), 0, 16), 4)));
+        // Ο tenant 1 κρατά το αρχικό Install ID (υπάρχουσες άδειες)· οι υπόλοιποι έχουν δικό τους
+        $t = Tenant::id();
+        return strtoupper(implode('-', str_split(substr(hash('sha256', 'mys-install|' . $k . ($t > 1 ? '|tenant|' . $t : '')), 0, 16), 4)));
     }
 
     public static function reset(): void

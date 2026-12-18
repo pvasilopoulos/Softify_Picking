@@ -51,6 +51,18 @@ register_shutdown_function(static function () use ($t0) {
     }
 });
 try {
+    // Εταιρεία (tenant) της συνεδρίας· πριν τη σύνδεση: η εταιρεία που θυμάται η συσκευή (ή η κύρια)
+    $tid = (int) ($_SESSION['tid'] ?? 0);
+    if ($tid === 0 && !empty($_COOKIE['mys_co'])) {
+        $tid = (int) (\App\Core\Tenant::byCode((string) $_COOKIE['mys_co'])['id'] ?? 0);
+    }
+    \App\Core\Tenant::set($tid ?: 1);
+    $tr = \App\Core\Tenant::row();
+    if (!$tr || !(int) $tr['active']) {
+        // απενεργοποιημένη / διαγραμμένη εταιρεία: αποσύνδεση
+        $_SESSION = [];
+        \App\Core\Tenant::set(1);
+    }
     Installer::ensure();
     $r = new Router();
     require ROOT . '/app/routes.php';

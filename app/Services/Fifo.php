@@ -58,7 +58,7 @@ final class Fifo
         $rule = self::rule();
         $db = App::db();
         $left = $stock = [];
-        foreach ($db->all('SELECT mtrl, qty FROM stock') as $s) {
+        foreach ($db->all('SELECT mtrl, qty FROM stock WHERE tenant_id = {T}') as $s) {
             $start = max(0.0, (float) $s['qty'] - $rule['reserve']);
             $stock[(int) $s['mtrl']] = ['qty' => (float) $s['qty'], 'start' => $start];
             $left[(int) $s['mtrl']] = $start;
@@ -72,12 +72,12 @@ final class Fifo
             default       => '',
         };
         $orders = $db->all("SELECT o.findoc, o.fincode, o.status, o.packed_at, o.priority, o.trndate, o.customer_name,
-                                   (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS pcs
-                              FROM orders o WHERE o.status IN ('open', 'batched')
+                                   (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pcs
+                              FROM orders o WHERE o.tenant_id = {T} AND o.status IN ('open', 'batched')
                              ORDER BY $first, $sort COALESCE(o.trndate, ''), o.findoc");
         $lines = [];
-        foreach ($db->all("SELECT l.id, l.findoc, l.mtrl, l.qty_open FROM order_lines l JOIN orders o ON o.findoc = l.findoc
-                            WHERE o.status IN ('open', 'batched') ORDER BY l.findoc, l.linenum") as $l) {
+        foreach ($db->all("SELECT l.id, l.findoc, l.mtrl, l.qty_open FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc
+                            WHERE l.tenant_id = {T} AND o.status IN ('open', 'batched') ORDER BY l.findoc, l.linenum") as $l) {
             $lines[$l['findoc']][] = $l;
         }
         $rank = $step = 0;

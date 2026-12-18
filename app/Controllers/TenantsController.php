@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Core\LicenseIssuer;
+use App\Services\Tenants;
+
+/** Εταιρείες (tenants) — μόνο ο super admin. */
+final class TenantsController
+{
+    private static function guard(): void
+    {
+        if (!Tenants::allowed()) {
+            abort(403, 'Η διαχείριση εταιρειών γίνεται μόνο από την εταιρεία super admin.');
+        }
+    }
+
+    public function index(): string
+    {
+        self::guard();
+        $old = $_SESSION['tenant_old'] ?? [];
+        unset($_SESSION['tenant_old']);
+        $issued = $_SESSION['tenant_issued'] ?? null;
+        unset($_SESSION['tenant_issued']);
+        return view('tenants/index', ['title' => 'Εταιρείες', 'nav' => 'tenants', 'tenants' => Tenants::overview(), 'old' => $old, 'issued' => $issued,
+            'issuer' => ['available' => LicenseIssuer::available(), 'unlocked' => LicenseIssuer::unlocked(), 'minutes' => LicenseIssuer::minutesLeft()]]);
+    }
+
+    public function create(): never
+    {
+        self::guard();
+        $in = array_intersect_key($_POST, array_flip(['code', 'name', 'admin_user', 'admin_name', 'admin_password', 'note']));
+        $r = Tenants::create($in);
+        if (!$r['ok']) {
+            unset($in['admin_password']);
+            $_SESSION['tenant_old'] = $in;
+            flash('error', $r['error']);
+            redirect('/tenants#new');
+        }
+        flash('success', 'Η εταιρεία δημιουργήθηκε. Ο διαχειριστής της συνδέεται με κωδικό εταιρείας «' . $in['code'] . '» και αλλάζει κωδικό στην πρώτη σύνδεση.');
+        redirect('/tenants#t' . $r['id']);
+    }
+
+    public function update(string $id): never
+    {
+        self::guard();
+        $in = array_intersect_key($_POST, array_flip(['code', 'name', 'note', 'active']));
+        if (!isset($in['active']) && input('toggle') === null) {
+            $in['active'] = 0;
+        }
+        if (input('toggle') !== null) {
+            $in = ['active' => (int) input('toggle')] + (\App\Core\Tenant::find((int) $id) ?? []);
+        }
+        $err = Tenants::update((int) $id, $in);
+        flash($err ? 'error' : 'success', $err ?? 'Αποθηκεύτηκε.');
+        redirect('/tenants#t' . (int) $id);
+    }
+
+    public function license(string $id): never
+    {
+        self::guard();
+        $r = Tenants::license((int) $id, $_POST);
+        if (!$r['ok']) {
+            flash('error', $r['error']);
+        } else {
+            $_SESSION['tenant_issued'] = ['id' => (int) $id, 'key' => $r['key']];
+            flash('success', 'Η άδεια εκδόθηκε και εγκαταστάθηκε στην εταιρεία.');
+        }
+        redirect('/tenants#t' . (int) $id);
+    }
+}

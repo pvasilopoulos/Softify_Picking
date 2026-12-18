@@ -82,12 +82,12 @@ final class Execute
     public function check(int $findoc, string $code): array
     {
         $db = App::db();
-        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
         $code = trim($code);
         $belongs = false;
-        foreach ($db->all('SELECT * FROM order_lines WHERE findoc = ? AND (barcode = ? OR item_code = ?) ORDER BY linenum', [$findoc, $code, $code]) as $l) {
+        foreach ($db->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND (barcode = ? OR item_code = ?) ORDER BY linenum', [$findoc, $code, $code]) as $l) {
             if ((float) $l['qty_checked'] < self::qty($o, $l)) {
-                $db->run('UPDATE order_lines SET qty_checked = qty_checked + 1 WHERE id = ?', [$l['id']]);
+                $db->run('UPDATE order_lines SET qty_checked = qty_checked + 1 WHERE tenant_id = {T} AND id = ?', [$l['id']]);
                 return ['ok' => true, 'line' => (int) $l['id'], 'message' => trim($l['item_name'] . ' · ' . $l['color'] . ' · ' . $l['size'], ' ·')];
             }
             $belongs = true;
@@ -115,7 +115,7 @@ final class Execute
     public function pack(int $findoc, array $opts = []): array
     {
         $db = App::db();
-        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
         if ($o['status'] === 'executed' || !empty($o['packed_at'])) {
             return ['ok' => true, 'packed' => true, 'doc' => $o['erp_doc'], 'voucher' => (new Vouchers())->active($findoc), 'print' => self::printUrls($findoc, false)];
         }
@@ -125,7 +125,7 @@ final class Execute
         if (self::reserveMode() === 'strict') {
             $this->assertReserved($o);
         }
-        $lines = $db->all('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum', [$findoc]);
+        $lines = $db->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? ORDER BY linenum', [$findoc]);
         if (self::requireCheck()) {
             foreach ($lines as $l) {
                 if ((float) $l['qty_checked'] < self::qty($o, $l)) {
@@ -169,7 +169,7 @@ final class Execute
     public function setCarrier(int $findoc, string $code): ?string
     {
         $db = App::db();
-        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
         if ((new Vouchers())->active($findoc)) {
             throw new \RuntimeException('Υπάρχει ενεργό voucher: ακυρώστε το πρώτα για να αλλάξετε μεταφορέα.');
         }
@@ -191,11 +191,11 @@ final class Execute
         (new Fifo())->run();
         $db = App::db();
         $short = [];
-        foreach ($db->all('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum', [$o['findoc']]) as $l) {
+        foreach ($db->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? ORDER BY linenum', [$o['findoc']]) as $l) {
             $need = self::qty($o, $l);
             if ($need > 0 && (float) $l['qty_alloc'] + 0.0001 < $need) {
-                $by = $db->column("SELECT DISTINCT o.fincode FROM order_lines x JOIN orders o ON o.findoc = x.findoc
-                                    WHERE x.mtrl = ? AND x.qty_alloc > 0 AND o.findoc <> ? AND o.status IN ('open', 'batched') ORDER BY o.fifo_rank LIMIT 3", [$l['mtrl'], $o['findoc']]);
+                $by = $db->column("SELECT DISTINCT o.fincode FROM order_lines x JOIN orders o ON o.tenant_id = {T} AND o.findoc = x.findoc
+                                    WHERE x.tenant_id = {T} AND x.mtrl = ? AND x.qty_alloc > 0 AND o.findoc <> ? AND o.status IN ('open', 'batched') ORDER BY o.fifo_rank LIMIT 3", [$l['mtrl'], $o['findoc']]);
                 $short[] = trim($l['item_name'] . ' ' . trim(($l['color'] ?? '') . ' ' . ($l['size'] ?? ''))) . ($by ? ' (δεσμευμένο: ' . implode(', ', $by) . ')' : ' (χωρίς απόθεμα)');
             }
         }
@@ -208,17 +208,17 @@ final class Execute
     public function convert(int $findoc): array
     {
         $db = App::db();
-        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
+        $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
         if ($o['status'] === 'executed') {
             return ['ok' => true, 'doc' => (string) $o['erp_doc'], 'voucher' => (new Vouchers())->active($findoc), 'print' => self::printUrls($findoc, true)];
         }
         if (empty($o['packed_at'])) {
             throw new \RuntimeException('Η παραγγελία δεν έχει συσκευαστεί.');
         }
-        if ($db->value("SELECT 1 FROM outbox WHERE findoc = ? AND kind = 'execute' AND status IN ('sending', 'uncertain')", [$findoc])) {
+        if ($db->value("SELECT 1 FROM outbox WHERE tenant_id = {T} AND findoc = ? AND kind = 'execute' AND status IN ('sending', 'uncertain')", [$findoc])) {
             throw new \RuntimeException('Υπάρχει αποστολή σε εξέλιξη ή προς έλεγχο για αυτή την παραγγελία (οθόνη SoftOne).');
         }
-        $lines = $db->all('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum', [$findoc]);
+        $lines = $db->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? ORDER BY linenum', [$findoc]);
         $voucher = (new Vouchers())->active($findoc);
         $payload = $this->payload($o, $lines, $voucher);
         if (!$payload['ITELINES']) {

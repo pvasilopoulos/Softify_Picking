@@ -13,8 +13,8 @@ final class PrintController
     private function order(int $findoc): array
     {
         $db = App::db();
-        $o = $db->one('SELECT * FROM orders WHERE findoc = ?', [$findoc]) ?? abort(404);
-        $o['lines'] = $db->all('SELECT * FROM order_lines WHERE findoc = ? ORDER BY linenum', [$findoc]);
+        $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? abort(404);
+        $o['lines'] = $db->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? ORDER BY linenum', [$findoc]);
         $o['v'] = (new Vouchers())->active($findoc);
         $o['carrier_name'] = $o['v'] ? Carriers::name($o['v']['carrier']) : ($o['courier_name'] ?: '—');
         return $o;
@@ -60,7 +60,7 @@ final class PrintController
 
     public function batchLabels(string $id): string
     {
-        $ids = App::db()->column("SELECT findoc FROM orders WHERE batch_id = ? AND voucher IS NOT NULL ORDER BY tote", [(int) $id]);
+        $ids = App::db()->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? AND voucher IS NOT NULL ORDER BY tote", [(int) $id]);
         $orders = array_map(fn($f) => $this->order((int) $f), $ids);
         // Live voucher: ετικέτα του μεταφορέα (PDF) ανά παραγγελία· οι υπόλοιπες τυπώνονται εδώ μαζί
         $live = array_filter($orders, static fn($o) => ($o['v']['source'] ?? '') === 'live');
@@ -76,11 +76,11 @@ final class PrintController
     /** Παραστατικό SoftOne (απόδειξη / τιμολόγιο) σε PDF· κρατιέται τοπικά μετά την πρώτη λήψη. */
     public function doc(string $findoc): string
     {
-        $o = App::db()->one('SELECT findoc, fincode, status, erp_doc, erp_findoc FROM orders WHERE findoc = ?', [(int) $findoc]) ?? abort(404);
+        $o = App::db()->one('SELECT findoc, fincode, status, erp_doc, erp_findoc FROM orders WHERE tenant_id = {T} AND findoc = ?', [(int) $findoc]) ?? abort(404);
         if ($o['status'] !== 'executed' || !$o['erp_findoc']) {
             return $this->docError($o, $o['status'] !== 'executed' ? 'Η παραγγελία δεν έχει μετασχηματιστεί ακόμη στο SoftOne.' : 'Δεν είναι γνωστό το id του παραστατικού στο SoftOne.');
         }
-        $file = \ROOT . '/storage/docs/' . (int) $o['erp_findoc'] . '.pdf';
+        $file = \App\Core\Tenant::dir() . '/docs/' . (int) $o['erp_findoc'] . '.pdf';
         if (!is_file($file) || isset($_GET['fresh'])) {
             try {
                 $object = (string) (((array) App::config('soft1.execute'))['object'] ?? 'SALDOC') ?: 'SALDOC';

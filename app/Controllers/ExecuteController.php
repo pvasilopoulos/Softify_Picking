@@ -13,10 +13,10 @@ final class ExecuteController
     {
         $batches = App::db()->all(
             "SELECT b.*, u.name AS user_name,
-                    (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id) AS n_total,
-                    (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status = 'executed') AS n_done
-               FROM batches b LEFT JOIN users u ON u.id = b.user_id
-              WHERE b.status = 'open' OR b.closed_at >= ? ORDER BY b.status = 'open' DESC, b.id DESC LIMIT 40",
+                    (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = b.id) AS n_total,
+                    (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'executed') AS n_done
+               FROM batches b LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id
+              WHERE b.tenant_id = {T} AND (b.status = 'open' OR b.closed_at >= ?) ORDER BY b.status = 'open' DESC, b.id DESC LIMIT 40",
             [date('Y-m-d 00:00:00')],
         );
         return view('execute/index', ['title' => 'Εκτέλεση', 'nav' => 'execute', 'batches' => $batches,
@@ -29,29 +29,29 @@ final class ExecuteController
         if (Execute::reserveMode() === 'strict') {
             (new \App\Services\Fifo())->run();   // τρέχουσα δέσμευση για την οθόνη
         }
-        $b = $db->one('SELECT b.*, u.name AS user_name FROM batches b LEFT JOIN users u ON u.id = b.user_id WHERE b.id = ?', [(int) $id]) ?? abort(404);
-        $orders = $db->all('SELECT * FROM orders WHERE batch_id = ? ORDER BY tote', [$b['id']]);
+        $b = $db->one('SELECT b.*, u.name AS user_name FROM batches b LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id WHERE b.tenant_id = {T} AND b.id = ?', [(int) $id]) ?? abort(404);
+        $orders = $db->all('SELECT * FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote', [$b['id']]);
         $lines = [];
-        foreach ($db->all('SELECT l.* FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.batch_id = ? ORDER BY l.bin, l.item_code', [$b['id']]) as $l) {
+        foreach ($db->all('SELECT l.* FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = ? ORDER BY l.bin, l.item_code', [$b['id']]) as $l) {
             $lines[$l['findoc']][] = $l;
         }
         $jobs = [];
-        foreach ($db->all("SELECT findoc, status, last_error FROM outbox WHERE kind = 'execute' AND findoc IN (SELECT findoc FROM orders WHERE batch_id = ?) ORDER BY id", [$b['id']]) as $j) {
+        foreach ($db->all("SELECT findoc, status, last_error FROM outbox WHERE tenant_id = {T} AND kind = 'execute' AND findoc IN (SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ?) ORDER BY id", [$b['id']]) as $j) {
             $jobs[$j['findoc']] = $j;
         }
         // Ιστορικό ανά παραγγελία (voucher, εκτέλεση, σφάλματα, αλλαγές μεταφορέα)
         $history = [];
         $refs = array_map(static fn($o) => (string) $o['findoc'], $orders);
         if ($refs) {
-            foreach ($db->all('SELECT e.at, e.type, e.ref, e.data, u.name AS user FROM events e LEFT JOIN users u ON u.id = e.user_id
-                                WHERE e.ref IN (' . \App\Core\Db::in($refs) . ') ORDER BY e.id DESC', $refs) as $e) {
+            foreach ($db->all('SELECT e.at, e.type, e.ref, e.data, u.name AS user FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
+                                WHERE e.tenant_id = {T} AND e.ref IN (' . \App\Core\Db::in($refs) . ') ORDER BY e.id DESC', $refs) as $e) {
                 if (count($history[$e['ref']] ?? []) < 12) {
                     $history[$e['ref']][] = ['at' => $e['at'], 'type' => $e['type'], 'user' => $e['user'], 'data' => json_decode((string) $e['data'], true) ?: []];
                 }
             }
         }
         $vouchers = [];
-        foreach ($db->all("SELECT * FROM vouchers WHERE status = 'active' AND findoc IN (SELECT findoc FROM orders WHERE batch_id = ?)", [$b['id']]) as $v) {
+        foreach ($db->all("SELECT * FROM vouchers WHERE tenant_id = {T} AND status = 'active' AND findoc IN (SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ?)", [$b['id']]) as $v) {
             $vouchers[$v['findoc']] = $v;
         }
         return view('execute/batch', ['title' => 'Batch ' . $b['code'], 'nav' => 'execute', 'b' => $b, 'orders' => $orders, 'lines' => $lines, 'jobs' => $jobs,

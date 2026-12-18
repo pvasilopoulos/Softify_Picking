@@ -16,16 +16,16 @@ final class PickingController
         $p = can('batches.view_all') ? [] : [\App\Core\Auth::id()];
         $batches = App::db()->all(
             "SELECT b.*, u.name AS user_name,
-                    (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status = 'batched') AS n_orders,
-                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.batch_id = b.id AND o.status = 'batched') AS qty,
-                    (SELECT COALESCE(SUM(l.qty_picked + l.qty_short), 0) FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.batch_id = b.id AND o.status = 'batched') AS done
-               FROM batches b LEFT JOIN users u ON u.id = b.user_id WHERE b.status = 'open'$mine ORDER BY b.id DESC",
+                    (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS n_orders,
+                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS qty,
+                    (SELECT COALESCE(SUM(l.qty_picked + l.qty_short), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS done
+               FROM batches b LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id WHERE b.tenant_id = {T} AND b.status = 'open'$mine ORDER BY b.id DESC",
             $p,
         );
         $deleted = can('batches.restore') ? App::db()->all(
             "SELECT b.id, b.code, b.created_at, b.deleted_at, b.snapshot, u.name AS user_name, d.name AS deleted_name
-               FROM batches b LEFT JOIN users u ON u.id = b.user_id LEFT JOIN users d ON d.id = b.deleted_by
-              WHERE b.status = 'deleted' AND b.deleted_at >= ? ORDER BY b.deleted_at DESC",
+               FROM batches b LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id LEFT JOIN users d ON d.tenant_id = {T} AND d.id = b.deleted_by
+              WHERE b.tenant_id = {T} AND b.status = 'deleted' AND b.deleted_at >= ? ORDER BY b.deleted_at DESC",
             [date('Y-m-d H:i:s', strtotime('-30 days'))],
         ) : [];
         foreach ($deleted as &$d) {
@@ -65,7 +65,7 @@ final class PickingController
     /** Χωρίς «προβολή όλων» ο χρήστης χειρίζεται μόνο τα δικά του picking. */
     private function guard(int $id): void
     {
-        $owner = App::db()->value('SELECT user_id FROM batches WHERE id = ?', [$id]);
+        $owner = App::db()->value('SELECT user_id FROM batches WHERE tenant_id = {T} AND id = ?', [$id]);
         if (!can('batches.view_all') && $owner !== null && (int) $owner !== \App\Core\Auth::id()) {
             abort(403, 'Το picking ανήκει σε άλλο χρήστη.');
         }
@@ -112,8 +112,8 @@ final class PickingController
     {
         $s = (new Picking())->state((int) $id);
         $orders = App::db()->all("SELECT o.tote, o.fincode, o.findoc, o.customer_name, o.phone, o.payment_name, o.cod_amount, o.courier_code, o.courier_name, o.shipment_id, o.carrier, o.priority, o.comments,
-                                         (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS pieces
-                                    FROM orders o WHERE o.batch_id = ? AND o.status = 'batched' AND o.packed_at IS NULL ORDER BY o.tote", [(int) $id]);
+                                         (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pieces
+                                    FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = ? AND o.status = 'batched' AND o.packed_at IS NULL ORDER BY o.tote", [(int) $id]);
         $cfg = \App\Services\PickList::config();
         // Προσωρινή αλλαγή από την ίδια τη σελίδα (?group= / ?sort=) χωρίς αλλαγή ρυθμίσεων
         $group = (string) (input('group') ?: $cfg['group']);

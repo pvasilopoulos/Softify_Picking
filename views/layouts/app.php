@@ -4,10 +4,10 @@ use App\Core\Auth;
 
 $u = user();
 $db = App::db();
-$nOpen = (int) $db->value("SELECT COUNT(*) FROM orders WHERE status = 'open'");
-$nBatches = (int) $db->value("SELECT COUNT(*) FROM batches WHERE status = 'open'");
+$nOpen = (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open'");
+$nBatches = (int) $db->value("SELECT COUNT(*) FROM batches WHERE tenant_id = {T} AND status = 'open'");
 $nav = $nav ?? '';
-$problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE status IN ('failed','uncertain')");
+$problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND status IN ('failed','uncertain')");
 $items = [
     ['', [['dashboard', '/dashboard', 'home', 'Dashboard', can('dashboard.view'), null]]],
     ['Ροή εργασίας', [
@@ -25,7 +25,8 @@ $items = [
         ['roles', '/roles', 'shield', 'Ρόλοι & δικαιώματα', can('roles.manage'), null],
         ['sessions', '/sessions', 'monitor', 'Συνδέσεις', can('sessions.manage'), can('sessions.manage') ? (\App\Core\Sessions::usage()['users'] ?: null) : null],
         ['audit', '/audit', 'activity', 'Audit log', can('audit.view'), null],
-        ['license', '/license', 'key', 'Άδεια χρήσης', can('license.manage') || \App\Core\LicenseIssuer::allowed(), null],
+        ['license', '/license', 'key', 'Άδεια χρήσης', can('license.manage') || \App\Core\LicenseIssuer::eligible(), null],
+        ['tenants', '/tenants', 'users', 'Εταιρείες', \App\Services\Tenants::allowed(), null],
     ]],
 ];
 $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['name'])[1] ?? '', 0, 1)));

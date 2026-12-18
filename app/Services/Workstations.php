@@ -24,7 +24,7 @@ final class Workstations
 
     public static function all(): array
     {
-        return App::db()->all('SELECT * FROM workstations ORDER BY name');
+        return App::db()->all('SELECT * FROM workstations WHERE tenant_id = {T} ORDER BY name');
     }
 
     private static ?array $cur = null;
@@ -45,14 +45,14 @@ final class Workstations
         $db = App::db();
         $w = null;
         if ($id = (int) ($_COOKIE['ws'] ?? 0)) {
-            $w = $db->one('SELECT * FROM workstations WHERE id = ? AND active = 1', [$id]);
+            $w = $db->one('SELECT * FROM workstations WHERE tenant_id = {T} AND id = ? AND active = 1', [$id]);
         }
         if (!$w && self::detectOn() && ($ip = self::clientIp()) !== '') {
-            $w = $db->one('SELECT * FROM workstations WHERE ip = ? AND active = 1 ORDER BY id LIMIT 1', [$ip]);
+            $w = $db->one('SELECT * FROM workstations WHERE tenant_id = {T} AND ip = ? AND active = 1 ORDER BY id LIMIT 1', [$ip]);
             $w && self::remember((int) $w['id']);
         }
         if (!$w && ($u = Auth::user()) && !empty($u['workstation_id'])) {
-            $w = $db->one('SELECT * FROM workstations WHERE id = ? AND active = 1', [(int) $u['workstation_id']]);
+            $w = $db->one('SELECT * FROM workstations WHERE tenant_id = {T} AND id = ? AND active = 1', [(int) $u['workstation_id']]);
         }
         self::$cur = $w ?: [];
         self::$curKey = ($_COOKIE['ws'] ?? '') . '|' . (Auth::user()['id'] ?? '') . '|' . self::clientIp();
@@ -93,11 +93,11 @@ final class Workstations
         if ($host === '') {
             return ['ws' => self::current(), 'created' => false];
         }
-        $w = $db->one('SELECT * FROM workstations WHERE LOWER(hostname) = LOWER(?) AND active = 1 ORDER BY id LIMIT 1', [$host]);
+        $w = $db->one('SELECT * FROM workstations WHERE tenant_id = {T} AND LOWER(hostname) = LOWER(?) AND active = 1 ORDER BY id LIMIT 1', [$host]);
         $created = false;
         if (!$w && (bool) App::config('app.ws_autocreate', true)) {
             $id = $db->insert('workstations', ['name' => $host, 'method' => 'qz', 'hostname' => $host, 'ip' => $ip ?: null, 'active' => 1, 'created_at' => now()]);
-            $w = $db->one('SELECT * FROM workstations WHERE id = ?', [$id]);
+            $w = $db->one('SELECT * FROM workstations WHERE tenant_id = {T} AND id = ?', [$id]);
             $created = true;
             event('workstation_auto', (string) $id, ['hostname' => $host, 'ip' => $ip]);
         }
@@ -121,12 +121,12 @@ final class Workstations
             self::$cur = null;
             return null;
         }
-        if (!$db->one('SELECT id FROM workstations WHERE id = ?', [$id])) {
+        if (!$db->one('SELECT id FROM workstations WHERE tenant_id = {T} AND id = ?', [$id])) {
             return null;
         }
         $host = mb_substr(trim($hostname), 0, 120);
         if ($host !== '') {
-            $db->run('UPDATE workstations SET hostname = NULL WHERE LOWER(hostname) = LOWER(?) AND id <> ?', [$host, $id]);
+            $db->run('UPDATE workstations SET hostname = NULL WHERE tenant_id = {T} AND LOWER(hostname) = LOWER(?) AND id <> ?', [$host, $id]);
             $db->update('workstations', ['hostname' => $host], 'id = ?', [$id]);
         }
         $db->update('workstations', ['ip' => self::clientIp() ?: null, 'last_seen' => now(), 'last_user' => Auth::user()['username'] ?? null], 'id = ?', [$id]);

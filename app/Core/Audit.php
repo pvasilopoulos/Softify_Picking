@@ -96,8 +96,8 @@ final class Audit
             return;
         }
         Settings::setMeta('audit_pruned', date('Y-m-d'));
-        App::db()->run('DELETE FROM events WHERE at < ?', [date('Y-m-d H:i:s', strtotime("-$days days"))]);
-        App::db()->run('DELETE FROM user_sessions WHERE ended_at IS NOT NULL AND ended_at < ?', [date('Y-m-d H:i:s', strtotime("-$days days"))]);
+        App::db()->run('DELETE FROM events WHERE tenant_id = {T} AND at < ?', [date('Y-m-d H:i:s', strtotime("-$days days"))]);
+        App::db()->run('DELETE FROM user_sessions WHERE tenant_id = {T} AND ended_at IS NOT NULL AND ended_at < ?', [date('Y-m-d H:i:s', strtotime("-$days days"))]);
     }
 
     public static function ip(): ?string

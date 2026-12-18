@@ -36,7 +36,7 @@ final class DemoClient implements Client
 
     private function stateFile(): string
     {
-        return ROOT . '/storage/demo-soft1.json';
+        return \App\Core\Tenant::dir() . '/demo-soft1.json';
     }
 
     private function state(): array
@@ -47,6 +47,7 @@ final class DemoClient implements Client
 
     private function save(array $s): void
     {
+        is_dir(dirname($this->stateFile())) || @mkdir(dirname($this->stateFile()), 0775, true);
         file_put_contents($this->stateFile(), json_encode($s), LOCK_EX);
     }
 

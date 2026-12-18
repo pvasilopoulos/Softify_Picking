@@ -158,7 +158,7 @@ final class Carriers
     /** PDF ετικετών του μεταφορέα για ένα voucher, με cache στο storage/labels. */
     public static function labelPdfs(array $v): array
     {
-        $dir = \ROOT . '/storage/labels';
+        $dir = \App\Core\Tenant::dir() . '/labels';
         $base = $dir . '/' . preg_replace('/[^\w\-]/', '_', $v['carrier'] . '_' . $v['number']);
         $files = glob($base . '_*.pdf') ?: [];
         if ($files) {

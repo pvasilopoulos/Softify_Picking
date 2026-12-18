@@ -4,10 +4,13 @@ declare(strict_types=1);
 namespace App\Core;
 
 /**
- * Έκδοση αδειών μέσα από τη σελίδα «Άδεια χρήσης» — ΜΟΝΟ στον υπολογιστή του εκδότη.
- * Χρησιμοποιεί τον φάκελο «MYS Licensing» (ιδιωτικό κλειδί + lib.php), που ΔΕΝ είναι μέρος της εφαρμογής:
- * σε server πελάτη δεν υπάρχει, άρα η ενότητα δεν εμφανίζεται καν.
- * Πρόσβαση: ρόλος Διαχειριστή + κωδικός super admin (κοινός με τη σελίδα start-web.cmd), ξεκλείδωμα για 15′.
+ * Έκδοση αδειών — μόνο ο Διαχειριστής του super admin tenant (δικαίωμα license.issue).
+ *
+ * Το ιδιωτικό κλειδί υπογραφής βρίσκεται σε ένα από τα δύο:
+ *  1. Φάκελος «MYS Licensing» (private.key) στον υπολογιστή του εκδότη, με κωδικό super admin στο admin.json.
+ *  2. Θησαυροφυλάκιο στον server (storage/license-vault.json): το κλειδί ΚΡΥΠΤΟΓΡΑΦΗΜΕΝΟ με κλειδί που παράγεται
+ *     (Argon2id) από τη φράση έκδοσης. Χωρίς τη φράση, το αρχείο δεν αρκεί για να βγει άδεια· η φράση δεν αποθηκεύεται.
+ *     Κατά το ξεκλείδωμα κρατιέται στη συνεδρία μόνο το παραγόμενο κλειδί, για 15′.
  */
 final class LicenseIssuer
 {
@@ -20,26 +23,51 @@ final class LicenseIssuer
         return rtrim((string) (App::config('app.license_issuer') ?: dirname(ROOT) . '/MYS Licensing'), '/\\');
     }
 
-    /** Υπάρχει εκδότης σε αυτόν τον υπολογιστή; */
-    public static function available(): bool
+    public static function vaultFile(): string
     {
-        return is_file(self::dir() . '/private.key') && is_file(self::dir() . '/lib.php');
+        return ROOT . '/storage/license-vault.json';
     }
 
-    /** Δικαίωμα «Έκδοση αδειών» σε υπολογιστή με εκδότη. */
+    /** Φάκελος εκδότη (υπολογιστής εκδότη). */
+    public static function folderMode(): bool
+    {
+        return is_file(self::dir() . '/private.key');
+    }
+
+    public static function vaultMode(): bool
+    {
+        return !self::folderMode() && is_file(self::vaultFile());
+    }
+
+    /** Υπάρχει κλειδί υπογραφής σε αυτή την εγκατάσταση; */
+    public static function available(): bool
+    {
+        return self::folderMode() || is_file(self::vaultFile());
+    }
+
+    /** Ο τρέχων χρήστης μπορεί να διαχειριστεί την έκδοση (super admin tenant + δικαίωμα). */
+    public static function eligible(): bool
+    {
+        return Tenant::isSuper() && Auth::can('license.issue');
+    }
+
+    /** Δικαίωμα «Έκδοση αδειών» με διαθέσιμο κλειδί. */
     public static function allowed(): bool
     {
-        return self::available() && Auth::can('license.issue');
+        return self::available() && self::eligible();
     }
 
     public static function hasPassword(): bool
     {
-        return is_file(self::dir() . '/admin.json');
+        return self::vaultMode() || is_file(self::dir() . '/admin.json');
     }
 
     public static function unlocked(): bool
     {
-        return self::allowed() && time() - (int) ($_SESSION['lic_unlock'] ?? 0) < self::UNLOCK_SEC;
+        if (!self::allowed() || time() - (int) ($_SESSION['lic_unlock'] ?? 0) >= self::UNLOCK_SEC) {
+            return false;
+        }
+        return !self::vaultMode() || !empty($_SESSION['lic_vk']);
     }
 
     public static function minutesLeft(): int
@@ -47,9 +75,98 @@ final class LicenseIssuer
         return max(0, (int) ceil((self::UNLOCK_SEC - (time() - (int) ($_SESSION['lic_unlock'] ?? 0))) / 60));
     }
 
-    /** Πρώτος ορισμός κωδικού super admin (αν δεν έχει οριστεί ούτε από τη σελίδα start-web.cmd). */
+    /* ---------------- Θησαυροφυλάκιο στον server ---------------- */
+
+    /** Πρόβλημα στη φράση έκδοσης (null = εντάξει). */
+    public static function passphraseProblem(string $pw, string $pw2): ?string
+    {
+        if (mb_strlen($pw) < 14 || !preg_match('/\pL/u', $pw) || !preg_match('/\d/', $pw)) {
+            return 'Η φράση έκδοσης πρέπει να έχει τουλάχιστον 14 χαρακτήρες με γράμματα και αριθμούς.';
+        }
+        if ($pw !== $pw2) {
+            return 'Η επιβεβαίωση της φράσης δεν ταιριάζει.';
+        }
+        return null;
+    }
+
+    /**
+     * Ενεργοποίηση έκδοσης αδειών στον server: το περιεχόμενο του private.key κρυπτογραφείται με τη φράση έκδοσης.
+     * Δεν αποθηκεύεται τίποτα σε καθαρή μορφή.
+     */
+    public static function createVault(string $privateKey, string $pw, string $pw2): ?string
+    {
+        if (!self::eligible()) {
+            return 'Μόνο ο Διαχειριστής της εταιρείας super admin.';
+        }
+        if (self::available()) {
+            return 'Η έκδοση αδειών είναι ήδη ενεργή σε αυτόν τον server.';
+        }
+        $kp = base64_decode(trim($privateKey), true);
+        if ($kp === false || strlen($kp) !== SODIUM_CRYPTO_SIGN_KEYPAIRBYTES) {
+            return 'Το κλειδί δεν έχει τη μορφή του αρχείου private.key (ανοίξτε το με Σημειωματάριο και επικολλήστε όλο το περιεχόμενο).';
+        }
+        if (!hash_equals(License::publicKey(), sodium_crypto_sign_publickey($kp))) {
+            sodium_memzero($kp);
+            return 'Το κλειδί δεν αντιστοιχεί στο δημόσιο κλειδί της εφαρμογής (άλλος εκδότης).';
+        }
+        if ($e = self::passphraseProblem($pw, $pw2)) {
+            sodium_memzero($kp);
+            return $e;
+        }
+        $salt = random_bytes(SODIUM_CRYPTO_PWHASH_SALTBYTES);
+        $ops = SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE;
+        $mem = SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE * 2;
+        $k = sodium_crypto_pwhash(SODIUM_CRYPTO_SECRETBOX_KEYBYTES, $pw, $salt, $ops, $mem, SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13);
+        $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $box = sodium_crypto_secretbox($kp, $nonce, $k);
+        sodium_memzero($kp);
+        $json = json_encode(['v' => 1, 'alg' => 'argon2id+xsalsa20poly1305', 'ops' => $ops, 'mem' => $mem, 'salt' => base64_encode($salt),
+            'nonce' => base64_encode($nonce), 'box' => base64_encode($box), 'created' => date('c'), 'by' => Auth::user()['username'] ?? null]);
+        if (@file_put_contents(self::vaultFile(), $json, LOCK_EX) === false) {
+            return 'Δεν ήταν δυνατή η εγγραφή στο storage/.';
+        }
+        @chmod(self::vaultFile(), 0600);
+        $_SESSION['lic_vk'] = base64_encode($k);
+        $_SESSION['lic_unlock'] = time();
+        Audit::log('license.vault_create', null, [], 'Ενεργοποίηση έκδοσης αδειών στον server (κρυπτογραφημένο κλειδί)', 'security', 'security');
+        return null;
+    }
+
+    /** Αφαίρεση του κλειδιού από τον server. */
+    public static function removeVault(): void
+    {
+        if (is_file(self::vaultFile())) {
+            $len = (int) filesize(self::vaultFile());
+            @file_put_contents(self::vaultFile(), str_repeat("\0", max(1, $len)));
+            @unlink(self::vaultFile());
+        }
+        self::lock();
+        Audit::log('license.vault_remove', null, [], 'Αφαίρεση κλειδιού έκδοσης αδειών από τον server', 'security', 'security');
+    }
+
+    private static function vault(): array
+    {
+        return (array) json_decode((string) @file_get_contents(self::vaultFile()), true);
+    }
+
+    private static function openVault(string $k): ?string
+    {
+        if (strlen($k) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) {
+            return null;
+        }
+        $v = self::vault();
+        $kp = sodium_crypto_secretbox_open((string) base64_decode((string) ($v['box'] ?? '')), (string) base64_decode((string) ($v['nonce'] ?? '')), $k);
+        return $kp === false ? null : $kp;
+    }
+
+    /* ---------------- Ξεκλείδωμα ---------------- */
+
+    /** Πρώτος ορισμός κωδικού super admin στον φάκελο εκδότη. */
     public static function setup(string $pw, string $pw2): ?string
     {
+        if (!self::folderMode()) {
+            return 'Δεν υπάρχει φάκελος εκδότη.';
+        }
         if (self::hasPassword()) {
             return 'Ο κωδικός super admin έχει ήδη οριστεί.';
         }
@@ -65,64 +182,158 @@ final class LicenseIssuer
         return null;
     }
 
+    private static function stateFile(): string
+    {
+        return self::folderMode() ? self::dir() . '/state.json' : ROOT . '/storage/license-vault.state.json';
+    }
+
     public static function unlock(string $pw): ?string
     {
-        $stateFile = self::dir() . '/state.json';
+        $stateFile = self::stateFile();
         $st = is_file($stateFile) ? (array) json_decode((string) file_get_contents($stateFile), true) : [];
         if (($st['locked_until'] ?? 0) > time()) {
             return 'Πολλές λάθος προσπάθειες. Δοκιμάστε μετά τις ' . date('H:i', (int) $st['locked_until']) . '.';
         }
-        $admin = (array) json_decode((string) @file_get_contents(self::dir() . '/admin.json'), true);
-        if (!empty($admin['hash']) && password_verify($pw, (string) $admin['hash'])) {
+        $ok = false;
+        if (self::vaultMode()) {
+            $v = self::vault();
+            $k = sodium_crypto_pwhash(SODIUM_CRYPTO_SECRETBOX_KEYBYTES, $pw, (string) base64_decode((string) ($v['salt'] ?? '')),
+                (int) ($v['ops'] ?? SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE), (int) ($v['mem'] ?? SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE), SODIUM_CRYPTO_PWHASH_ALG_ARGON2ID13);
+            $kp = self::openVault($k);
+            if ($kp !== null) {
+                sodium_memzero($kp);
+                $_SESSION['lic_vk'] = base64_encode($k);
+                $ok = true;
+            }
+        } else {
+            $admin = (array) json_decode((string) @file_get_contents(self::dir() . '/admin.json'), true);
+            $ok = !empty($admin['hash']) && password_verify($pw, (string) $admin['hash']);
+        }
+        if ($ok) {
             file_put_contents($stateFile, json_encode(['fails' => 0]), LOCK_EX);
             $_SESSION['lic_unlock'] = time();
-            Audit::log('license.issuer_unlock', null, [], 'Ξεκλείδωμα έκδοσης αδειών (super admin)', 'security', 'security');
+            Audit::log('license.issuer_unlock', null, ['mode' => self::vaultMode() ? 'server' : 'folder'], 'Ξεκλείδωμα έκδοσης αδειών (super admin)', 'security', 'security');
             return null;
         }
         $fails = (int) ($st['fails'] ?? 0) + 1;
         file_put_contents($stateFile, json_encode($fails >= self::MAX_FAILS ? ['fails' => 0, 'locked_until' => time() + self::LOCK_SEC] : ['fails' => $fails]), LOCK_EX);
-        Audit::log('license.issuer_failed', null, ['fails' => $fails], 'Λάθος κωδικός super admin', 'security', 'security');
+        Audit::log('license.issuer_failed', null, ['fails' => $fails], 'Λάθος κωδικός έκδοσης αδειών', 'security', 'security');
         usleep(random_int(300000, 600000));
-        return 'Λάθος κωδικός super admin.';
+        return self::vaultMode() ? 'Λάθος φράση έκδοσης.' : 'Λάθος κωδικός super admin.';
     }
 
     public static function lock(): void
     {
-        unset($_SESSION['lic_unlock']);
+        unset($_SESSION['lic_unlock'], $_SESSION['lic_vk']);
     }
 
-    private static function lib(): void
+    /* ---------------- Υπογραφή ---------------- */
+
+    private static function keypair(): string
     {
-        if (!function_exists('lic_issue')) {
-            require_once self::dir() . '/lib.php';
+        if (!self::unlocked()) {
+            throw new \RuntimeException('Η έκδοση αδειών είναι κλειδωμένη.');
         }
+        if (self::folderMode()) {
+            $kp = base64_decode(trim((string) file_get_contents(self::dir() . '/private.key')), true);
+        } else {
+            $kp = self::openVault((string) base64_decode((string) $_SESSION['lic_vk']));
+        }
+        if (!is_string($kp) || strlen($kp) !== SODIUM_CRYPTO_SIGN_KEYPAIRBYTES) {
+            throw new \RuntimeException('Το κλειδί υπογραφής δεν διαβάζεται.');
+        }
+        return $kp;
+    }
+
+    private static function b64(string $s): string
+    {
+        return rtrim(strtr(base64_encode($s), '+/', '-_'), '=');
+    }
+
+    /** Έλεγχος πεδίων· επιστρέφει λίστα σφαλμάτων. */
+    public static function validate(array $d): array
+    {
+        $err = [];
+        if (trim((string) ($d['customer'] ?? '')) === '') {
+            $err[] = 'Γράψτε επωνυμία πελάτη.';
+        }
+        foreach (['users' => 'Ταυτόχρονοι χρήστες', 'terminals' => 'Τερματικά'] as $k => $l) {
+            if ((int) ($d[$k] ?? 0) < 1 || (int) $d[$k] > 999) {
+                $err[] = "$l: 1–999.";
+            }
+        }
+        if ((int) ($d['named'] ?? 0) < 0 || (int) ($d['named'] ?? 0) > 9999) {
+            $err[] = 'Ενεργοί λογαριασμοί: 0 (απεριόριστοι) ή έως 9999.';
+        }
+        $exp = (string) ($d['expires'] ?? '');
+        if ($exp !== '' && (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp) || !strtotime($exp))) {
+            $err[] = 'Ημερομηνία λήξης σε μορφή YYYY-MM-DD.';
+        }
+        $inst = strtoupper(trim((string) ($d['install'] ?? '')));
+        if ($inst !== '' && !preg_match('/^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/', $inst)) {
+            $err[] = 'Το Install ID έχει μορφή XXXX-XXXX-XXXX-XXXX (από τη σελίδα «Άδεια χρήσης» του πελάτη).';
+        }
+        return $err;
     }
 
     /** @return array{key:string, data:array} */
-    public static function issue(array $in): array
+    public static function issue(array $in, ?int $forTenant = null): array
     {
-        self::lib();
+        if ($err = self::validate($in)) {
+            throw new \InvalidArgumentException(implode(' ', $err));
+        }
+        $data = [
+            'customer' => trim((string) $in['customer']), 'users' => (int) $in['users'], 'terminals' => (int) $in['terminals'],
+            'named' => (int) ($in['named'] ?? 0), 'expires' => ($in['expires'] ?? '') !== '' ? (string) $in['expires'] : null,
+            'install' => trim((string) ($in['install'] ?? '')) !== '' ? strtoupper(trim((string) $in['install'])) : null,
+            'issued' => date('Y-m-d'),
+        ];
+        $kp = self::keypair();
+        $body = 'MYS1.' . self::b64((string) json_encode($data, JSON_UNESCAPED_UNICODE));
+        $key = $body . '.' . self::b64(sodium_crypto_sign_detached($body, sodium_crypto_sign_secretkey($kp)));
+        sodium_memzero($kp);
         $u = Auth::user();
-        $r = \lic_issue($in, 'app:' . ($u['username'] ?? '?'), (string) ($in['note'] ?? ''));
-        Audit::log('license.issue', $r['data']['customer'], $r['data'], 'Έκδοση άδειας: ' . $r['data']['customer'] . ' (' . $r['data']['users'] . ' χρήστες / ' . $r['data']['terminals'] . ' τερματικά)', 'security', 'security');
-        return $r;
+        $by = 'app:' . ($u['username'] ?? '?');
+        $note = mb_substr((string) ($in['note'] ?? ''), 0, 200);
+        Tenant::unguarded(static fn() => App::db()->insert('license_log', ['at' => now(), 'by_user' => $by, 'for_tenant' => $forTenant, 'customer' => $data['customer'],
+            'users' => $data['users'], 'terminals' => $data['terminals'], 'named' => $data['named'], 'expires' => $data['expires'], 'install' => $data['install'],
+            'note' => $note, 'lic_key' => $key]));
+        if (self::folderMode()) {
+            // συνέχεια του ιστορικού του φακέλου εκδότη
+            @file_put_contents(self::dir() . '/issued.log', date('c') . ' ' . json_encode($data + ['by' => $by, 'note' => $note, 'key' => $key], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+        }
+        Audit::log('license.issue', $data['customer'], $data + ['tenant' => $forTenant], 'Έκδοση άδειας: ' . $data['customer'] . ' (' . $data['users'] . ' χρήστες / ' . $data['terminals'] . ' τερματικά)', 'security', 'security');
+        return ['key' => $key, 'data' => $data];
     }
 
-    public static function validate(array $in): array
-    {
-        self::lib();
-        return \lic_validate($in);
-    }
-
+    /** Ιστορικό εκδόσεων (νεότερες πρώτα): φάκελος εκδότη ή όσες βγήκαν από την εφαρμογή στον server. */
     public static function history(): array
     {
-        self::lib();
-        return \lic_history();
+        $out = [];
+        if (self::folderMode() && is_file(self::dir() . '/issued.log')) {
+            foreach (file(self::dir() . '/issued.log', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+                $sp = strpos($line, ' ');
+                $d = $sp ? json_decode(substr($line, $sp + 1), true) : null;
+                if (is_array($d)) {
+                    $out[] = ['at' => substr($line, 0, (int) $sp)] + $d;
+                }
+            }
+            return array_reverse($out);
+        }
+        foreach (App::db()->all('SELECT * FROM license_log ORDER BY id DESC LIMIT 200') as $r) {
+            $out[] = ['at' => $r['at'], 'customer' => $r['customer'], 'users' => (int) $r['users'], 'terminals' => (int) $r['terminals'], 'named' => (int) $r['named'],
+                'expires' => $r['expires'], 'install' => $r['install'], 'by' => $r['by_user'], 'note' => $r['note'], 'key' => $r['lic_key'], 'issued' => substr((string) $r['at'], 0, 10)];
+        }
+        return $out;
     }
 
+    /** @return array{valid:bool, data:?array, error:?string} */
     public static function verify(string $key): array
     {
-        self::lib();
-        return \lic_verify($key);
+        try {
+            return ['valid' => true, 'data' => License::verify($key), 'error' => null];
+        } catch (\RuntimeException $e) {
+            return ['valid' => false, 'data' => null, 'error' => $e->getMessage()];
+        }
     }
 }

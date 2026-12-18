@@ -93,6 +93,12 @@ $r->post('/sessions/{id}/kick', [SecurityController::class, 'kick'], 'sessions.m
 $r->post('/terminals/{id}', [SecurityController::class, 'terminal'], 'sessions.manage');
 $r->get('/audit', [SecurityController::class, 'audit'], 'audit.view');
 $r->get('/audit/export', [SecurityController::class, 'auditCsv'], 'audit.view');
+$r->get('/tenants', [App\Controllers\TenantsController::class, 'index'], 'tenants.manage');
+$r->post('/tenants', [App\Controllers\TenantsController::class, 'create'], 'tenants.manage');
+$r->post('/tenants/{id}', [App\Controllers\TenantsController::class, 'update'], 'tenants.manage');
+$r->post('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'license'], 'tenants.manage');
+$r->post('/license/issuer/vault', [SecurityController::class, 'issuerVault'], 'license.issue');
+$r->post('/license/issuer/vault/remove', [SecurityController::class, 'issuerVaultRemove'], 'license.issue');
 $r->get('/license', [SecurityController::class, 'license']);   // license.manage ή license.issue (έλεγχος στον controller)
 $r->post('/license', [SecurityController::class, 'saveLicense'], 'license.manage');
 $r->post('/license/policy', [SecurityController::class, 'savePolicy'], 'license.manage');
