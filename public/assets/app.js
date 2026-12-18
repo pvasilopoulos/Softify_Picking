@@ -562,3 +562,15 @@ document.addEventListener('change', function (e) {
   var m = t.closest('.brand-form').querySelector('.bp-mark'), r = new FileReader();
   r.onload = function () { m.innerHTML = ''; var i = new Image(); i.src = r.result; m.appendChild(i); }; r.readAsDataURL(t.files[0]);
 });
+
+/* Εταιρείες: κουμπί «Επεξεργασία» ανοίγει τις φόρμες· μετά την αποθήκευση (#tN) μένουν ανοιχτές */
+(function () {
+  if (!document.querySelector('[data-tn-edit]')) { return; }
+  function open(id, scroll) {
+    var d = document.getElementById('tn-edit-' + id); if (!d) { return; }
+    d.open = true;
+    if (scroll) { d.scrollIntoView({ behavior: 'smooth', block: 'start' }); var i = d.querySelector('input:not([type=hidden])'); if (i) { setTimeout(function () { i.focus({ preventScroll: true }); }, 350); } }
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-tn-edit]'); if (b) { open(b.getAttribute('data-tn-edit'), true); } });
+  var m = /^#t(\d+)$/.exec(location.hash); if (m) { open(m[1], false); }
+})();

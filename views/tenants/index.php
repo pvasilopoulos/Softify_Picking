@@ -33,6 +33,7 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
             <small>κωδικός εταιρείας <span class="mono chip-code"><?= e($t['code']) ?></span><?php if ((int) $t['is_super']): ?> · <span class="badge brand">super admin</span><?php endif; ?><?php if (!(int) $t['active']): ?> · <span class="badge bad">ανενεργή</span><?php endif; ?></small>
           </div>
           <div class="grow"></div>
+          <button type="button" class="btn sm primary" data-tn-edit="<?= $id ?>"><?= icon('settings', 14) ?> Επεξεργασία</button>
           <?php if (!(int) $t['is_super']): ?>
             <form method="post" action="/tenants/<?= $id ?>" class="inline" onsubmit="return confirm(<?= e(json_encode((int) $t['active'] ? 'Απενεργοποίηση της εταιρείας; Οι χρήστες της θα αποσυνδεθούν.' : 'Ενεργοποίηση της εταιρείας;')) ?>)">
               <?= csrf_field() ?><input type="hidden" name="toggle" value="<?= (int) $t['active'] ? 0 : 1 ?>">
@@ -57,8 +58,8 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
             <button type="button" class="btn sm" data-copy="#tkey<?= $id ?>"><?= icon('check', 14) ?> Αντιγραφή</button></div>
         <?php endif; ?>
 
-        <details class="tn-more">
-          <summary><?= icon('chevron', 14) ?> Στοιχεία, εμφάνιση &amp; άδεια</summary>
+        <details class="tn-more" id="tn-edit-<?= $id ?>">
+          <summary><?= icon('chevron', 14) ?> Επεξεργασία: στοιχεία, εμφάνιση &amp; άδεια</summary>
           <div class="tn-grid">
             <form method="post" action="/tenants/<?= $id ?>" class="tn-form">
               <?= csrf_field() ?>
