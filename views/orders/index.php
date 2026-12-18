@@ -171,7 +171,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
         <table class="tbl <?= hidden_col_classes($C, $cols) ?>" id="ordersTable" data-cols-table="orders">
           <thead><tr>
             <?php if ($canBatch): ?><th class="cb"><input type="checkbox" data-check-all aria-label="Επιλογή όλων"></th><?php endif; ?>
-            <th class="sortable<?= in_array($f['sort'], ['order', 'date', 'fifo'], true) ? ' sorted' : '' ?>"><span class="th-multi"><?= str_replace(['<th class="sortable', '</th>'], ['<span class="', '</span>'], $th('order', 'Παραγγελία') . $th('date', 'Ημ/νία') . str_replace('<th class="', '<th class="sortable c-fifo ', $th('fifo', 'FIFO'))) ?></span></th>
+            <th class="sortable<?= in_array($f['sort'], ['order', 'date', 'fifo'], true) ? ' sorted' : '' ?>"><span class="th-multi"><?= str_replace(['<th class="sortable', '</th>'], ['<span class="', '</span>'], $th('order', 'Παραγγελία') . str_replace('<th class="', '<th class="sortable c-fifo ', $th('fifo', 'FIFO'))) ?></span></th>
             <?= $th('customer', 'Πελάτης', 'c-customer') ?>
             <th class="c-items">Είδη</th>
             <th class="c-phone">Τηλέφωνο</th>

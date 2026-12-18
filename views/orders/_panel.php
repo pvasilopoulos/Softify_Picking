@@ -1,6 +1,19 @@
 <?php
 $st = ['open' => ['', 'Εκκρεμεί'], 'batched' => !empty($o['packed_at']) ? ['info', 'Συσκευάστηκε · αναμένει SoftOne'] : ['brand', 'Σε picking'], 'executed' => ['ok', 'Εκτελέστηκε'], 'closed' => ['', 'Έκλεισε στο SoftOne']][$o['status']] ?? ['', $o['status']];
-$total = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
+$subtotal = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
+// Τελικό ποσό από το SoftOne (περιλαμβάνει μεταφορικά / επιβάρυνση αντικαταβολής)· αλλιώς το άθροισμα των ειδών
+$total = $o['total'] !== null && (float) $o['total'] > 0 ? (float) $o['total'] : $subtotal;
+$extra = round($total - $subtotal, 2);
+// Για γραμμές χωρίς κάλυψη: ποιες παραγγελίες με προτεραιότητα FIFO πήραν το διαθέσιμο απόθεμα
+$takers = [];
+$shortM = array_values(array_unique(array_map(static fn($l) => (int) $l['mtrl'], array_filter($lines, static fn($l) => (float) $l['qty_alloc'] < (float) $l['qty_open'] && (float) ($l['stock'] ?? 0) > 0))));
+if ($shortM && $o['status'] === 'open') {
+    foreach (\App\Core\App::db()->all('SELECT l.mtrl, o.fincode, o.findoc, l.qty_alloc FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc
+        WHERE l.tenant_id = {T} AND l.mtrl IN (' . \App\Core\Db::in($shortM) . ') AND l.qty_alloc > 0 AND l.findoc <> ? AND o.status IN (\'open\', \'batched\')
+        ORDER BY o.status = \'open\', o.fifo_rank', [...$shortM, (int) $o['findoc']]) as $t) {
+        $takers[(int) $t['mtrl']][] = '#' . ($t['fincode'] ?: $t['findoc']) . ' (' . qty($t['qty_alloc']) . ')';
+    }
+}
 $opt = (array) (json_decode((string) ($o['carrier_opts'] ?? ''), true) ?: []);
 $pcs = array_sum(array_map(static fn($l) => (float) $l['qty_open'], $lines));
 $cod = (float) $o['cod_amount'];
@@ -32,12 +45,12 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
     </div>
     <div class="od-sub"><b<?= cp_attr($o['customer_name'], 'Πελάτης') ?>><?= e($o['customer_name'] ?: '—') ?></b><span class="sep">·</span><?= carrier_tag($o) ?><?php if ($o['ship_city']): ?><span class="sep">·</span><span class="muted"><?= e($o['ship_city']) ?></span><?php endif; ?></div>
   <div class="od-stats">
-      <div><small>Αξία</small><b class="num"><?= money($total) ?></b></div>
+      <div><small>Τελικό ποσό</small><b class="num"><?= money($total) ?></b><?php if (abs($extra) >= 0.01): ?><em>είδη <?= money($subtotal) ?></em><?php endif; ?></div>
       <div><small>Τεμάχια</small><b class="num"><?= qty($pcs) ?></b><em><?= count($lines) ?> γραμμ<?= count($lines) === 1 ? 'ή' : 'ές' ?></em></div>
       <div class="<?= $cod > 0 ? 'od-cod' : '' ?>"><small>Αντικαταβολή</small><b class="num"><?= $cod > 0 ? money($cod) : '—' ?></b><em><?= $cod > 0 ? 'είσπραξη από courier' : 'προπληρωμένη' ?></em></div>
     </div>
   <?php if ($nShort && $o['status'] === 'open'): ?>
-      <div class="od-alert"><?= icon('alert', 15) ?> <span><b><?= $nShort ?></b> από <?= count($lines) ?> γραμμές δεν καλύπτονται πλήρως από το απόθεμα.</span></div>
+      <div class="od-alert"><?= icon('alert', 15) ?> <span><b><?= $nShort ?></b> από <?= count($lines) ?> γραμμές δεν καλύπτονται πλήρως από το απόθεμα<?= $takers ? ' — υπάρχει απόθεμα, αλλά έχει δοθεί σε παραγγελίες που προηγούνται στη σειρά FIFO' : '' ?>.</span></div>
     <?php endif; ?>
   </header>
 
@@ -71,7 +84,14 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
         <span class="od-qty num">×<?= qty($l['qty_open']) ?></span>
         <small class="c-price num"><?= money($l['price']) ?> / τεμ.</small>
         <small class="c-value num">αξία <b><?= money($l['lineval']) ?></b></small>
-        <span class="c-stock od-stock <?= $o['status'] === 'open' ? ($short ? 'bad' : 'ok') : '' ?>" title="Απόθεμα αποθήκης"><i class="dot"></i>Απόθεμα <b class="num"><?= qty($stock) ?></b></span>
+        <?php if ($o['status'] === 'open' && $short && $stock > 0):
+            $tk = $takers[(int) $l['mtrl']] ?? [];
+            $tip = 'Απόθεμα αποθήκης ' . qty($stock) . ' — ' . ($tk ? 'δεσμευμένο σε παραγγελίες που προηγούνται (FIFO / σε picking): ' . implode(', ', array_slice($tk, 0, 8)) . (count($tk) > 8 ? ' +' . (count($tk) - 8) : '') : 'δεν φτάνει για αυτή την παραγγελία') . '. Καλύπτονται ' . qty($l['qty_alloc']) . ' από ' . qty($l['qty_open']) . '.'; ?>
+        <span class="c-stock od-stock warn" title="<?= e($tip) ?>"><i class="dot"></i>Απόθεμα <b class="num"><?= qty($stock) ?></b><em>· δεσμευμένο</em></span>
+        <?php if ($tk): ?><small class="c-stock od-taken">→ <?= e(implode(', ', array_slice($tk, 0, 2))) ?><?= count($tk) > 2 ? ' +' . (count($tk) - 2) : '' ?></small><?php endif; ?>
+        <?php else: ?>
+        <span class="c-stock od-stock <?= $o['status'] === 'open' ? ($short ? 'bad' : 'ok') : '' ?>" title="<?= $o['status'] === 'open' && $short ? 'Δεν υπάρχει απόθεμα στην αποθήκη' : 'Απόθεμα αποθήκης' ?>"><i class="dot"></i>Απόθεμα <b class="num"><?= qty($stock) ?></b></span>
+        <?php endif; ?>
       </div>
     </div>
   <?php endforeach; ?>
@@ -127,5 +147,11 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
     <?php if ($o['comments']): ?><div class="od-note"><?= icon('info', 14) ?> <span><?= nl2br(e($o['comments'])) ?></span></div><?php endif; ?>
   </section>
   </div>
-  <footer class="od-total"><span>Σύνολο παραγγελίας</span><b class="num"><?= money($total) ?></b></footer>
+  <footer class="od-total">
+    <div class="odt-row"><span>Υποσύνολο ειδών <em class="num">(<?= qty($pcs) ?> τεμ.)</em></span><b class="num"><?= money($subtotal) ?></b></div>
+    <?php if ($extra >= 0.01): ?><div class="odt-row" title="Διαφορά τελικού ποσού SoftOne από το άθροισμα των ειδών"><span>Μεταφορικά & επιβαρύνσεις<?= $cod > 0 ? ' (αντικαταβολή)' : '' ?></span><b class="num">+<?= money($extra) ?></b></div><?php endif; ?>
+    <?php if ($extra <= -0.01): ?><div class="odt-row" title="Διαφορά τελικού ποσού SoftOne από το άθροισμα των ειδών"><span>Έκπτωση</span><b class="num">−<?= money(-$extra) ?></b></div><?php endif; ?>
+    <div class="odt-row odt-final"><span>Τελικό ποσό</span><b class="num"><?= money($total) ?></b></div>
+    <?php if ($cod > 0): ?><div class="odt-row odt-cod"><span><?= icon('truck', 13) ?> Είσπραξη αντικαταβολής</span><b class="num"><?= money($cod) ?></b></div><?php endif; ?>
+  </footer>
 </div>
