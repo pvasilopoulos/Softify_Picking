@@ -113,7 +113,7 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
         <span class="od-qty num">×<?= qty($l['qty_open']) ?></span>
         <small class="c-price num"><?= money($l['price']) ?> / τεμ.</small>
         <small class="c-value num">αξία <b><?= money($l['lineval']) ?></b></small>
-        <span class="c-stock od-stock <?= $o['status'] === 'open' ? ($short ? 'bad' : 'ok') : '' ?>">απόθ. <b class="num"><?= qty($stock) ?></b></span>
+        <span class="c-stock od-stock <?= $o['status'] === 'open' ? ($short ? 'bad' : 'ok') : '' ?>" title="Απόθεμα αποθήκης"><i class="dot"></i>Απόθεμα <b class="num"><?= qty($stock) ?></b></span>
       </div>
     </div>
   <?php endforeach; ?>
