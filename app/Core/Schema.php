@@ -146,6 +146,10 @@ final class Schema
                 // Προτιμήσεις ανά χρήστη (π.χ. ορατές στήλες λιστών)
                 'ALTER TABLE users ADD COLUMN prefs TEXT NULL',
             ],
+            13 => [
+                // Ρυθμίσεις voucher ανά παραγγελία από το SoftOne (ACS υπηρεσίες / τρόπος πληρωμής αντικαταβολής, BOX NOW μέγεθος θυρίδας / τρόπος πληρωμής)
+                'ALTER TABLE orders ADD COLUMN carrier_opts TEXT NULL',
+            ],
         ];
     }
 

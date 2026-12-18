@@ -45,6 +45,7 @@ final class OrderSync
                     // Αντικαταβολή: από στήλη COD_AMOUNT ή, αν λείπει, όλη η αξία όταν ο τρόπος πληρωμής είναι αντικαταβολή
                     'cod_amount' => isset($h['COD_AMOUNT']) ? (float) $h['COD_AMOUNT'] : (preg_match('/αντικαταβολ|cod/iu', (string) ($h['PAYMENT_NAME'] ?? '')) ? round(array_sum(array_map(static fn($l) => (float) ($l['LINEVAL'] ?? 0), $lines)), 2) : 0.0),
                     'locker_id' => $h['LOCKER_ID'] ?? null,
+                    'carrier_opts' => !empty($h['CARRIER_OPTS']) ? json_encode($h['CARRIER_OPTS']) : null,
                     'parcels' => isset($h['PARCELS']) ? (int) $h['PARCELS'] : null, 'total' => isset($h['TOTAL']) ? (float) $h['TOTAL'] : null,
                     'synced_at' => $now, 'seen_at' => $now,
                 ];

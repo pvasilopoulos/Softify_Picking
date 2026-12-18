@@ -7,6 +7,10 @@ $total = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
   <dt>Πελάτης</dt><dd><b><?= e($o['customer_name']) ?></b><br><span class="muted"><?= e(implode(' · ', array_filter([$o['customer_code'], $o['phone']]))) ?></span></dd>
   <?php if ($o['ship_address'] || $o['ship_city']): ?><dt>Αποστολή</dt><dd><?= e((string) $o['ship_address']) ?><br><?= e(trim($o['ship_zip'] . ' ' . $o['ship_city'])) ?></dd><?php endif; ?>
   <dt>Μεταφορέας</dt><dd><?= carrier_tag($o) ?></dd>
+  <?php $opt = (array) (json_decode((string) ($o['carrier_opts'] ?? ''), true) ?: []); ?>
+  <?php if ($o['locker_id']): ?><dt>Locker</dt><dd class="num"><?= e((string) $o['locker_id']) ?><?= !empty($opt['boxnow_size']) ? ' · θυρίδα ' . (int) $opt['boxnow_size'] : '' ?></dd><?php endif; ?>
+  <dt>Αντικαταβολή</dt><dd><?= (float) $o['cod_amount'] > 0 ? '<b class="num">' . money($o['cod_amount']) . '</b>' . (isset($opt['acs_cod_way']) && (int) $opt['acs_cod_way'] > 0 ? ' · επιταγή' : '') : '<span class="muted">Όχι (προπληρωμένη)</span>' ?></dd>
+  <?php if (!empty($opt['acs_services'])): ?><dt>Υπηρεσίες ACS</dt><dd class="mono"><?= e((string) $opt['acs_services']) ?></dd><?php endif; ?>
   <?php if (!empty($o['series'])): ?><dt>Σειρά</dt><dd class="num"><?= (int) $o['series'] ?></dd><?php endif; ?>
   <dt>Πληρωμή</dt><dd><?= e($o['payment_name'] ?: '—') ?></dd>
   <dt>Ημερομηνία</dt><dd><?= e(dt($o['trndate'], 'd/m/Y H:i')) ?></dd>

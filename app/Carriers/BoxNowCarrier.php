@@ -80,7 +80,7 @@ final class BoxNowCarrier implements Carrier
             if ($s['weight']) {
                 $it['weight'] = round((float) $s['weight'] / $n, 2);
             }
-            if (($size = (int) ($this->c['compartment'] ?? 0)) > 0) {
+            if (($size = (int) ($s['opts']['boxnow_size'] ?? 0) ?: (int) ($this->c['compartment'] ?? 0)) > 0) {
                 $it['compartmentSize'] = $size;
             }
             $items[] = $it;

@@ -675,3 +675,5 @@ td.ord{min-width:170px}
 .hcol-color .c-color,.hcol-size .c-size,.hcol-sku .c-sku,.hcol-model .c-model,.hcol-category .c-category,.hcol-bin .c-bin,.hcol-price .c-price,.hcol-value .c-value,.hcol-stock .c-stock,.hcol-image .c-image{display:none}
 .lines.hcol-image .line{grid-template-columns:minmax(0,1fr) auto}
 .filters .colpick-menu{left:0;right:auto}
+
+.hcol-locker .c-locker,.hcol-cod .c-cod{display:none}

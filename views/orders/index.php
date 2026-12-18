@@ -83,6 +83,8 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
             <th class="c-zip">Τ.Κ.</th>
             <th class="c-payment">Πληρωμή</th>
             <th class="c-carrier hide-m">Μεταφορέας</th>
+            <th class="c-locker">Locker</th>
+            <th class="c-cod r">Αντικαταβολή</th>
             <th class="c-series r">Σειρά</th>
             <th class="c-pieces r hide-m">Τεμ.</th>
             <th class="c-value r hide-m">Αξία</th>
@@ -101,6 +103,8 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
               <td class="c-zip num"><?= e((string) $o['ship_zip']) ?></td>
               <td class="c-payment"><?= e((string) $o['payment_name']) ?></td>
               <td class="c-carrier hide-m"><?= carrier_tag($o) ?></td>
+              <td class="c-locker num"><?= e((string) $o['locker_id']) ?></td>
+              <td class="c-cod r num"><?= (float) $o['cod_amount'] > 0 ? money($o['cod_amount']) : '' ?></td>
               <td class="c-series r num"><?= $o['series'] ? (int) $o['series'] : '' ?></td>
               <td class="c-pieces r num hide-m"><?= qty($o['pieces']) ?></td>
               <td class="c-value r num hide-m"><?= money($o['total']) ?></td>

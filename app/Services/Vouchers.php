@@ -51,6 +51,7 @@ final class Vouchers
                     'findoc' => $findoc, 'ref' => $o['fincode'] . ($prev ? '-' . ($prev + 1) : ''), 'name' => $o['customer_name'], 'phone' => $o['phone'],
                     'email' => $o['email'] ?? null, 'address' => $o['ship_address'], 'city' => $o['ship_city'], 'zip' => $o['ship_zip'], 'country' => 'GR',
                     'cod' => (float) $o['cod_amount'], 'value' => $value, 'parcels' => $parcels, 'weight' => $weight, 'locker' => $o['locker_id'], 'comments' => $o['comments'],
+                    'opts' => (array) (json_decode((string) ($o['carrier_opts'] ?? ''), true) ?: []),
                 ]);
             } catch (\App\Carriers\CarrierException $e) {
                 event('voucher_error', (string) $findoc, ['carrier' => $carrier, 'error' => $e->getMessage(), 'uncertain' => $e->uncertain]);

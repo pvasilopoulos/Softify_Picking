@@ -46,6 +46,22 @@ final class OrderFormat
             $seen[$findoc] = true;
             $pay = (string) ($h['PaymentDesc'] ?? '');
             $isCod = (bool) preg_match('/αντικαταβολ|\bcod\b/iu', $pay);
+            // Ρητά πεδία μεταφορέα (αν υπάρχουν) υπερισχύουν της περιγραφής πληρωμής
+            $bnPay = strtolower(trim((string) ($h['BoxNowPaymentMode'] ?? '')));
+            $acsSvc = array_values(array_filter(array_map('trim', preg_split('/[,;\s]+/', strtoupper((string) ($h['AcsServices'] ?? ''))))));
+            if ($bnPay === 'cod' || in_array('COD', $acsSvc, true)) {
+                $isCod = true;
+            } elseif ($bnPay === 'prepaid' || ($acsSvc !== [] && !in_array('COD', $acsSvc, true))) {
+                $isCod = false;
+            }
+            $opts = array_filter([
+                'acs_services' => $acsSvc ? implode(',', $acsSvc) : null,
+                'acs_cod_way' => isset($h['AcsCodPaymentWay']) && $h['AcsCodPaymentWay'] !== '' ? (int) $h['AcsCodPaymentWay'] : null,
+                'boxnow_size' => (int) ($h['BoxNowSize'] ?? 0) > 0 ? (int) $h['BoxNowSize'] : null,
+                'boxnow_payment' => in_array($bnPay, ['cod', 'prepaid'], true) ? $bnPay : null,
+            ], static fn($v) => $v !== null);
+            $time = trim((string) ($h['Time'] ?? $h['TIME'] ?? ''));
+            $locker = trim((string) self::pick($h, ['BoxNowLockerId', 'LockerId', 'LockerID', 'LOCKER_ID'], ''));
             $carrier = (int) ($h['CarrierId'] ?? 0);
             $shipId = trim((string) self::pick($h, ['ShipmentId', 'ShipmentID', 'ShipmentCode', 'SHIPMENT', 'Shipment'], ''));
             $shipName = trim((string) self::pick($h, ['ShipmentDesc', 'ShipmentName', 'ShipmentDescr', 'SHIPMENTNAME', 'SHIPMENT_NAME'], '')) ?: null;
@@ -54,14 +70,15 @@ final class OrderFormat
             $head = [
                 'FINDOC' => $findoc,
                 'FINCODE' => (string) self::pick($h, ['OrderId', 'OrderID', 'ORDERID', 'OrderNo', 'ORDERNO', 'OrderNumber', 'FINCODE', 'FinCode', 'DocCode'], (string) $findoc),
-                'TRNDATE' => $h['TRNDATE'] ?? null,
+                'TRNDATE' => isset($h['TRNDATE']) ? substr((string) $h['TRNDATE'], 0, 10) . (preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $time) ? ' ' . $time : '') : null,
                 'TRDR' => isset($h['CustomerId']) ? (int) $h['CustomerId'] : null,
                 'CUST_CODE' => $h['CustomerCode'] ?? null, 'CUST_NAME' => $h['CustomerName'] ?? null, 'EMAIL' => $h['CustomerEmail'] ?? null,
                 'PHONE' => self::pick($h, ['CustomerPhone', 'CustomerMobile', 'Phone', 'Mobile', 'PHONE']),
                 'SHIP_ADDRESS' => self::pick($h, ['ShipAddress', 'ShippingAddress', 'Address', 'SHIP_ADDRESS']),
                 'SHIP_CITY' => self::pick($h, ['ShipCity', 'City', 'SHIP_CITY']),
                 'SHIP_ZIP' => self::pick($h, ['ShipZip', 'Zip', 'ZipCode', 'SHIP_ZIP']),
-                'LOCKER_ID' => self::pick($h, ['LockerId', 'LockerID', 'LOCKER_ID']),
+                'LOCKER_ID' => $locker !== '' && $locker !== '0' ? $locker : null,
+                'CARRIER_OPTS' => $opts ?: null,
                 // Χωρίς μεταφορέα: ο τρόπος αποστολής (π.χ. παραλαβή από κατάστημα) — κωδικός «S:<id>»
                 'COURIER_CODE' => $carrier > 0 ? (string) $carrier : $shipCode,
                 'SERIES' => (int) self::pick($h, ['SERIES', 'Series'], 0) ?: null,

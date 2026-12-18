@@ -28,6 +28,8 @@ final class OrdersController
         'zip'      => ['Τ.Κ.', false],
         'payment'  => ['Πληρωμή', false],
         'carrier'  => ['Μεταφορέας', true],
+        'locker'   => ['Locker BOX NOW', false],
+        'cod'      => ['Αντικαταβολή', false],
         'series'   => ['Σειρά', false],
         'pieces'   => ['Τεμάχια', true],
         'value'    => ['Αξία', true],

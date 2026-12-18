@@ -68,6 +68,12 @@ final class AcsCarrier implements Carrier
             }
         }
         $cod = round((float) $s['cod'], 2);
+        // Υπηρεσίες από το SoftOne (AcsServices), χωρίς το COD που ορίζεται από το ποσό αντικαταβολής
+        foreach (array_filter(array_map('trim', explode(',', strtoupper((string) ($s['opts']['acs_services'] ?? ''))))) as $svc) {
+            if ($svc !== 'COD' && preg_match('/^[A-Z0-9]{1,6}$/', $svc)) {
+                $products[] = $svc;
+            }
+        }
         if ($cod > 0) {
             $products[] = 'COD';
             if ($station !== null && trim((string) $s['email']) === '') {
@@ -83,7 +89,7 @@ final class AcsCarrier implements Carrier
             'Billing_Code' => $this->c['billing_code'], 'Charge_Type' => 2, 'Cost_Center_Code' => null,
             'Item_Quantity' => $parcels, 'Weight' => max(0.5, round((float) ($s['weight'] ?: 0.5), 2)),
             'Dimension_X_In_Cm' => null, 'Dimension_Y_in_Cm' => null, 'Dimension_Z_in_Cm' => null,
-            'Cod_Ammount' => $cod > 0 ? $cod : null, 'Cod_Payment_Way' => $cod > 0 ? 0 : null,
+            'Cod_Ammount' => $cod > 0 ? $cod : null, 'Cod_Payment_Way' => $cod > 0 ? (int) ($s['opts']['acs_cod_way'] ?? 0) : null,
             'Acs_Delivery_Products' => $products ? implode(',', $products) : null, 'Insurance_Ammount' => null,
             'Delivery_Notes' => $s['comments'] ? mb_substr((string) $s['comments'], 0, 200) : null, 'Appointment_Until_Time' => null,
             'Recipient_Email' => $s['email'] ?: null, 'Reference_Key1' => (string) $s['ref'], 'Reference_Key2' => (string) $s['findoc'],
