@@ -150,6 +150,18 @@ final class Schema
                 // Ρυθμίσεις voucher ανά παραγγελία από το SoftOne (ACS υπηρεσίες / τρόπος πληρωμής αντικαταβολής, BOX NOW μέγεθος θυρίδας / τρόπος πληρωμής)
                 'ALTER TABLE orders ADD COLUMN carrier_opts TEXT NULL',
             ],
+            14 => [
+                // Ευρετήρια για τις συχνές αναζητήσεις (λίστα, FIFO, batches, ουρά, ιστορικό)
+                'CREATE INDEX ix_orders_status ON orders (status, fifo_rank)',
+                'CREATE INDEX ix_orders_batch ON orders (batch_id)',
+                'CREATE INDEX ix_orders_fincode ON orders (fincode)',
+                'CREATE INDEX ix_orders_courier ON orders (courier_code)',
+                'CREATE INDEX ix_lines_item ON order_lines (item_code)',
+                'CREATE INDEX ix_outbox_status ON outbox (status, id)',
+                'CREATE INDEX ix_soft1_at ON soft1_log (at)',
+                'CREATE INDEX ix_batches_status ON batches (status)',
+                'CREATE INDEX ix_events_ref ON events (ref)',
+            ],
         ];
     }
 
@@ -166,6 +178,9 @@ final class Schema
             }
             $db->tx(function (Db $db) use ($statements, $n) {
                 foreach ($statements as $sql) {
+                    if ($db->driver === 'mysql' && preg_match('/^\s*CREATE TABLE/i', $sql)) {
+                        $sql .= ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci';
+                    }
                     $db->pdo->exec($sql);
                 }
                 $db->upsert('settings', ['k' => '_schema', 'v' => (string) $n], ['k']);

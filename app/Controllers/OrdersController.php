@@ -132,9 +132,9 @@ final class OrdersController
         $w = [$tab === 'executed' ? "o.status = 'executed' AND o.executed_at >= ?" : 'o.status = ?'];
         $p = [$tab === 'executed' ? date('Y-m-d 00:00:00') : $tab];
         if ($f['q'] !== '') {
-            $w[] = '(o.fincode LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ? OR CAST(o.findoc AS TEXT) = ? OR EXISTS (SELECT 1 FROM order_lines x WHERE x.findoc = o.findoc AND (x.item_code LIKE ? OR x.item_name LIKE ? OR x.barcode = ?)))';
+            $w[] = '(o.fincode LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ? OR o.findoc = ? OR EXISTS (SELECT 1 FROM order_lines x WHERE x.findoc = o.findoc AND (x.item_code LIKE ? OR x.item_name LIKE ? OR x.barcode = ?)))';
             $like = '%' . $f['q'] . '%';
-            array_push($p, $like, $like, $like, $f['q'], $like, $like, $f['q']);
+            array_push($p, $like, $like, $like, ctype_digit($f['q']) ? (int) $f['q'] : -1, $like, $like, $f['q']);
         }
         if ($f['courier'] !== '') {
             $w[] = 'o.courier_code = ?';

@@ -16,7 +16,22 @@ final class Db
     {
         if (($c['driver'] ?? 'sqlite') === 'mysql') {
             $m = $c['mysql'];
-            $pdo = new PDO("mysql:host={$m['host']};port={$m['port']};dbname={$m['database']};charset=utf8mb4", $m['username'], $m['password']);
+            if (!extension_loaded('pdo_mysql')) {
+                throw new \RuntimeException('Λείπει η επέκταση pdo_mysql της PHP.');
+            }
+            $dsn = !empty($m['socket'])
+                ? "mysql:unix_socket={$m['socket']};dbname={$m['database']};charset=utf8mb4"
+                : 'mysql:host=' . ($m['host'] ?? '127.0.0.1') . ';port=' . (int) ($m['port'] ?? 3306) . ";dbname={$m['database']};charset=utf8mb4";
+            // Ζώνη ώρας της εφαρμογής (όχι του server), αυστηρή λειτουργία, utf8mb4
+            $tz = (new \DateTime('now', new \DateTimeZone(date_default_timezone_get())))->format('P');
+            $pdo = new PDO($dsn, $m['username'], $m['password'], [
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::ATTR_PERSISTENT => (bool) ($m['persistent'] ?? false),
+                PDO::ATTR_TIMEOUT => (int) ($m['timeout'] ?? 5),
+                PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci, time_zone = '$tz', "
+                    . "sql_mode = 'STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
+            ]);
+            $pdo->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
             $driver = 'mysql';
         } else {
             if (!extension_loaded('pdo_sqlite')) {
@@ -99,15 +114,31 @@ final class Db
         if ($this->driver === 'sqlite') {
             $this->pdo->exec('BEGIN IMMEDIATE');
         } else {
+            // Όπως το BEGIN IMMEDIATE: μία συναλλαγή εγγραφής τη φορά (κατανομή αποθέματος, batches, picking)
+            if ((int) $this->value("SELECT GET_LOCK('mys_picking_write', 15)") !== 1) {
+                throw new \RuntimeException('Η βάση είναι απασχολημένη, δοκιμάστε ξανά.');
+            }
             $this->pdo->beginTransaction();
         }
         try {
             $r = $fn($this);
-            $this->pdo->exec('COMMIT');
+            if ($this->driver === 'sqlite') {
+                $this->pdo->exec('COMMIT');
+            } elseif ($this->pdo->inTransaction()) {
+                $this->pdo->commit();
+            }
             return $r;
         } catch (\Throwable $e) {
-            $this->pdo->exec('ROLLBACK');
+            if ($this->driver === 'sqlite') {
+                $this->pdo->exec('ROLLBACK');
+            } elseif ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
             throw $e;
+        } finally {
+            if ($this->driver === 'mysql') {
+                $this->value("SELECT RELEASE_LOCK('mys_picking_write')");
+            }
         }
     }
 

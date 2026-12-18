@@ -22,6 +22,18 @@ foreach (['', '-wal', '-shm'] as $s) {
 @unlink(ROOT . '/storage/demo-soft1.json.test');
 $cfg = require ROOT . '/config/config.example.php';
 $cfg['db'] = ['driver' => 'sqlite', 'sqlite' => $db];
+// MYS_TEST_DB=mysql: τα tests τρέχουν στη βάση <database>_test του config/config.php (σβήνεται πρώτα)
+if (getenv('MYS_TEST_DB') === 'mysql') {
+    $live = (require (getenv('MYS_TEST_CONFIG') ?: ROOT . '/config/config.php'))['db']['mysql'];
+    $live['database'] .= '_test';
+    $cfg['db'] = ['driver' => 'mysql', 'mysql' => $live];
+    $t = \App\Core\Db::connect($cfg['db']);
+    $t->pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    foreach ($t->column('SHOW TABLES') as $tbl) {
+        $t->pdo->exec("DROP TABLE `$tbl`");
+    }
+    echo "▶ Βάση: MySQL {$live['database']}\n";
+}
 App::boot($cfg);
 // Το δοκιμαστικό SoftOne κρατά κατάσταση σε αρχείο: για τα tests χρησιμοποιούμε αντίγραφο
 $stateFile = ROOT . '/storage/demo-soft1.json';
@@ -218,7 +230,7 @@ try {
 
     $S::set('app.stock_reserve', 1);
     (new \App\Services\Fifo())->run();
-    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN orders o ON o.findoc = l.findoc AND o.status = \'open\' JOIN stock s ON s.mtrl = l.mtrl GROUP BY l.mtrl) x WHERE a > MAX(q - 1, 0) + 0.0001');
+    $over = $d->value('SELECT COUNT(*) FROM (SELECT l.mtrl, SUM(l.qty_alloc) a, MAX(s.qty) q FROM order_lines l JOIN orders o ON o.findoc = l.findoc AND o.status = \'open\' JOIN stock s ON s.mtrl = l.mtrl GROUP BY l.mtrl) x WHERE a > (CASE WHEN q - 1 > 0 THEN q - 1 ELSE 0 END) + 0.0001');
     check('Απόθεμα ασφαλείας: δεν δίνεται σε ανοιχτές παραγγελίες', (int) $over === 0);
     $S::set('app.stock_reserve', 0);
     $S::set('app.alloc_order', 'small_first');
@@ -442,7 +454,7 @@ try {
     check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));
     $code = \App\Services\SyncRunner::work('test');
     $stt = \App\Services\SyncRunner::status();
-    check('Συγχρονισμός background: ολοκληρώνεται και καταγράφει αποτέλεσμα', $code === 0 && $stt['state'] === 'done' && ($stt['result']['orders'] ?? 0) === 2 && !\App\Services\SyncRunner::running());
+    check('Συγχρονισμός background: ολοκληρώνεται και καταγράφει αποτέλεσμα', $code === 0 && $stt['state'] === 'done' && ($stt['result']['orders'] ?? 0) === 2 && !\App\Services\SyncRunner::running(), json_encode(['code' => $code, 'st' => $stt], JSON_UNESCAPED_UNICODE));
     $lk = fopen(\App\Services\SyncRunner::lockFile(), 'c'); flock($lk, LOCK_EX);
     $busy = \App\Services\SyncRunner::running() && \App\Services\SyncRunner::status()['state'] === 'running';
     flock($lk, LOCK_UN); fclose($lk);

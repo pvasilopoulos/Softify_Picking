@@ -12,7 +12,7 @@ final class Settings
     {
         if (self::$cache === null) {
             self::$cache = [];
-            foreach (App::db()->all("SELECT k, v FROM settings WHERE k NOT LIKE '\\_%' ESCAPE '\\'") as $r) {
+            foreach (App::db()->all("SELECT k, v FROM settings WHERE k NOT LIKE '!_%' ESCAPE '!'") as $r) {
                 self::$cache[$r['k']] = json_decode((string) $r['v'], true);
             }
         }
