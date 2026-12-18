@@ -410,7 +410,7 @@ document.addEventListener('change', function (e) {
     if (b.hasAttribute('data-copy')) {
       var t = document.querySelector(b.getAttribute('data-copy'));
       if (!t) return;
-      var txt = t.value || t.textContent, done = function () { var o = b.textContent; b.textContent = '✓ Αντιγράφηκε'; setTimeout(function () { b.textContent = o; }, 1500); };
+      var txt = t.value || t.textContent, done = function () { var o = b.innerHTML; b.classList.add('copied'); b.textContent = '✓ Αντιγράφηκε'; setTimeout(function () { b.innerHTML = o; b.classList.remove('copied'); }, 1500); };
       if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done);
       else { t.select(); document.execCommand('copy'); done(); }
     } else if (b.hasAttribute('data-exp')) {
