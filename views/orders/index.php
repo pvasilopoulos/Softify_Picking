@@ -44,7 +44,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
   <div class="flash error" data-sync-error <?= $syncError ? '' : 'hidden' ?>><?= icon('alert', 17) ?><span>Αποτυχία συγχρονισμού με το SoftOne: <span data-sync-msg><?= e((string) $syncError) ?></span></span></div>
   <div class="flash info" data-sync-fresh hidden><?= icon('sync', 17) ?><span data-sync-fresh-msg></span> <a href="" class="btn sm" data-sync-reload>Ανανέωση λίστας</a></div>
 
-  <div class="stats">
+  <div class="stats stats-5">
     <?php foreach (['full', 'partial', 'none'] as $k): [$tone, $label, $ic] = $avMeta[$k]; ?>
       <a class="card stat <?= $f['av'] === $k && $tab === 'open' ? 'on' : '' ?>" style="--tone:var(--<?= $tone ?>)" href="<?= e($q(['tab' => 'open', 'av' => $f['av'] === $k ? null : $k])) ?>">
         <span class="stat-ic" style="background:var(--<?= $tone ?>-soft);color:var(--<?= $tone ?>)"><?= icon($ic, 20) ?></span>
@@ -54,6 +54,10 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
     <a class="card stat <?= $tab === 'batched' ? 'on' : '' ?>" style="--tone:var(--brand)" href="/orders?tab=batched">
       <span class="stat-ic" style="background:var(--brand-soft);color:var(--brand)"><?= icon('batch', 20) ?></span>
       <span><b class="num"><?= $counts['batched'] ?></b><small>Σε picking · <?= count($myBatches) ?> batches</small></span>
+    </a>
+    <a class="card stat <?= $f['late'] !== '' && $tab === 'open' ? 'on' : '' ?>" style="--tone:var(--<?= $late ? 'bad' : 'ok' ?>)" href="<?= e($q(['tab' => 'open', 'late' => $f['late'] !== '' ? null : '1'])) ?>" title="Εκκρεμείς παλαιότερες από <?= $lateDays ?> ημέρες">
+      <span class="stat-ic" style="background:var(--<?= $late ? 'bad' : 'ok' ?>-soft);color:var(--<?= $late ? 'bad' : 'ok' ?>)"><?= icon('clock', 20) ?></span>
+      <span><b class="num"><?= $late ?></b><small>Καθυστερημένες · > <?= $lateDays ?> ημ.</small></span>
     </a>
   </div>
 
@@ -74,6 +78,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
       <form class="toolbar tb2" method="get" action="/orders">
         <input type="hidden" name="tab" value="<?= e($tab) ?>">
         <?php if ($f['av'] && $tab !== 'open'): ?><input type="hidden" name="av" value="<?= e($f['av']) ?>"><?php endif; ?>
+        <?php if ($f['late'] !== ''): ?><input type="hidden" name="late" value="1"><?php endif; ?>
         <?php if ($f['courier'] !== ''): ?><input type="hidden" name="courier" value="<?= e($f['courier']) ?>"><?php endif; ?>
         <?php if ($f['sort'] !== ''): ?><input type="hidden" name="sort" value="<?= e($f['sort']) ?>"><input type="hidden" name="dir" value="<?= e($f['dir']) ?>"><?php endif; ?>
         <div class="tb-row">
@@ -115,8 +120,8 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
         </div>
 
         <?php
-          $labels = ['q' => 'Αναζήτηση', 'from' => 'Από', 'to' => 'Έως', 'pay' => 'Πληρωμή', 'pcs' => 'Τεμάχια', 'cat' => 'Κατηγορία', 'av' => 'Διαθεσιμότητα', 'cod' => 'Αντικαταβολή', 'city' => 'Πόλη / Τ.Κ.', 'prio' => 'Επείγουσες', 'courier' => 'Μεταφορέας', 'sort' => 'Ταξινόμηση'];
-          $nice = ['pcs' => ['1' => 'Μονοτεμάχιες', '2' => '2 τεμάχια', '3+' => '3 και πάνω'], 'av' => ['full' => 'Πλήρως', 'partial' => 'Μερικώς', 'none' => 'Χωρίς απόθεμα'], 'cod' => ['yes' => 'Με αντικαταβολή', 'no' => 'Χωρίς'], 'prio' => ['1' => 'Ναι']];
+          $labels = ['q' => 'Αναζήτηση', 'from' => 'Από', 'to' => 'Έως', 'pay' => 'Πληρωμή', 'pcs' => 'Τεμάχια', 'cat' => 'Κατηγορία', 'av' => 'Διαθεσιμότητα', 'cod' => 'Αντικαταβολή', 'city' => 'Πόλη / Τ.Κ.', 'late' => 'Καθυστέρηση', 'prio' => 'Επείγουσες', 'courier' => 'Μεταφορέας', 'sort' => 'Ταξινόμηση'];
+          $nice = ['late' => ['1' => '> ' . $lateDays . ' ημέρες'], 'pcs' => ['1' => 'Μονοτεμάχιες', '2' => '2 τεμάχια', '3+' => '3 και πάνω'], 'av' => ['full' => 'Πλήρως', 'partial' => 'Μερικώς', 'none' => 'Χωρίς απόθεμα'], 'cod' => ['yes' => 'Με αντικαταβολή', 'no' => 'Χωρίς'], 'prio' => ['1' => 'Ναι']];
           $cn = array_column($couriers, 'name', 'code');
           $active = [];
           foreach ($labels as $k => $l) {
@@ -138,6 +143,16 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
           <?php endforeach; ?>
         </div>
       </form>
+      <div class="resbar">
+        <span class="rb-n"><b class="num"><?= number_format((int) ($sum['n'] ?? 0), 0, ',', '.') ?></b> παραγγελίες<?php if ((int) ($sum['n'] ?? 0) > count($orders)): ?> <span class="muted">· εμφανίζονται οι πρώτες <?= count($orders) ?></span><?php endif; ?></span>
+        <span class="rb-k"><?= icon('box', 14) ?> <b class="num"><?= qty($sum['pieces'] ?? 0) ?></b> τεμ.</span>
+        <span class="rb-k"><?= icon('orders', 14) ?> <b class="num"><?= money($sum['total'] ?? 0) ?></b></span>
+        <?php if ((float) ($sum['cod'] ?? 0) > 0): ?><span class="rb-k" title="Αντικαταβολές"><?= icon('truck', 14) ?> <b class="num"><?= money($sum['cod']) ?></b> αντικ. · <?= (int) $sum['n_cod'] ?></span><?php endif; ?>
+        <div class="grow"></div>
+        <?php if ($canBatch && $orders): ?><button type="button" class="btn ghost sm" data-sel-full title="Επιλέγει όλες τις πλήρως διαθέσιμες της λίστας για νέο batch"><?= icon('check', 15) ?> Πλήρως διαθέσιμες</button><?php endif; ?>
+        <button type="button" class="btn ghost sm" data-density title="Συμπαγής / άνετη προβολή γραμμών"><?= icon('menu', 15) ?> <span data-density-l>Συμπαγής</span></button>
+        <a class="btn ghost sm" href="<?= e(str_replace('/orders?', '/orders/export?', $q())) ?>" title="Εξαγωγή της λίστας με τα τρέχοντα φίλτρα σε CSV (Excel)"><?= icon('upload', 15) ?> CSV</a>
+      </div>
       <div class="tbl-wrap">
         <?php $C = \App\Controllers\OrdersController::COLUMNS; ?>
         <table class="tbl <?= hidden_col_classes($C, $cols) ?>" id="ordersTable" data-cols-table="orders">
@@ -162,11 +177,12 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
           </tr></thead>
           <tbody>
           <?php foreach ($orders as $o): [$tone, $label] = $avMeta[$o['availability'] ?? 'none'] ?? ['', '—']; ?>
-            <tr data-findoc="<?= (int) $o['findoc'] ?>">
+            <?php $ageD = (int) floor((strtotime(date('Y-m-d')) - strtotime(date('Y-m-d', strtotime((string) $o['trndate'])))) / 86400); $ageC = $o['status'] !== 'open' ? '' : ($ageD >= $lateDays ? 'age-bad' : ($ageD >= 1 ? 'age-warn' : 'age-ok')); ?>
+            <tr data-findoc="<?= (int) $o['findoc'] ?>" data-pcs="<?= (float) $o['pieces'] ?>" data-val="<?= (float) $o['total'] ?>" data-cod="<?= (float) $o['cod_amount'] ?>" data-av="<?= e((string) $o['availability']) ?>" class="<?= $ageC === 'age-bad' ? 'is-late' : '' ?>">
               <?php if ($canBatch): ?><td onclick="event.stopPropagation()"><input type="checkbox" name="ids[]" value="<?= (int) $o['findoc'] ?>" form="batchForm" aria-label="Επιλογή <?= e($o['fincode']) ?>"></td><?php endif; ?>
               <?php $hasNo = (string) $o['fincode'] !== '' && (string) $o['fincode'] !== (string) $o['findoc']; ?>
               <td class="ord"><div class="ord-top"><b class="ord-no num"<?= cp_attr($hasNo ? $o['fincode'] : (string) $o['findoc'], 'Αριθμός παραγγελίας') ?>><?= $hasNo ? e($o['fincode']) : (int) $o['findoc'] ?></b><?php if ($hasNo): ?><span class="fid-chip num" title="FINDOC SoftOne">FINDOC <?= (int) $o['findoc'] ?></span><?php endif; ?><?= $o['priority'] ? '<span class="prio">● Επείγον</span>' : '' ?></div>
-                <div class="ord-meta"><span title="<?= e(dt($o['trndate'], 'd/m/Y H:i')) ?>"><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?></span><?= $o['fifo_rank'] ? '<span class="fifo" title="Σειρά κατανομής αποθέματος">FIFO ' . (int) $o['fifo_rank'] . '</span>' : '' ?></div></td>
+                <div class="ord-meta"><span class="age <?= $ageC ?>" title="<?= e(dt($o['trndate'], 'd/m/Y H:i')) ?>"><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?></span><?= $o['fifo_rank'] ? '<span class="fifo" title="Σειρά κατανομής αποθέματος">FIFO ' . (int) $o['fifo_rank'] . '</span>' : '' ?></div></td>
               <td class="c-customer"><div class="cust-cell"><div class="cust"><b<?= cp_attr($o['customer_name'], 'Πελάτης') ?>><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([in_array('city', $cols, true) ? null : $o['ship_city'], in_array('payment', $cols, true) ? null : $o['payment_name']]))) ?></small></div></div></td>
               <td class="c-items"><?php $tb = $thumbs[(int) $o['findoc']] ?? null; if ($tb): ?><div class="mini-ths"><?php foreach ($tb['items'] as $it): ?><span class="mini-th" title="<?= e($it['name']) ?>"><?php if ($it['url'] !== ''): ?><img src="<?= e($it['url']) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span><?php endforeach; ?><?php if ($tb['more']): ?><span class="mini-more">+<?= (int) $tb['more'] ?></span><?php endif; ?></div><?php endif; ?></td>
               <td class="c-phone num nowrap"><span<?= cp_attr($o['phone'], 'Τηλέφωνο') ?>><?= e((string) $o['phone']) ?></span></td>
@@ -183,8 +199,8 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
               <td class="c-value r num hide-m"><?= money($o['total']) ?></td>
               <td class="c-status">
                 <?php if ($o['status'] === 'open'): ?><span class="badge <?= $tone ?>"><span class="dot"></span><?= e($label) ?></span>
-                <?php elseif ($o['status'] === 'batched' && $o['packed_at']): ?><span class="badge info"><?= icon('check', 13) ?>Συσκευάστηκε · <?= e($o['batch_code']) ?></span>
-                <?php elseif ($o['status'] === 'batched'): ?><span class="badge brand"><?= icon('batch', 13) ?><?= e($o['batch_code']) ?> · T<?= (int) $o['tote'] ?></span><?php if ($o['picker_name']): ?> <small class="muted"><?= e($o['picker_name']) ?></small><?php endif; ?>
+                <?php elseif ($o['status'] === 'batched' && $o['packed_at']): ?><a class="badge info blink" href="/execute/batch/<?= (int) $o['batch_id'] ?>" title="Άνοιγμα στην Εκτέλεση"><?= icon('check', 13) ?>Συσκευάστηκε · <?= e($o['batch_code']) ?></a>
+                <?php elseif ($o['status'] === 'batched'): ?><a class="badge brand blink" href="/<?= can('picking.run') ? 'pick' : 'execute/batch' ?>/<?= (int) $o['batch_id'] ?>" title="Άνοιγμα του batch"><?= icon('batch', 13) ?><?= e($o['batch_code']) ?> · T<?= (int) $o['tote'] ?></a><?php if ($o['picker_name']): ?> <small class="muted"><?= e($o['picker_name']) ?></small><?php endif; ?>
                 <?php else: ?><span class="badge ok"><?= icon('check', 13) ?><?= e($o['erp_doc']) ?></span><?php endif; ?>
               </td>
             </tr>
@@ -203,7 +219,9 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
     <form id="batchForm" method="post" action="/batches" class="selbar" hidden>
       <?= csrf_field() ?>
       <span><b data-sel-count>0</b> επιλεγμένες</span>
+      <span class="sel-sum muted" data-sel-sum></span>
       <div class="grow"></div>
+      <button type="button" class="btn sm" data-sel-full title="Επιλογή όλων των πλήρως διαθέσιμων της λίστας">Μόνο πλήρως διαθέσιμες</button>
       <button type="button" class="btn sm" data-clear-sel>Καθαρισμός</button>
       <button class="btn primary"><?= icon('batch', 16) ?> Δημιουργία batch</button>
     </form>

@@ -339,6 +339,13 @@ try {
     }
     unset($_GET['group']);
     $us = \App\Services\UserStats::period(30);
+    $_GET = ['tab' => 'open', 'late' => '1'];
+    [$lw, $lp] = \App\Controllers\OrdersController::where(\App\Controllers\OrdersController::filters(), 'open');
+    $nLate = (int) $d->value('SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND ' . implode(' AND ', $lw), $lp);
+    $ordHtml = (new \App\Controllers\OrdersController())->index();
+    $_GET = [];
+    check('Παραγγελίες: φίλτρο καθυστερημένων, σύνολα αποτελεσμάτων, εξαγωγή CSV', $nLate === (int) $d->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open' AND trndate < ?", [\App\Controllers\OrdersController::lateBefore()])
+        && str_contains($ordHtml, 'class="resbar"') && str_contains($ordHtml, '/orders/export?'));
     $exHtml = (new \App\Controllers\ExecuteController())->index();
     $pkHtml = (new \App\Controllers\PickingController())->index();
     check('Εκτέλεση/Picking: λίστες με φίλτρα, αναζήτηση παραγγελίας και απόδοση χρηστών', is_array($us) && str_contains($exHtml, 'data-blist="exec"')

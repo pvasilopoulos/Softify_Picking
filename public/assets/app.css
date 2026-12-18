@@ -1620,3 +1620,26 @@ td.ord{min-width:190px}
 .bl-tools .search.sm{min-width:200px;flex:1 1 200px;max-width:340px}
 .bl-tools .fsel select{max-width:150px}
 .list-card>.card-h{gap:10px;flex-wrap:wrap}
+/* Παραγγελίες v2: καθυστερημένες, σύνολα, συμπαγής προβολή */
+.stats-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1180px){.stats-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.stats-5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.resbar{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;padding:8px 16px;border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2);background:var(--surface-2);font-size:12.5px;color:var(--text-2)}
+.resbar .rb-n b{font-size:14px;color:var(--text)}
+.resbar .rb-k{display:inline-flex;align-items:center;gap:5px}.resbar .rb-k .ic{color:var(--muted)}.resbar .rb-k b{color:var(--text)}
+.resbar .btn.sm{height:30px}
+[data-density].on{background:var(--brand-soft);color:var(--brand-ink)}
+.age{border-radius:5px;padding:0 5px;margin-left:-5px}
+.age.age-warn{background:var(--warn-soft);color:color-mix(in srgb,var(--warn) 80%,#000)}
+.age.age-bad{background:var(--bad-soft,#fee4e2);color:var(--bad);font-weight:650}
+#ordersTable tr.is-late td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+a.badge.blink{text-decoration:none;cursor:pointer;transition:filter .12s,transform .12s}
+a.badge.blink:hover{filter:brightness(.95);transform:translateY(-1px)}
+.sel-sum{font-size:12.5px}
+#ordersTable.dense td{padding-top:5px;padding-bottom:5px}
+#ordersTable.dense .mini-th,#ordersTable.dense .mini-th img{width:26px;height:26px}
+#ordersTable.dense .ord-meta,#ordersTable.dense .cust small{display:none}
+.resbar{gap:6px 14px}.resbar .grow{min-width:8px}
+.resbar>.btn{flex:none}
+.selbar>span:first-child,.selbar .sel-sum{white-space:nowrap}
+.selbar{max-width:min(96vw,980px)}

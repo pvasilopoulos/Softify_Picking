@@ -155,6 +155,12 @@ final class OrdersController
             $p,
         );
         $thumbs = self::thumbs(array_column($orders, 'findoc'));
+        // Σύνολα όλων των αποτελεσμάτων (όχι μόνο των 500 που εμφανίζονται)
+        $sum = $db->one('SELECT COUNT(*) AS n, COALESCE(SUM(o.cod_amount), 0) AS cod, SUM(CASE WHEN o.cod_amount > 0 THEN 1 ELSE 0 END) AS n_cod,
+                    COALESCE(SUM((SELECT SUM(l.qty_open) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc)), 0) AS pieces,
+                    COALESCE(SUM((SELECT SUM(l.lineval) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc)), 0) AS total
+               FROM orders o WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w), $p) ?? [];
+        $late = (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open' AND trndate < ?", [self::lateBefore()]);
         $counts = [];
         foreach (array_keys(self::TABS) as $t) {
             $counts[$t] = (int) ($t === 'executed'
@@ -166,11 +172,59 @@ final class OrdersController
 
         return view('orders/index', [
             'title' => 'Παραγγελίες', 'nav' => 'orders', 'cols' => self::visibleColumns(), 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'thumbs' => $thumbs, 'counts' => $counts, 'av' => $av,
+            'sum' => $sum, 'late' => $late, 'lateDays' => self::lateDays(),
             'couriers' => $couriers, 'payments' => $db->column("SELECT DISTINCT payment_name FROM orders WHERE tenant_id = {T} AND status = 'open' AND payment_name IS NOT NULL ORDER BY payment_name"),
             'categories' => $db->column("SELECT DISTINCT l.category FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status = 'open' AND l.category IS NOT NULL ORDER BY l.category"), 'lastSync' => Settings::meta('last_sync'), 'syncError' => $syncError, 'sync' => $sync, 'mode' => App::soft1()->mode(),
             'myBatches' => $db->all("SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS n_left
                                       FROM batches b WHERE b.tenant_id = {T} AND b.status = 'open' ORDER BY b.id DESC LIMIT 6"),
         ]);
+    }
+
+    /** Ημέρες μετά τις οποίες μια εκκρεμής παραγγελία θεωρείται καθυστερημένη. */
+    public static function lateDays(): int
+    {
+        return max(1, (int) App::config('app.late_days', 2));
+    }
+
+    public static function lateBefore(): string
+    {
+        return date('Y-m-d 00:00:00', strtotime('-' . (self::lateDays() - 1) . ' days'));
+    }
+
+    /** Εξαγωγή CSV της λίστας με τα τρέχοντα φίλτρα (Excel: UTF-8 με BOM, διαχωριστικό «;»). */
+    public function export(): never
+    {
+        $db = App::db();
+        $tab = array_key_exists((string) input('tab'), self::TABS) ? (string) input('tab') : 'open';
+        $f = self::filters();
+        [$w, $p] = self::where($f, $tab);
+        $rows = $db->all(
+            'SELECT o.*, b.code AS batch_code,
+                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pieces,
+                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS total
+               FROM orders o LEFT JOIN batches b ON b.tenant_id = {T} AND b.id = o.batch_id
+              WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY ' . self::orderBy($f, $tab) . ' LIMIT 20000',
+            $p,
+        );
+        event('orders_export', null, ['tab' => $tab, 'rows' => count($rows), 'filters' => array_filter($f, static fn($v) => $v !== '')]);
+        $st = ['open' => 'Εκκρεμής', 'batched' => 'Σε picking', 'executed' => 'Εκτελέστηκε'];
+        $av = ['full' => 'Πλήρως', 'partial' => 'Μερικώς', 'none' => 'Χωρίς απόθεμα'];
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="paraggelies-' . $tab . '-' . date('Ymd-Hi') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        $num = static fn($v) => str_replace('.', ',', (string) round((float) $v, 2));
+        // Τιμές που ξεκινούν με = + - @ δεν εκτελούνται ως τύποι στο Excel
+        $safe = static fn($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) && !preg_match('/^\+[\d\s]+$/', (string) $v) ? "'" . $v : (string) $v;
+        fputcsv($out, ['Παραγγελία', 'FINDOC', 'Ημερομηνία', 'Πελάτης', 'Τηλέφωνο', 'Email', 'Διεύθυνση', 'Πόλη', 'Τ.Κ.', 'Πληρωμή', 'Μεταφορέας', 'Locker',
+            'Αντικαταβολή', 'Τεμάχια', 'Αξία', 'Διαθεσιμότητα', 'Κατάσταση', 'Batch', 'Voucher', 'Παραστατικό SoftOne'], ';');
+        foreach ($rows as $o) {
+            fputcsv($out, array_map($safe, [$o['fincode'], $o['findoc'], dt($o['trndate'], 'd/m/Y H:i'), $o['customer_name'], $o['phone'], $o['email'], $o['ship_address'],
+                $o['ship_city'], $o['ship_zip'], $o['payment_name'], $o['courier_name'], $o['locker_id'], $num($o['cod_amount']), $num($o['pieces']), $num($o['total']),
+                $av[$o['availability'] ?? ''] ?? '', $st[$o['status']] ?? $o['status'], $o['batch_code'], $o['voucher'], $o['erp_doc']]), ';');
+        }
+        fclose($out);
+        exit;
     }
 
     /** Φίλτρα λίστας (και «Φέρε μου τις επόμενες»). */
@@ -184,6 +238,7 @@ final class OrdersController
             'pcs' => in_array(input('pcs'), ['1', '2', '3+'], true) ? (string) input('pcs') : '', 'cat' => trim((string) input('cat', '')),
             'cod' => in_array(input('cod'), ['yes', 'no'], true) ? (string) input('cod') : '',
             'prio' => input('prio') === '1' ? '1' : '', 'city' => mb_substr(trim((string) input('city', '')), 0, 60),
+            'late' => input('late') === '1' ? '1' : '',
             'sort' => array_key_exists((string) input('sort'), self::SORTS) ? (string) input('sort') : '',
             'dir' => input('dir') === 'desc' ? 'desc' : (input('dir') === 'asc' ? 'asc' : ''),
         ];
@@ -249,6 +304,10 @@ final class OrdersController
         if (($f['city'] ?? '') !== '') {
             $w[] = '(o.ship_city LIKE ? OR o.ship_zip LIKE ?)';
             array_push($p, $f['city'] . '%', $f['city'] . '%');
+        }
+        if (($f['late'] ?? '') !== '') {
+            $w[] = 'o.trndate < ?';
+            $p[] = self::lateBefore();
         }
         if ($f['cat'] !== '') {
             $w[] = 'EXISTS (SELECT 1 FROM order_lines z WHERE z.tenant_id = {T} AND z.findoc = o.findoc AND z.category = ?)';

@@ -42,11 +42,25 @@
     var closeDrawer = function () { panel.classList.remove('open'); if (bg) { bg.hidden = true; } document.body.classList.remove('drawer-on'); $$('tr.sel', table).forEach(function (x) { x.classList.remove('sel'); }); };
     document.addEventListener('click', function (e) { if (e.target.closest('[data-drawer-close]')) { closeDrawer(); } });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panel.classList.contains('open')) { closeDrawer(); } });
+    var fmtN = function (v, d) { return (+v).toLocaleString('el-GR', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); };
     var sync = function () {
       if (!form) { return; }
-      var n = $$('input[name="ids[]"]:checked').length;
+      var boxes = $$('input[name="ids[]"]:checked'), n = boxes.length, pcs = 0, val = 0, cod = 0, nc = 0;
+      boxes.forEach(function (c) { var tr = c.closest('tr'); pcs += +tr.dataset.pcs || 0; val += +tr.dataset.val || 0; var k = +tr.dataset.cod || 0; cod += k; if (k > 0) { nc++; } });
       form.hidden = n === 0; $('[data-sel-count]', form).textContent = n;
+      var sm = $('[data-sel-sum]', form);
+      if (sm) { sm.textContent = n ? '· ' + fmtN(pcs) + ' τεμ. · ' + fmtN(val, 2) + ' €' + (nc ? ' · ' + nc + ' αντικ. ' + fmtN(cod, 2) + ' €' : '') : ''; }
     };
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-sel-full]')) { return; }
+      $$('input[name="ids[]"]').forEach(function (c) { c.checked = c.closest('tr').dataset.av === 'full'; });
+      sync();
+    });
+    // Συμπαγής προβολή γραμμών (θυμάται την επιλογή)
+    var dens = $('[data-density]');
+    var setDens = function (on) { table.classList.toggle('dense', on); if (dens) { dens.classList.toggle('on', on); $('[data-density-l]', dens).textContent = on ? 'Άνετη' : 'Συμπαγής'; } };
+    try { setDens(localStorage.getItem('mys.orders.dense') === '1'); } catch (e2) {}
+    if (dens) { dens.addEventListener('click', function () { var on = !table.classList.contains('dense'); setDens(on); try { localStorage.setItem('mys.orders.dense', on ? '1' : '0'); } catch (e3) {} }); }
     document.addEventListener('change', function (e) {
       if (e.target.matches('[data-check-all]')) { $$('input[name="ids[]"]').forEach(function (c) { c.checked = e.target.checked; }); }
       sync();

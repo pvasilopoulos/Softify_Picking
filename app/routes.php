@@ -17,6 +17,7 @@ $r->get('/', static fn() => redirect(can('dashboard.view') ? '/dashboard' : (can
 $r->get('/dashboard', [App\Controllers\DashboardController::class, 'index'], 'dashboard.view');
 
 $r->get('/orders', [OrdersController::class, 'index'], 'orders.view');
+$r->get('/orders/export', [OrdersController::class, 'export'], 'orders.view');
 $r->get('/orders/{findoc}', [OrdersController::class, 'show'], 'orders.view');
 $r->get('/img/item/{mtrl}', [App\Controllers\ItemImageController::class, 'show']);
 $r->post('/orders/sync', [OrdersController::class, 'sync'], 'orders.sync');
