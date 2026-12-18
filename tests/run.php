@@ -585,13 +585,15 @@ try {
     $OC = \App\Controllers\OrdersController::class;
     $def = $OC::visibleColumns();
     Auth::setPref('orders.columns', ['phone', 'customer', 'bogus']);
+    $legacy = $OC::visibleColumns();   // παλιές προτιμήσεις: η νέα στήλη «items» εμφανίζεται
+    Auth::setPref('orders.columns_known', array_keys($OC::COLUMNS));
     $mine = $OC::visibleColumns();
     $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'packer1'");
     (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
     $other = $OC::visibleColumns();
     $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'picker1'");
     (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
-    check('Στήλες ανά χρήστη: αποθήκευση, άγνωστες αγνοούνται, άλλοι χρήστες ανεπηρέαστοι', $mine === ['customer', 'phone'] && $other === $def && $OC::visibleColumns() === ['customer', 'phone'] && in_array('status', $def, true));
+    check('Στήλες ανά χρήστη: αποθήκευση, άγνωστες αγνοούνται, άλλοι χρήστες ανεπηρέαστοι', $mine === ['customer', 'phone'] && $other === $def && $OC::visibleColumns() === ['customer', 'phone'] && in_array('status', $def, true) && $legacy === ['customer', 'items', 'phone']);
     Auth::setPref('orders.columns', null);
     check('Επαναφορά στηλών στην προεπιλογή', $OC::visibleColumns() === $def && $OC::visibleColumns('lines') === array_keys(array_filter($OC::LINE_COLUMNS, static fn($c) => $c[1])));
 
