@@ -7,9 +7,9 @@ return [
         'debug'    => true,
     ],
 
-    // Βάση της εφαρμογής: 'sqlite' για τοπικά, 'mysql' για παραγωγή
+    // Βάση: 'mysql' (MySQL 8 / MariaDB 10.6+, προτεινόμενο) ή 'sqlite' (μόνο για δοκιμές). Βλ. docs/PLESK.md
     'db' => [
-        'driver' => 'sqlite',
+        'driver' => 'mysql',
         'sqlite' => __DIR__ . '/../storage/app.sqlite',
         'mysql'  => ['host' => '127.0.0.1', 'port' => 3306, 'database' => 'mys_picking', 'username' => 'mys', 'password' => ''],
     ],
