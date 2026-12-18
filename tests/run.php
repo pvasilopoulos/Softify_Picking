@@ -432,6 +432,8 @@ try {
     $st0 = $d->one('SELECT * FROM orders WHERE findoc = 2314049');
     check('Χωρίς μεταφορέα: τρόπος αποστολής «παραλαβή από κατάστημα» → STORE', $st0['courier_code'] === 'S:7' && $st0['courier_name'] === 'Παραλαβή από κατάστημα'
         && \App\Carriers\Carriers::forOrder($st0) === 'STORE' && \App\Carriers\Carriers::forOrder(['courier_code' => 'S:9', 'courier_name' => 'Μεταφορική Χ']) === null);
+    check('Μεταφορέας από ShipmentId (προηγείται του CarrierId)', \App\Carriers\Carriers::forOrder(['courier_code' => '102', 'shipment_id' => '101', 'courier_name' => 'X']) === 'ACS'
+        && \App\Carriers\Carriers::forOrder(['courier_code' => '99', 'shipment_id' => '102', 'courier_name' => 'X']) === 'BOXNOW' && $st0['shipment_id'] === '7');
     check('Αριθμός παραγγελίας από OrderNo (αλλιώς FINDOC)', $o['fincode'] === '1396870' && $d->value('SELECT fincode FROM orders WHERE findoc = 2314049') === '2314049');
     check("SoftOne Windows-1253 → UTF-8", \App\Soft1\HttpClient::fromGreek("\xC1\xE8\xDE\xED\xE1") === "Αθήνα");
     check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));

@@ -213,7 +213,7 @@ $panes = [
             <span class="c-logo" style="background:<?= e($color) ?>"><?= e(mb_substr($name, 0, 2)) ?></span>
             <b><?= e($name) ?></b>
             <span class="badge <?= ['off' => '', 'test' => 'warn', 'manual' => 'info', 'live' => 'ok'][$cc['mode']] ?>"><?= e(Carriers::MODES[$cc['mode']]) ?></span>
-            <label class="sum-edit" title="Κωδικοί μεταφορέα (CarrierId) του SoftOne που πάνε σε αυτόν τον μεταφορέα, χωρισμένοι με κόμμα. Για παραγγελίες χωρίς μεταφορέα, ο τρόπος αποστολής γράφεται ως S:κωδικός (π.χ. S:5). Η «παραλαβή από κατάστημα» αναγνωρίζεται και αυτόματα από την περιγραφή."><span>SoftOne</span><input class="input sm" name="carrier[<?= $code ?>][erp_codes]" value="<?= e($cc['erp_codes']) ?>" placeholder="π.χ. 101, 112"></label>
+            <label class="sum-edit" title="Κωδικοί τρόπου αποστολής (ShipmentId) του SoftOne που πάνε σε αυτόν τον μεταφορέα, χωρισμένοι με κόμμα (π.χ. 102). Δεκτός και ο κωδικός μεταφορέα (CarrierId). Η «παραλαβή από κατάστημα» αναγνωρίζεται και αυτόματα από την περιγραφή."><span>SoftOne</span><input class="input sm" name="carrier[<?= $code ?>][erp_codes]" value="<?= e($cc['erp_codes']) ?>" placeholder="π.χ. 101, 112"></label>
           </summary>
           <div class="fgrid">
             <label class="f"><span>Λειτουργία</span><select class="select" name="carrier[<?= $code ?>][mode]"><?php foreach (Carriers::MODES as $k => $l): if (($code === 'STORE' && in_array($k, ['manual', 'live'], true)) || ($k === 'live' && !in_array($code, Carriers::LIVE, true))) continue; ?><option value="<?= $k ?>" <?= $sel($cc['mode'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>

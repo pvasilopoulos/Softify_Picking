@@ -76,6 +76,17 @@ final class Carriers
                 continue;
             }
             $codes = array_map('mb_strtoupper', array_filter(array_map('trim', preg_split('/[,;\s]+/', (string) $c['erp_codes']))));
+            $ship = (string) ($o['shipment_id'] ?? '');
+            // Πρώτα ο τρόπος αποστολής (ShipmentId, π.χ. 102 ή S:102), μετά ο μεταφορέας (CarrierId)
+            if ($ship !== '' && (in_array($ship, $codes, true) || in_array('S:' . $ship, $codes, true))) {
+                return $code;
+            }
+        }
+        foreach ($cfg as $code => $c) {
+            if ($c['mode'] === 'off') {
+                continue;
+            }
+            $codes = array_map('mb_strtoupper', array_filter(array_map('trim', preg_split('/[,;\s]+/', (string) $c['erp_codes']))));
             if (in_array(mb_strtoupper((string) $o['courier_code']), $codes, true)) {
                 return $code;
             }

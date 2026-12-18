@@ -138,6 +138,10 @@ final class Schema
                 'CREATE INDEX ix_events_mod ON events (module, at)',
                 'CREATE INDEX ix_events_user ON events (user_id, at)',
             ],
+            11 => [
+                // Τρόπος αποστολής του SoftOne (ShipmentId): αντιστοίχιση μεταφορέα και όταν το CarrierId είναι κενό
+                'ALTER TABLE orders ADD COLUMN shipment_id VARCHAR(30) NULL',
+            ],
         ];
     }
 

@@ -64,6 +64,7 @@ final class OrderFormat
                 'LOCKER_ID' => self::pick($h, ['LockerId', 'LockerID', 'LOCKER_ID']),
                 // Χωρίς μεταφορέα: ο τρόπος αποστολής (π.χ. παραλαβή από κατάστημα) — κωδικός «S:<id>»
                 'COURIER_CODE' => $carrier > 0 ? (string) $carrier : $shipCode,
+                'SHIPMENT_ID' => $shipId !== '' && $shipId !== '0' ? $shipId : null,
                 'COURIER_NAME' => $carrier > 0 ? (trim((string) ($h['CarrierDesc'] ?? '')) ?: null) : $shipName,
                 'PAYMENT_NAME' => $pay ?: null,
                 'COD_AMOUNT' => isset($h['CodAmount']) ? (float) $h['CodAmount'] : ($isCod ? round((float) ($h['TotalAmount'] ?? 0), 2) : 0.0),

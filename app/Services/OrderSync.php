@@ -40,7 +40,7 @@ final class OrderSync
                     'trndate' => $h['TRNDATE'] ?? null, 'trdr' => isset($h['TRDR']) ? (int) $h['TRDR'] : null,
                     'customer_code' => $h['CUST_CODE'] ?? null, 'customer_name' => $h['CUST_NAME'] ?? null, 'phone' => $h['PHONE'] ?? null, 'email' => isset($h['EMAIL']) && trim((string) $h['EMAIL']) !== '' ? trim((string) $h['EMAIL']) : null,
                     'ship_address' => $h['SHIP_ADDRESS'] ?? null, 'ship_city' => $h['SHIP_CITY'] ?? null, 'ship_zip' => $h['SHIP_ZIP'] ?? null,
-                    'courier_code' => isset($h['COURIER_CODE']) ? (string) $h['COURIER_CODE'] : null, 'courier_name' => $h['COURIER_NAME'] ?? null,
+                    'courier_code' => isset($h['COURIER_CODE']) ? (string) $h['COURIER_CODE'] : null, 'courier_name' => $h['COURIER_NAME'] ?? null, 'shipment_id' => isset($h['SHIPMENT_ID']) ? (string) $h['SHIPMENT_ID'] : null,
                     'payment_name' => $h['PAYMENT_NAME'] ?? null, 'priority' => (int) ($h['PRIORITY'] ?? 0), 'comments' => $h['COMMENTS'] ?? null,
                     // Αντικαταβολή: από στήλη COD_AMOUNT ή, αν λείπει, όλη η αξία όταν ο τρόπος πληρωμής είναι αντικαταβολή
                     'cod_amount' => isset($h['COD_AMOUNT']) ? (float) $h['COD_AMOUNT'] : (preg_match('/αντικαταβολ|cod/iu', (string) ($h['PAYMENT_NAME'] ?? '')) ? round(array_sum(array_map(static fn($l) => (float) ($l['LINEVAL'] ?? 0), $lines)), 2) : 0.0),
