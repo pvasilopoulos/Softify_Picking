@@ -15,6 +15,8 @@ final class SyncRunner
 {
     /** Αν ο συγχρονισμός «κολλήσει» περισσότερο από αυτό, θεωρείται αποτυχημένος στην εμφάνιση (το κλείδωμα μένει όσο ζει η διεργασία). */
     private const SLOW_SEC = 180;
+    /** Σε πόσα δευτερόλεπτα πρέπει να έχει ξεκινήσει η διεργασία background. */
+    private const LAUNCH_SEC = 6;
 
     public static function lockFile(): string
     {
@@ -88,21 +90,10 @@ final class SyncRunner
             }
         }
         Settings::setMeta('sync_method', json_encode(['method' => 'background', 'php' => $php, 'at' => now()]));
-        // Έλεγχος ότι η διεργασία όντως ξεκίνησε· αλλιώς συγχρονισμός απευθείας
-        $until = microtime(true) + 4.0;
-        while (microtime(true) < $until) {
-            usleep(150000);
-            if (self::running() || (self::state()['state'] ?? 'queued') !== 'queued') {
-                if ($failed !== '') {
-                    Settings::setMeta('sync_bg_failed', '');
-                }
-                return true;
-            }
-        }
-        Settings::setMeta('sync_bg_failed', now());
-        return self::inline($by, 'η διεργασία background δεν ξεκίνησε με ' . $php);
+        // Χωρίς αναμονή: η σελίδα απαντά αμέσως. Αν η διεργασία δεν ξεκινήσει, το εντοπίζει το status()
+        // (που ρωτά ο browser κάθε λίγα δευτερόλεπτα) και ο συγχρονισμός τρέχει απευθείας μετά την απάντηση.
+        return true;
     }
-
     public static function launchLog(): string
     {
         return ROOT . '/storage/sync-launch.log';
@@ -170,6 +161,9 @@ final class SyncRunner
         @set_time_limit(0);
         $t = now();
         Settings::setMeta('sync_state', json_encode(['state' => 'running', 'by' => $by, 'at' => $t, 'pid' => getmypid()]));
+        if (PHP_SAPI === 'cli' && Settings::meta('sync_bg_failed')) {
+            Settings::setMeta('sync_bg_failed', '');   // η διεργασία background δουλεύει ξανά
+        }
         try {
             $s = (new OrderSync())->run();
             Settings::setMeta('sync_state', json_encode(['state' => 'done', 'by' => $by, 'at' => now(), 'started' => $t, 'result' => $s]));
@@ -195,6 +189,14 @@ final class SyncRunner
     {
         $st = self::state();
         $running = self::running();
+        // Η διεργασία background δεν ξεκίνησε μέσα σε λίγα δευτερόλεπτα: συγχρονισμός απευθείας (μετά την απάντηση)
+        if (!$running && ($st['state'] ?? '') === 'queued' && isset($st['at']) && time() - strtotime((string) $st['at']) >= self::LAUNCH_SEC
+            && ((json_decode((string) Settings::meta('sync_method'), true) ?: [])['method'] ?? '') === 'background') {
+            Settings::setMeta('sync_bg_failed', now());
+            Settings::setMeta('sync_state', json_encode(['state' => 'queued', 'by' => $st['by'] ?? 'auto', 'at' => now()]));
+            self::inline((string) ($st['by'] ?? 'auto'), 'η διεργασία background δεν ξεκίνησε με ' . self::phpBinary());
+            $st = self::state();
+        }
         $state = $running ? 'running' : ($st['state'] ?? 'idle');
         if (!$running && in_array($state, ['running', 'queued'], true)) {
             // η διεργασία δεν κρατά κλείδωμα: είτε δεν ξεκίνησε ακόμη είτε τερματίστηκε απότομα

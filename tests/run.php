@@ -630,6 +630,9 @@ try {
     $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049'));
     check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
         && (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
+    $st2 = (new \App\Services\OrderSync())->run();
+    check('Συγχρονισμός: χωρίς αλλαγές στο SoftOne δεν ξαναγράφει παραγγελίες', $st['changed'] === 2 && $st2['changed'] === 0 && $st2['orders'] === 2 && $st2['closed'] === 0
+        && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = 2316079') === 'open' && isset($st2['db_ms'], $st2['fetch_ms']), json_encode([$st, $st2]));
     $st0 = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2314049');
     check('Χωρίς μεταφορέα: τρόπος αποστολής «παραλαβή από κατάστημα» → STORE', $st0['courier_code'] === 'S:7' && $st0['courier_name'] === 'Παραλαβή από κατάστημα'
         && \App\Carriers\Carriers::forOrder($st0) === 'STORE' && \App\Carriers\Carriers::forOrder(['courier_code' => 'S:9', 'courier_name' => 'Μεταφορική Χ']) === null);

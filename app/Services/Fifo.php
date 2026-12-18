@@ -77,14 +77,35 @@ final class Fifo
     public function run(): void
     {
         $plan = $this->plan();
-        App::db()->tx(function (Db $db) use ($plan) {
-            foreach ($plan['orders'] as $o) {
-                foreach ($o['alloc'] as $id => $a) {
-                    $db->update('order_lines', ['qty_alloc' => $a], 'id = ?', [$id]);
+        $db = App::db();
+        // Γράφονται μόνο όσα άλλαξαν, σε μικρές συναλλαγές (οι υπόλοιπες ενέργειες δεν περιμένουν)
+        $curL = [];
+        foreach ($db->all('SELECT id, qty_alloc FROM order_lines WHERE tenant_id = {T}') as $r) {
+            $curL[(int) $r['id']] = (float) $r['qty_alloc'];
+        }
+        $curO = [];
+        foreach ($db->all('SELECT findoc, availability, fifo_rank FROM orders WHERE tenant_id = {T}') as $r) {
+            $curO[(int) $r['findoc']] = [(string) $r['availability'], $r['fifo_rank'] === null ? null : (int) $r['fifo_rank']];
+        }
+        $ops = [];
+        foreach ($plan['orders'] as $o) {
+            foreach ($o['alloc'] as $id => $a) {
+                if (!array_key_exists((int) $id, $curL) || abs($curL[(int) $id] - (float) $a) > 0.0005) {
+                    $ops[] = ['order_lines', ['qty_alloc' => $a], 'id = ?', [$id]];
                 }
-                $db->update('orders', ['availability' => $o['av'], 'fifo_rank' => $o['rank']], 'findoc = ?', [$o['findoc']]);
             }
-        });
+            $c = $curO[(int) $o['findoc']] ?? null;
+            if ($c === null || $c[0] !== (string) $o['av'] || $c[1] !== ($o['rank'] === null ? null : (int) $o['rank'])) {
+                $ops[] = ['orders', ['availability' => $o['av'], 'fifo_rank' => $o['rank']], 'findoc = ?', [$o['findoc']]];
+            }
+        }
+        foreach (array_chunk($ops, 200) as $chunk) {
+            $db->tx(function (Db $db) use ($chunk) {
+                foreach ($chunk as [$t, $data, $where, $args]) {
+                    $db->update($t, $data, $where, $args);
+                }
+            });
+        }
     }
 
     /**

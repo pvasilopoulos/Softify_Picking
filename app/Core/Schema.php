@@ -193,6 +193,10 @@ final class Schema
                     created_at DATETIME NOT NULL, created_by VARCHAR(80) NULL, last_used_at DATETIME NULL, UNIQUE (home_tenant, home_user, target_tenant))",
                 'ALTER TABLE users ADD COLUMN linked_from VARCHAR(40) NULL',
             ],
+            20 => [
+                // Συγχρονισμός: αποτύπωμα παραγγελίας, ώστε να γράφονται μόνο όσες άλλαξαν στο SoftOne
+                'ALTER TABLE orders ADD COLUMN sync_hash VARCHAR(40) NULL',
+            ],
         ];
     }
 
