@@ -1327,3 +1327,4 @@ td.ord{min-width:190px}
 .ws-err{margin:0 16px;padding:8px 12px;border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:12.5px}
 @media (max-width:900px){.ws-grid{grid-template-columns:minmax(0,1fr)}}
 .vault-paste{padding:0 18px 16px}.vault-paste .vault-setup{padding:10px 0 0}
+.setup-help{margin:-4px 0 16px;font-size:13px;color:var(--text-2)}.setup-help summary{cursor:pointer;font-weight:600;color:var(--brand)}.setup-help ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}.setup-help .mono{word-break:break-all}

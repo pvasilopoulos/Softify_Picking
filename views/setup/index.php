@@ -34,7 +34,15 @@ $adm = ($old + ($s['admin'] ?? [])) + ['company' => '', 'username' => 'admin', '
         <?php if (!$tokenOk): ?>
           <div class="flash error"><?= icon('alert', 17) ?><span>Ο φάκελος <b class="mono">storage/</b> δεν είναι εγγράψιμος. Στο Plesk: <b>Files</b> → <span class="mono">storage</span> → <b>Change Permissions</b> → εγγραφή για τον χρήστη του site. Μετά ανανεώστε τη σελίδα.</span></div>
         <?php else: ?>
-          <div class="setup-note"><?= icon('key', 16) ?><span>Ανοίξτε στο Plesk <b>Files</b> το αρχείο <b class="mono">storage/setup-token.txt</b> και αντιγράψτε τον κωδικό (μορφή XXXX-XXXX-XXXX-XXXX).</span></div>
+          <?php $th = \App\Services\Setup::tokenHint(); ?>
+          <div class="setup-note"><?= icon('key', 16) ?><span>Ανοίξτε στο Plesk <b>Files</b> το αρχείο <b class="mono"><?= e($th['plesk']) ?></b> (κλικ στο όνομα ή «Edit in Text Editor») και αντιγράψτε τον κωδικό (μορφή XXXX-XXXX-XXXX-XXXX).</span></div>
+          <details class="setup-help"><summary>Δεν βρίσκω το αρχείο</summary>
+            <ul>
+              <li>Πλήρης διαδρομή στον server: <span class="mono"><?= e($th['full']) ?></span></li>
+              <li>Ο φάκελος <span class="mono">storage</span> είναι δίπλα στους <span class="mono">app</span>, <span class="mono">public</span>, <span class="mono">config</span> — εκεί όπου αποσυμπιέσατε το zip.</li>
+              <li>Εναλλακτικά: δημιουργήστε (ή αντικαταστήστε) εσείς το <span class="mono">storage/setup-token.txt</span> στο Plesk Files με δικό σας κωδικό τουλάχιστον 16 χαρακτήρων και γράψτε τον εδώ.</li>
+            </ul>
+          </details>
           <form method="post" action="/setup" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="action" value="token">
             <label class="field"><span>Κωδικός εγκατάστασης</span><input class="input mono lgi" name="token" required autofocus placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" spellcheck="false"></label>
             <button class="btn primary lg">Συνέχεια <?= icon('arrow-r', 17) ?></button>

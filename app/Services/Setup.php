@@ -43,16 +43,25 @@ final class Setup
             if (@file_put_contents($f, $t . "\n", LOCK_EX) === false) {
                 return null;
             }
-            @chmod($f, 0600);
+            // Αναγνώσιμο και από τον File Manager του Plesk (το storage/ δεν σερβίρεται στο web)
+            @chmod($f, 0644);
         }
         return trim((string) file_get_contents($f));
+    }
+
+    /** Η διαδρομή του αρχείου σε μορφή που φαίνεται στο Plesk Files (από τον φάκελο του site). */
+    public static function tokenHint(): array
+    {
+        $root = str_replace('\\', '/', ROOT);
+        $site = preg_match('#/(httpdocs|public_html|www)(/.*)?$#', $root, $m) ? $m[1] . ($m[2] ?? '') : basename($root);
+        return ['full' => $root . '/storage/setup-token.txt', 'plesk' => $site . '/storage/setup-token.txt'];
     }
 
     public static function checkToken(string $given): bool
     {
         $t = self::ensureToken();
         $norm = static fn(string $s) => strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $s));
-        return $t !== null && $given !== '' && hash_equals($norm($t), $norm($given));
+        return $t !== null && $given !== '' && strlen($norm($t)) >= 16 && hash_equals($norm($t), $norm($given));
     }
 
     /** @return list<array{label:string, ok:bool, required:bool, detail:string}> */

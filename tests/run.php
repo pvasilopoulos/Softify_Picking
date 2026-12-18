@@ -382,6 +382,13 @@ try {
     $tok = \App\Services\Setup::ensureToken();
     check('Οδηγός: κωδικός εγκατάστασης (πεζά/κενά δεκτά, λάθος απορρίπτεται)', (bool) preg_match('/^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/', (string) $tok)
         && \App\Services\Setup::checkToken(strtolower(str_replace('-', ' ', (string) $tok))) && !\App\Services\Setup::checkToken('AAAA-BBBB-CCCC-DDDD') && !\App\Services\Setup::checkToken(''));
+    $tokBak = (string) file_get_contents(\App\Services\Setup::tokenFile());
+    file_put_contents(\App\Services\Setup::tokenFile(), "abc123\n");
+    $short = \App\Services\Setup::checkToken('abc123');
+    file_put_contents(\App\Services\Setup::tokenFile(), "Diko-mou-kodiko-2026\n");
+    $own = \App\Services\Setup::checkToken('Diko-mou-kodiko-2026');
+    file_put_contents(\App\Services\Setup::tokenFile(), $tokBak);
+    check('Οδηγός: δικός σας κωδικός στο αρχείο δεκτός μόνο με ≥ 16 χαρακτήρες· φαίνεται η διαδρομή', !$short && $own && str_ends_with(\App\Services\Setup::tokenHint()['plesk'], '/storage/setup-token.txt'));
     if (!$hadTok) {
         unlink(\App\Services\Setup::tokenFile());
     }
