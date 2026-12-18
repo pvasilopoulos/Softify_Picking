@@ -46,6 +46,7 @@ final class Vouchers
             // Μοναδικός αριθμός αναφοράς: μετά από ακύρωση ο μεταφορέας μπορεί να μη δέχεται ξανά τον ίδιο
             $prev = (int) $db->value('SELECT COUNT(*) FROM vouchers WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
             $value = (float) $db->value('SELECT COALESCE(SUM(lineval), 0) FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
+            $tc = microtime(true);
             try {
                 $res = Carriers::make($carrier)->create([
                     'findoc' => $findoc, 'ref' => $o['fincode'] . ($prev ? '-' . ($prev + 1) : ''), 'name' => $o['customer_name'], 'phone' => $o['phone'],
@@ -58,21 +59,26 @@ final class Vouchers
                 throw new \RuntimeException($e->getMessage() . ($e->uncertain ? ' Ελέγξτε στο portal του μεταφορέα αν δημιουργήθηκε η αποστολή πριν ξαναδοκιμάσετε.' : ''));
             }
         }
+        $msCreate = isset($tc) ? (int) round((microtime(true) - $tc) * 1000) : null;
         $source = $mode === 'manual' ? 'manual' : ($res['test'] ? 'test' : 'live');
         $db->insert('vouchers', ['findoc' => $findoc, 'carrier' => $carrier, 'number' => $res['number'], 'parcels' => count($res['parcels']),
             'parcel_numbers' => json_encode($res['parcels']), 'weight' => $weight, 'cod' => (float) $o['cod_amount'], 'status' => 'active',
             'test' => $res['test'] ? 1 : 0, 'source' => $source, 'ext_id' => $res['ext_id'] ?? null, 'created_by' => Auth::id(), 'created_at' => now()]);
         $db->update('orders', ['voucher' => $res['number'], 'carrier' => $carrier], 'findoc = ?', [$findoc]);
-        event('voucher', (string) $findoc, ['carrier' => $carrier, 'number' => $res['number'], 'parcels' => count($res['parcels']), 'source' => $source]);
         $v = $this->active($findoc);
+        $msLabel = null;
         if ($source === 'live') {
-            // Η ετικέτα κατεβαίνει αμέσως: τυπώνεται χωρίς αναμονή και η ACS τη θεωρεί «τυπωμένη» για τη λίστα παραλαβής
+            // Η ετικέτα κατεβαίνει αμέσως (στην ίδια σύνδεση): τυπώνεται χωρίς αναμονή και η ACS τη θεωρεί «τυπωμένη» για τη λίστα παραλαβής
+            $tl = microtime(true);
             try {
                 Carriers::labelPdfs($v);
             } catch (\Throwable $e) {
                 event('label_error', (string) $findoc, ['carrier' => $carrier, 'error' => $e->getMessage()]);
             }
+            $msLabel = (int) round((microtime(true) - $tl) * 1000);
         }
+        // Χρόνοι μεταφορέα (ms) στο log για διάγνωση ταχύτητας
+        event('voucher', (string) $findoc, ['carrier' => $carrier, 'number' => $res['number'], 'parcels' => count($res['parcels']), 'source' => $source, 'ms_create' => $msCreate, 'ms_label' => $msLabel]);
         return $v;
     }
 

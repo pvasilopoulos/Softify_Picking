@@ -308,22 +308,20 @@ final class HttpClient implements Client
             throw new Soft1Exception('Δεν έχει οριστεί το URL του SoftOne.');
         }
         $t0 = microtime(true);
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
+        // Ίδια σύνδεση για όλες τις κλήσεις της αίτησης (π.χ. Login → μετασχηματισμός), χωρίς αναμονή 100-continue
+        $ch = \App\Core\Curl::handle($url);
+        \App\Core\Curl::apply($ch, [
             CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => max(5, (int) $this->c('timeout')),
             CURLOPT_ENCODING => '',   // αποσυμπίεση gzip / deflate (το SoftOne στέλνει συχνά συμπιεσμένες απαντήσεις)
             CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
             CURLOPT_POSTFIELDS => json_encode($body === [] ? new \stdClass() : $body, JSON_UNESCAPED_UNICODE),   // κενό σώμα = {} (όχι [])
             CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
         ]);
-        if (!ini_get('curl.cainfo') && defined('CURLSSLOPT_NATIVE_CA')) {
-            curl_setopt($ch, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);   // πιστοποιητικά των Windows
-        }
         $raw = curl_exec($ch);
+        \App\Core\Curl::record($ch, $t0);
         $errno = curl_errno($ch);
         $err = curl_error($ch);
         $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
         $ms = (int) round((microtime(true) - $t0) * 1000);
 
         if ($raw === false) {

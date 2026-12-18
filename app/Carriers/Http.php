@@ -19,28 +19,27 @@ final class Http
             [$status, $resp, $type] = (self::$fake)($method, $url, $headers, $body) + [200, '', 'application/json'];
             return ['status' => $status, 'body' => $resp, 'type' => $type];
         }
-        $ch = curl_init($url);
+        $ch = \App\Core\Curl::handle($url);
         $opts = [
             CURLOPT_CUSTOMREQUEST => $method, CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers,
-            CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => $timeout, CURLOPT_FOLLOWLOCATION => false, CURLOPT_ENCODING => '',
+            CURLOPT_TIMEOUT => $timeout, CURLOPT_FOLLOWLOCATION => false,
         ];
-        if (defined('CURLSSLOPT_NATIVE_CA')) {
-            $opts[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
-        }
         if ($body !== null) {
             $opts[CURLOPT_POSTFIELDS] = $body;
+        } elseif ($method === 'GET') {
+            $opts[CURLOPT_HTTPGET] = true;
         }
-        curl_setopt_array($ch, $opts);
+        \App\Core\Curl::apply($ch, $opts);
+        $t0 = microtime(true);
         $resp = curl_exec($ch);
+        \App\Core\Curl::record($ch, $t0);
         if ($resp === false) {
             $err = curl_error($ch);
             $timedOut = curl_errno($ch) === CURLE_OPERATION_TIMEDOUT;
-            curl_close($ch);
             throw new CarrierException(($timedOut ? 'Ο μεταφορέας δεν απάντησε εγκαίρως' : 'Αποτυχία σύνδεσης με τον μεταφορέα') . ": $err", $timedOut);
         }
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $type = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-        curl_close($ch);
         return ['status' => $status, 'body' => (string) $resp, 'type' => $type];
     }
 
