@@ -46,7 +46,7 @@ final class OrdersController
                 : $db->value('SELECT COUNT(*) FROM orders WHERE status = ?', [$t]));
         }
         $av = array_column($db->all("SELECT availability AS a, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY availability"), 'n', 'a');
-        $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY courier_code ORDER BY n DESC");
+        $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, MAX(shipment_id) AS shipment_id, MAX(carrier) AS carrier, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY courier_code ORDER BY n DESC");
 
         return view('orders/index', [
             'title' => 'Παραγγελίες', 'nav' => 'orders', 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'counts' => $counts, 'av' => $av,

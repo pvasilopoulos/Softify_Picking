@@ -480,3 +480,149 @@ kbd{display:inline-block;min-width:18px;padding:1px 5px;border:1px solid var(--l
 .issuer .verify-res.bad{background:var(--bad-soft);border:1px solid var(--bad)}
 .issuer .block{display:block}
 .issuer .sr-key{position:absolute;left:-9999px;width:1px;height:1px}
+
+/* =====================================================================
+   v3 — ανανέωση UI: πιο καθαρά χρώματα, βάθος, πυκνότητα, συρτάρι λεπτομερειών
+   ===================================================================== */
+:root{
+  --bg:#f3f4f7;--surface:#fff;--surface-2:#f7f8fa;--line:#e4e7ec;--line-2:#eef0f3;
+  --text:#101828;--text-2:#475467;--muted:#8b93a3;
+  --brand:#4f46e5;--brand-2:#5b5bf0;--brand-soft:#eef0ff;--brand-ink:#3730a3;
+  --r:16px;--r-sm:10px;
+  --sh:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
+  --sh-md:0 4px 12px -2px rgba(16,24,40,.08),0 2px 4px -2px rgba(16,24,40,.04);
+  --sh-lg:0 24px 48px -12px rgba(16,24,40,.22);
+  --ring:0 0 0 4px rgba(91,91,240,.16);
+}
+:root[data-theme=dark]{--sh-md:0 4px 14px rgba(0,0,0,.35);--ring:0 0 0 4px rgba(129,140,248,.22)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--sh-md:0 4px 14px rgba(0,0,0,.35);--ring:0 0 0 4px rgba(129,140,248,.22)}}
+
+body{background:var(--bg);letter-spacing:-.003em}
+:focus-visible{outline:none;box-shadow:var(--ring);border-radius:8px}
+::selection{background:rgba(91,91,240,.18)}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-thumb{background:rgba(120,130,150,.28);border-radius:10px;border:3px solid transparent;background-clip:content-box}
+*::-webkit-scrollbar-thumb:hover{background-color:rgba(120,130,150,.45)}
+
+/* Sidebar */
+.side{background:linear-gradient(180deg,#0c1124 0%,#0a0e1c 100%);border-right:1px solid rgba(255,255,255,.04)}
+.nav a{padding:8px 10px;font-size:13.5px;color:#aeb4cc}
+.nav a .ic{opacity:.85}
+.nav a:hover{background:rgba(255,255,255,.05)}
+.nav a.on{background:rgba(129,140,248,.16);color:#fff;box-shadow:none}
+.nav a.on .ic{color:#a5b4fc;opacity:1}
+.nav-l{color:#4c5475;padding:16px 10px 6px}
+.nav a .pill{background:rgba(129,140,248,.18);color:#c7d2fe}
+
+/* Topbar: κολλάει στην κορυφή με θόλωμα */
+.topbar{position:sticky;top:0;z-index:20;padding:16px 28px 14px;background:color-mix(in srgb,var(--bg) 82%,transparent);backdrop-filter:saturate(1.6) blur(10px);-webkit-backdrop-filter:saturate(1.6) blur(10px);border-bottom:1px solid transparent}
+.topbar h1{font-size:24px;font-weight:750;letter-spacing:-.025em;line-height:1.2}
+.topbar .sub{font-size:12.5px;margin-top:2px}
+.content{padding:6px 28px 40px}
+
+/* Κάρτες, κουμπιά, πεδία */
+.card{border-color:var(--line);box-shadow:var(--sh)}
+.card-h{padding:14px 18px;font-size:14.5px;letter-spacing:-.01em}
+.btn{height:38px;border-radius:10px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.btn:hover{border-color:color-mix(in srgb,var(--line) 60%,var(--text-2))}
+.btn.primary{background:linear-gradient(180deg,#6366f1,#4f46e5);border-color:#4f46e5;box-shadow:0 1px 2px rgba(16,24,40,.08),inset 0 1px 0 rgba(255,255,255,.14),0 6px 16px -4px rgba(79,70,229,.45)}
+.btn.primary:hover{background:linear-gradient(180deg,#5b5ff0,#4338ca);border-color:#4338ca}
+.btn.ghost{box-shadow:none}
+.input,.select{border-radius:10px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.input:focus,.select:focus{box-shadow:var(--ring)}
+.badge{height:22px;font-weight:600;border-radius:7px}
+.badge .dot{width:6px;height:6px}
+.flash{border-radius:12px;box-shadow:var(--sh)}
+
+/* Stats */
+.stats{gap:14px;margin-bottom:18px}
+.stat{position:relative;overflow:hidden;padding:16px 18px;transition:border-color .15s,box-shadow .2s,transform .15s}
+.stat:hover{box-shadow:var(--sh-md);transform:translateY(-1px)}
+.stat b{font-size:26px;font-weight:750;letter-spacing:-.03em;color:var(--text)}
+.stat small{font-size:12.5px;color:var(--text-2);line-height:1.3;display:block}
+.stat-ic{width:42px;height:42px;border-radius:12px}
+.stat::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:currentColor;opacity:0;pointer-events:none}
+.stat.on{box-shadow:var(--ring);border-color:var(--brand-2)}
+
+/* Tabs μέσα σε κάρτα */
+.tabs.in-card{padding:0 12px;margin:0;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line-2)}
+.tabs.in-card::-webkit-scrollbar{display:none}
+.tabs a{white-space:nowrap;padding:13px 12px;font-size:13.5px}
+
+/* Toolbar παραγγελιών */
+.orders-wrap>.card{overflow:visible}
+.toolbar{display:grid;grid-template-columns:minmax(240px,420px) 1fr;gap:10px 12px;padding:14px 16px;align-items:center;background:var(--surface)}
+.toolbar .search{max-width:none}
+.toolbar .search .input{height:40px;background:var(--surface-2)}
+.toolbar .search .input:focus{background:var(--surface)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;width:auto}
+.fsel{display:inline-flex;align-items:center;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:0 4px 0 10px;gap:6px;font-size:12.5px;box-shadow:0 1px 2px rgba(16,24,40,.04);transition:border-color .15s}
+.fsel:hover{border-color:color-mix(in srgb,var(--line) 55%,var(--text-2))}
+.fsel:focus-within{border-color:var(--brand-2);box-shadow:var(--ring)}
+.fsel>span{color:var(--muted);font-weight:600;white-space:nowrap}
+.fsel select,.fsel input{border:0;background:transparent;height:32px;outline:none;font-weight:600;color:var(--text);padding:0 4px;max-width:190px;min-width:0;cursor:pointer}
+.fsel input[type=date]{width:128px}
+.fsel.on{border-color:transparent;background:var(--brand-soft)}
+.fsel.on>span,.fsel.on select{color:var(--brand-ink)}
+.chips.carriers{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.chip{height:32px;border-radius:9px;padding:0 12px;flex:none;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.chip.on{background:var(--text);color:var(--surface);border-color:var(--text);box-shadow:none}
+.chip.on .n{color:inherit;opacity:.7}
+.chip.on .ctag i{box-shadow:0 0 0 2px var(--text)}
+
+/* Ετικέτα μεταφορέα */
+.ctag{display:inline-flex;align-items:center;gap:7px;font-weight:600;font-size:12.5px;white-space:nowrap;max-width:190px;color:inherit}
+.ctag>span{overflow:hidden;text-overflow:ellipsis}
+.ctag i{width:9px;height:9px;border-radius:3px;flex:none;background:var(--muted)}
+.ctag.none{color:var(--muted);font-weight:500}
+.ctag.none i{background:transparent;border:1.5px dashed var(--muted)}
+
+/* Πίνακας */
+.tbl th{font-size:11px;letter-spacing:.06em;padding:10px 16px;background:color-mix(in srgb,var(--surface-2) 92%,transparent);backdrop-filter:blur(6px)}
+.tbl th.cb,.tbl td:first-child:has(input[type=checkbox]){width:44px;padding-right:0}
+.tbl td{padding:11px 16px}
+.tbl tbody tr:hover{background:color-mix(in srgb,var(--brand-soft) 45%,transparent)}
+.tbl tbody tr.sel{background:var(--brand-soft);box-shadow:inset 3px 0 0 var(--brand-2)}
+.ord b{font-size:14.5px;letter-spacing:-.01em}
+.ord small{font-size:11.5px;line-height:1.45}
+.ord small.findoc{font-size:10.5px;opacity:.8}
+.cust b{font-size:13.5px}
+.cust small{font-size:12px}
+.tbl td.r.num{font-weight:600}
+
+/* Συρτάρι λεπτομερειών */
+.orders-wrap{display:block}
+.panel.drawer{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);max-height:none;border-radius:20px 0 0 20px;border-right:0;z-index:60;overflow:auto;transform:translateX(104%);transition:transform .26s cubic-bezier(.2,.8,.2,1);box-shadow:var(--sh-lg);display:block!important}
+.panel.drawer.open{transform:none}
+.panel.drawer .card-h{position:sticky;top:0;background:var(--surface);z-index:2;padding:18px 18px 14px;font-size:17px}
+.panel.drawer .findoc-h{font-size:11.5px;font-weight:500}
+.panel.drawer .kv{grid-template-columns:104px 1fr;padding:16px 18px;gap:9px 12px}
+.panel-load{display:grid;place-items:center;height:200px}
+.drawer-bg{position:fixed;inset:0;background:rgba(10,14,28,.32);backdrop-filter:blur(2px);z-index:55;animation:fadein .2s}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+body.drawer-on{overflow:hidden}
+
+/* Μπάρα επιλογής */
+.selbar{border-radius:16px;background:#101828;box-shadow:0 20px 40px -10px rgba(16,24,40,.45);padding:10px 12px 10px 20px;max-width:720px;margin-left:auto;margin-right:auto}
+
+/* Κενές καταστάσεις */
+.empty{padding:56px 20px}
+.empty .ic{color:var(--muted);opacity:.5}
+
+@media (max-width:1180px){.toolbar{grid-template-columns:1fr}.filters{justify-content:flex-start}}
+@media (max-width:860px){.topbar{padding:12px 16px}.content{padding:6px 16px 90px}.panel.drawer{border-radius:0;width:100vw}.fsel input[type=date]{width:118px}}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px}
+.toolbar .search{flex:1 1 300px;max-width:none}
+.toolbar .filters{flex:0 1 auto;justify-content:flex-start}
+.chips.carriers{flex:1 1 100%;flex-direction:row;display:flex}
+.crow b .ctag{font-size:13.5px;max-width:none}
+@media (max-width:860px){
+  .toolbar .filters{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:8px}
+  .fsel{width:100%;min-width:0}
+  .fsel select,.fsel input,.fsel input[type=date]{flex:1;width:100%;max-width:none}
+  .stats{gap:10px}
+  .stat{padding:12px 14px;gap:10px}
+  .stat-ic{display:none}
+  .stat b{font-size:22px}
+  .topbar h1{font-size:21px}
+}

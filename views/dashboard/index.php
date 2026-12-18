@@ -23,7 +23,7 @@ $labels = ['execute' => ['ok', 'check', 'Εκτέλεση'], 'execute_failed' =>
     <div class="card">
       <div class="card-h">Εκκρεμείς ανά μεταφορέα</div>
       <?php foreach ($couriers as $c): $pct = $c['n'] ? round(100 * $c['ready'] / $c['n']) : 0; ?>
-        <div class="crow"><span style="flex:1;min-width:0"><b><?= e($c['name']) ?></b><small class="muted"><?= (int) $c['ready'] ?> έτοιμες από <?= (int) $c['n'] ?></small></span><div class="progress" style="max-width:140px"><i style="width:<?= $pct ?>%"></i></div></div>
+        <div class="crow"><span style="flex:1;min-width:0"><b><?= carrier_tag($c) ?></b><small class="muted"><?= (int) $c['ready'] ?> έτοιμες από <?= (int) $c['n'] ?></small></span><div class="progress" style="max-width:140px"><i style="width:<?= $pct ?>%"></i></div></div>
       <?php endforeach; ?>
       <?php if (!$couriers): ?><div class="empty">Καμία εκκρεμής παραγγελία 🎉</div><?php endif; ?>
     </div>

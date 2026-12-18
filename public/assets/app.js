@@ -33,9 +33,15 @@
       var tr = e.target.closest('tr[data-findoc]'); if (!tr) { return; }
       $$('tr.sel', table).forEach(function (x) { x.classList.remove('sel'); });
       tr.classList.add('sel');
-      if (getComputedStyle(panel).display === 'none') { return; }
+      if (e.target.closest('input,a,button,label')) { return; }
+      openDrawer('<div class="panel-load"><span class="spin"></span></div>');
       fetch('/orders/' + tr.dataset.findoc, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (h) { panel.innerHTML = h; });
     });
+    var bg = $('.drawer-bg');
+    var openDrawer = function (h) { panel.innerHTML = h; panel.classList.add('open'); if (bg) { bg.hidden = false; } document.body.classList.add('drawer-on'); };
+    var closeDrawer = function () { panel.classList.remove('open'); if (bg) { bg.hidden = true; } document.body.classList.remove('drawer-on'); $$('tr.sel', table).forEach(function (x) { x.classList.remove('sel'); }); };
+    document.addEventListener('click', function (e) { if (e.target.closest('[data-drawer-close]')) { closeDrawer(); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panel.classList.contains('open')) { closeDrawer(); } });
     var sync = function () {
       if (!form) { return; }
       var n = $$('input[name="ids[]"]:checked').length;

@@ -135,3 +135,24 @@ function event(string $type, ?string $ref = null, array $data = []): void
 {
     App\Core\Audit::log($type, $ref, $data);
 }
+
+/** Ετικέτα μεταφορέα: σύντομο όνομα + χρώμα του μεταφορέα (ή η περιγραφή του SoftOne αν δεν αντιστοιχίζεται). */
+function carrier_tag(array $o): string
+{
+    static $cache = [];
+    $key = ($o['carrier'] ?? '') . '|' . ($o['courier_code'] ?? '') . '|' . ($o['shipment_id'] ?? '') . '|' . ($o['courier_name'] ?? '');
+    if (!isset($cache[$key])) {
+        $code = \App\Carriers\Carriers::forOrder($o + ['courier_code' => null]);
+        $raw = trim((string) ($o['courier_name'] ?? ''));
+        if ($code !== null) {
+            [$name, $color] = \App\Carriers\Carriers::CATALOG[$code];
+            $name = ['STORE' => 'Κατάστημα', 'COURIERCENTER' => 'Courier Center', 'SKROUTZ' => 'Skroutz'][$code] ?? $name;
+            $cache[$key] = [$name, $color, $raw];
+        } else {
+            $cache[$key] = [$raw !== '' ? $raw : 'Χωρίς μεταφορέα', '', $raw];
+        }
+    }
+    [$name, $color, $raw] = $cache[$key];
+    return '<span class="ctag' . ($color ? '' : ' none') . '"' . ($raw !== '' && $raw !== $name ? ' title="' . e($raw) . '"' : '') . '>'
+        . '<i' . ($color ? ' style="background:' . e($color) . '"' : '') . '></i><span>' . e($name) . '</span></span>';
+}

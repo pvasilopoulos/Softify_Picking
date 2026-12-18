@@ -40,8 +40,8 @@ final class DashboardController
               WHERE u.active = 1 GROUP BY u.id, u.name ORDER BY executed DESC, scans DESC",
             [$today, $today, $today],
         );
-        $couriers = $db->all("SELECT COALESCE(courier_name, '—') AS name, COUNT(*) AS n, SUM(CASE WHEN availability = 'full' THEN 1 ELSE 0 END) AS ready
-                                FROM orders WHERE status = 'open' GROUP BY courier_name ORDER BY n DESC");
+        $couriers = $db->all("SELECT courier_code, MAX(courier_name) AS courier_name, MAX(shipment_id) AS shipment_id, COALESCE(MAX(courier_name), '—') AS name, COUNT(*) AS n, SUM(CASE WHEN availability = 'full' THEN 1 ELSE 0 END) AS ready
+                                FROM orders WHERE status = 'open' GROUP BY courier_code ORDER BY n DESC");
         $activity = $db->all("SELECT e.*, u.name AS user_name FROM events e LEFT JOIN users u ON u.id = e.user_id
                                WHERE e.type IN ('execute','execute_failed','batch_create','pick_finish','sync') ORDER BY e.id DESC LIMIT 12");
         return view('dashboard/index', [
