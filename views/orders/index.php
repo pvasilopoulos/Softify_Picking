@@ -56,25 +56,72 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
           <a href="<?= e($q(['tab' => $k])) ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= e($l) ?> <span class="cnt num"><?= $counts[$k] ?></span></a>
         <?php endforeach; ?>
       </div>
-      <form class="toolbar" method="get" action="/orders">
+      <?php
+        $panelKeys = ['from', 'to', 'pay', 'pcs', 'cat', 'av', 'cod', 'city', 'prio'];
+        $nPanel = count(array_filter(array_intersect_key($f, array_flip($panelKeys)), static fn($v) => $v !== ''));
+        $sel = static fn(string $name, array $opts, string $cur) => '<select class="input" name="' . $name . '" data-autosubmit>' . implode('', array_map(static fn($k, $l) => '<option value="' . e((string) $k) . '"' . ($cur === (string) $k ? ' selected' : '') . '>' . e($l) . '</option>', array_keys($opts), $opts)) . '</select>';
+        $today = date('Y-m-d');
+        $ranges = ['Σήμερα' => [$today, $today], 'Χθες' => [date('Y-m-d', strtotime('-1 day')), date('Y-m-d', strtotime('-1 day'))], '7 ημέρες' => [date('Y-m-d', strtotime('-6 days')), $today], '30 ημέρες' => [date('Y-m-d', strtotime('-29 days')), $today]];
+      ?>
+      <form class="toolbar tb2" method="get" action="/orders">
         <input type="hidden" name="tab" value="<?= e($tab) ?>">
-        <?php if ($f['av']): ?><input type="hidden" name="av" value="<?= e($f['av']) ?>"><?php endif; ?>
+        <?php if ($f['av'] && $tab !== 'open'): ?><input type="hidden" name="av" value="<?= e($f['av']) ?>"><?php endif; ?>
         <?php if ($f['courier'] !== ''): ?><input type="hidden" name="courier" value="<?= e($f['courier']) ?>"><?php endif; ?>
         <?php if ($f['sort'] !== ''): ?><input type="hidden" name="sort" value="<?= e($f['sort']) ?>"><input type="hidden" name="dir" value="<?= e($f['dir']) ?>"><?php endif; ?>
-        <label class="search"><?= icon('search', 16) ?><input class="input" name="q" value="<?= e($f['q']) ?>" placeholder="Αναζήτηση: αριθμός, πελάτης, τηλέφωνο, κωδικός, περιγραφή ή barcode είδους" data-autofocus-key="/"><button type="button" class="search-x" data-search-clear title="Καθαρισμός αναζήτησης" aria-label="Καθαρισμός αναζήτησης" <?= $f['q'] === '' ? 'hidden' : '' ?>>×</button><kbd class="kbd">/</kbd></label>
-        <div class="filters">
-          <label class="fsel <?= $f['from'] !== '' ? 'on' : '' ?>" title="Από ημερομηνία"><span>Από</span><input type="date" name="from" value="<?= e($f['from']) ?>" data-autosubmit></label>
-          <label class="fsel <?= $f['to'] !== '' ? 'on' : '' ?>" title="Έως ημερομηνία"><span>Έως</span><input type="date" name="to" value="<?= e($f['to']) ?>" data-autosubmit></label>
-          <label class="fsel <?= $f['pay'] !== '' ? 'on' : '' ?>"><span>Πληρωμή</span><select name="pay" data-autosubmit><option value="">Όλες</option><?php foreach ($payments as $pm): ?><option <?= $f['pay'] === $pm ? 'selected' : '' ?>><?= e($pm) ?></option><?php endforeach; ?></select></label>
-          <label class="fsel <?= $f['pcs'] !== '' ? 'on' : '' ?>"><span>Τεμάχια</span><select name="pcs" data-autosubmit><?php foreach (['' => 'Όλα', '1' => 'Μονοτεμάχιες', '2' => '2 τεμάχια', '3+' => '3 και πάνω'] as $k => $l): ?><option value="<?= e($k) ?>" <?= $f['pcs'] === (string) $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
-          <label class="fsel <?= $f['cat'] !== '' ? 'on' : '' ?>"><span>Κατηγορία</span><select name="cat" data-autosubmit><option value="">Όλες</option><?php foreach ($categories as $ct): ?><option <?= $f['cat'] === $ct ? 'selected' : '' ?>><?= e($ct) ?></option><?php endforeach; ?></select></label>
-          <?php if ($tab === 'open'): ?><label class="fsel <?= $f['av'] !== '' ? 'on' : '' ?>"><span>Διαθεσιμότητα</span><select name="av" data-autosubmit><?php foreach (['' => 'Όλες', 'full' => 'Πλήρως', 'partial' => 'Μερικώς', 'none' => 'Χωρίς απόθεμα'] as $k => $l): ?><option value="<?= e($k) ?>" <?= $f['av'] === (string) $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label><?php endif; ?>
-          <label class="fsel <?= $f['cod'] !== '' ? 'on' : '' ?>"><span>Αντικαταβολή</span><select name="cod" data-autosubmit><?php foreach (['' => 'Όλες', 'yes' => 'Με αντικαταβολή', 'no' => 'Χωρίς'] as $k => $l): ?><option value="<?= e($k) ?>" <?= $f['cod'] === (string) $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
-          <label class="fsel <?= $f['city'] !== '' ? 'on' : '' ?>"><span>Πόλη / Τ.Κ.</span><input name="city" value="<?= e($f['city']) ?>" placeholder="π.χ. Αθήνα ή 151" size="12" data-autosubmit></label>
-          <label class="fsel check <?= $f['prio'] !== '' ? 'on' : '' ?>"><input type="checkbox" name="prio" value="1" <?= $f['prio'] !== '' ? 'checked' : '' ?> data-autosubmit><span>Μόνο επείγουσες</span></label>
-          <label class="fsel <?= $f['sort'] !== '' ? 'on' : '' ?>"><span>Ταξινόμηση</span><select data-sort-select><option value="">Προεπιλογή (<?= $tab === 'open' ? 'FIFO' : 'νεότερες' ?>)</option><?php foreach (\App\Controllers\OrdersController::SORTS as $k => [$l]): foreach (['asc' => '↑', 'desc' => '↓'] as $d => $ar): ?><option value="<?= e($q(['sort' => $k, 'dir' => $d])) ?>" <?= $f['sort'] === $k && $f['dir'] === $d ? 'selected' : '' ?>><?= e($l) ?> <?= $ar ?></option><?php endforeach; endforeach; ?></select></label>
-          <span class="clear-wrap" data-clear-filters><a class="btn sm clear-f <?= $nFilters || $f['sort'] !== '' ? 'on' : '' ?>" href="/orders?tab=<?= e($tab) ?>" title="Καθαρισμός όλων των φίλτρων, της αναζήτησης και της ταξινόμησης" <?= $nFilters || $f['sort'] !== '' ? '' : 'aria-disabled="true"' ?>><?= icon('x', 14) ?> Καθαρισμός φίλτρων<?= $nFilters ? ' <span class="cnt num">' . $nFilters . '</span>' : '' ?></a></span>
+        <div class="tb-row">
+          <label class="search"><?= icon('search', 16) ?><input class="input" name="q" value="<?= e($f['q']) ?>" placeholder="Αναζήτηση: αριθμός, πελάτης, τηλέφωνο, κωδικός, περιγραφή ή barcode είδους" data-autofocus-key="/"><button type="button" class="search-x" data-search-clear title="Καθαρισμός αναζήτησης" aria-label="Καθαρισμός αναζήτησης" <?= $f['q'] === '' ? 'hidden' : '' ?>>×</button><kbd class="kbd">/</kbd></label>
+          <button type="button" class="btn tb-ftoggle <?= $nPanel ? 'has' : '' ?>" data-ftoggle aria-expanded="false" aria-controls="fpanel"><?= icon('sliders', 16) ?> Φίλτρα<?php if ($nPanel): ?> <span class="cnt num"><?= $nPanel ?></span><?php endif; ?><span class="chev"><?= icon('chevron', 14) ?></span></button>
+          <label class="tb-sort <?= $f['sort'] !== '' ? 'on' : '' ?>" title="Ταξινόμηση"><?= icon('columns', 15) ?><select data-sort-select aria-label="Ταξινόμηση"><option value="<?= e($q(['sort' => null, 'dir' => null])) ?>">Ταξινόμηση: <?= $tab === 'open' ? 'FIFO' : 'νεότερες' ?></option><?php foreach (\App\Controllers\OrdersController::SORTS as $k => [$l]): foreach (['asc' => '↑', 'desc' => '↓'] as $d => $ar): ?><option value="<?= e($q(['sort' => $k, 'dir' => $d])) ?>" <?= $f['sort'] === $k && $f['dir'] === $d ? 'selected' : '' ?>><?= e($l) ?> <?= $ar ?></option><?php endforeach; endforeach; ?></select></label>
           <?= column_picker('orders', \App\Controllers\OrdersController::COLUMNS, $cols, ['Παραγγελία']) ?>
+        </div>
+
+        <div class="fpanel" id="fpanel" data-fpanel hidden>
+          <section class="fgroup">
+            <h5><?= icon('clock', 13) ?> Ημερομηνία παραγγελίας</h5>
+            <div class="frange">
+              <label class="ff <?= $f['from'] !== '' ? 'on' : '' ?>"><span>Από</span><input class="input" type="date" name="from" value="<?= e($f['from']) ?>" data-autosubmit></label>
+              <span class="dash">–</span>
+              <label class="ff <?= $f['to'] !== '' ? 'on' : '' ?>"><span>Έως</span><input class="input" type="date" name="to" value="<?= e($f['to']) ?>" data-autosubmit></label>
+            </div>
+            <div class="fquick">
+              <?php foreach ($ranges as $l => [$a, $b]): ?><a class="qchip <?= $f['from'] === $a && $f['to'] === $b ? 'on' : '' ?>" href="<?= e($q(['from' => $a, 'to' => $b])) ?>"><?= e($l) ?></a><?php endforeach; ?>
+            </div>
+          </section>
+          <section class="fgroup">
+            <h5><?= icon('box', 13) ?> Περιεχόμενο</h5>
+            <div class="fgrid">
+              <label class="ff <?= $f['pcs'] !== '' ? 'on' : '' ?>"><span>Τεμάχια</span><?= $sel('pcs', ['' => 'Όλα', '1' => 'Μονοτεμάχιες', '2' => '2 τεμάχια', '3+' => '3 και πάνω'], $f['pcs']) ?></label>
+              <label class="ff <?= $f['cat'] !== '' ? 'on' : '' ?>"><span>Σεζόν / κατηγορία</span><?= $sel('cat', ['' => 'Όλες'] + array_combine($categories, $categories), $f['cat']) ?></label>
+              <?php if ($tab === 'open'): ?><label class="ff <?= $f['av'] !== '' ? 'on' : '' ?>"><span>Διαθεσιμότητα</span><?= $sel('av', ['' => 'Όλες', 'full' => 'Πλήρως', 'partial' => 'Μερικώς', 'none' => 'Χωρίς απόθεμα'], $f['av']) ?></label><?php endif; ?>
+              <label class="ff check <?= $f['prio'] !== '' ? 'on' : '' ?>"><span>Προτεραιότητα</span><span class="ck"><input type="checkbox" name="prio" value="1" <?= $f['prio'] !== '' ? 'checked' : '' ?> data-autosubmit> Μόνο επείγουσες</span></label>
+            </div>
+          </section>
+          <section class="fgroup">
+            <h5><?= icon('truck', 13) ?> Πληρωμή &amp; αποστολή</h5>
+            <div class="fgrid">
+              <label class="ff <?= $f['pay'] !== '' ? 'on' : '' ?>"><span>Τρόπος πληρωμής</span><?= $sel('pay', ['' => 'Όλοι'] + array_combine($payments, $payments), $f['pay']) ?></label>
+              <label class="ff <?= $f['cod'] !== '' ? 'on' : '' ?>"><span>Αντικαταβολή</span><?= $sel('cod', ['' => 'Όλες', 'yes' => 'Με αντικαταβολή', 'no' => 'Χωρίς'], $f['cod']) ?></label>
+              <label class="ff <?= $f['city'] !== '' ? 'on' : '' ?>"><span>Πόλη / Τ.Κ.</span><input class="input" name="city" value="<?= e($f['city']) ?>" placeholder="π.χ. Αθήνα ή 151" data-autosubmit></label>
+            </div>
+          </section>
+        </div>
+
+        <?php
+          $labels = ['q' => 'Αναζήτηση', 'from' => 'Από', 'to' => 'Έως', 'pay' => 'Πληρωμή', 'pcs' => 'Τεμάχια', 'cat' => 'Κατηγορία', 'av' => 'Διαθεσιμότητα', 'cod' => 'Αντικαταβολή', 'city' => 'Πόλη / Τ.Κ.', 'prio' => 'Επείγουσες', 'courier' => 'Μεταφορέας', 'sort' => 'Ταξινόμηση'];
+          $nice = ['pcs' => ['1' => 'Μονοτεμάχιες', '2' => '2 τεμάχια', '3+' => '3 και πάνω'], 'av' => ['full' => 'Πλήρως', 'partial' => 'Μερικώς', 'none' => 'Χωρίς απόθεμα'], 'cod' => ['yes' => 'Με αντικαταβολή', 'no' => 'Χωρίς'], 'prio' => ['1' => 'Ναι']];
+          $cn = array_column($couriers, 'name', 'code');
+          $active = [];
+          foreach ($labels as $k => $l) {
+              if (($f[$k] ?? '') === '') { continue; }
+              $v = $k === 'sort' ? ((\App\Controllers\OrdersController::SORTS[$f['sort']][0] ?? $f['sort']) . ($f['dir'] === 'desc' ? ' ↓' : ' ↑'))
+                 : ($k === 'courier' ? ($cn[$f['courier']] ?? $f['courier']) : (in_array($k, ['from', 'to'], true) ? date('d/m/Y', strtotime($f[$k])) : ($nice[$k][$f[$k]] ?? $f[$k])));
+              $active[] = [$l, $v, $q($k === 'sort' ? ['sort' => null, 'dir' => null] : [$k => null])];
+          }
+        ?>
+        <div class="afilters" data-clear-filters <?= $active ? '' : 'hidden' ?>>
+          <span class="af-label">Ενεργά:</span>
+          <?php foreach ($active as [$l, $v, $href]): ?><a class="af" href="<?= e($href) ?>" title="Αφαίρεση φίλτρου"><span><?= e($l) ?>:</span> <b><?= e($v) ?></b><i>×</i></a><?php endforeach; ?>
+          <a class="btn sm clear-f on" href="/orders?tab=<?= e($tab) ?>" title="Καθαρισμός όλων των φίλτρων, της αναζήτησης και της ταξινόμησης"><?= icon('x', 14) ?> Καθαρισμός όλων</a>
         </div>
         <div class="chips carriers">
           <a class="chip <?= $f['courier'] === '' ? 'on' : '' ?>" href="<?= e($q(['courier' => null])) ?>">Όλοι οι μεταφορείς</a>

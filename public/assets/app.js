@@ -662,3 +662,17 @@ document.addEventListener('click', function (e) {
     }, function () { show('Η αντιγραφή δεν επιτράπηκε από τον browser'); });
   }, true);
 })();
+
+/* Παραγγελίες: πάνελ φίλτρων (ανοιχτό/κλειστό, θυμάται την επιλογή) */
+(function () {
+  var btn = document.querySelector('[data-ftoggle]'), panel = document.querySelector('[data-fpanel]');
+  if (!btn || !panel) { return; }
+  function set(open) {
+    panel.hidden = !open; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); btn.classList.toggle('open', open);
+    try { localStorage.setItem('orders.fpanel', open ? '1' : '0'); } catch (e) {}
+  }
+  var saved = null;
+  try { saved = localStorage.getItem('orders.fpanel'); } catch (e) {}
+  set(saved === '1');
+  btn.addEventListener('click', function () { set(panel.hidden); });
+})();
