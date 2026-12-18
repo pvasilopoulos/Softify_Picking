@@ -60,6 +60,7 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
           <label class="fsel <?= $f['pcs'] !== '' ? 'on' : '' ?>"><span>Τεμάχια</span><select name="pcs" data-autosubmit><?php foreach (['' => 'Όλα', '1' => 'Μονοτεμάχιες', '2' => '2 τεμάχια', '3+' => '3 και πάνω'] as $k => $l): ?><option value="<?= e($k) ?>" <?= $f['pcs'] === (string) $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
           <label class="fsel <?= $f['cat'] !== '' ? 'on' : '' ?>"><span>Κατηγορία</span><select name="cat" data-autosubmit><option value="">Όλες</option><?php foreach ($categories as $ct): ?><option <?= $f['cat'] === $ct ? 'selected' : '' ?>><?= e($ct) ?></option><?php endforeach; ?></select></label>
           <?php if ($nFilters): ?><a class="btn ghost sm" href="/orders?tab=<?= e($tab) ?>"><?= icon('x', 14) ?> Καθαρισμός</a><?php endif; ?>
+          <?= column_picker('orders', \App\Controllers\OrdersController::COLUMNS, $cols) ?>
         </div>
         <div class="chips carriers">
           <a class="chip <?= $f['courier'] === '' ? 'on' : '' ?>" href="<?= e($q(['courier' => null])) ?>">Όλοι οι μεταφορείς</a>
@@ -69,21 +70,41 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
         </div>
       </form>
       <div class="tbl-wrap">
-        <table class="tbl" id="ordersTable">
+        <?php $C = \App\Controllers\OrdersController::COLUMNS; ?>
+        <table class="tbl <?= hidden_col_classes($C, $cols) ?>" id="ordersTable" data-cols-table="orders">
           <thead><tr>
             <?php if ($canBatch): ?><th class="cb"><input type="checkbox" data-check-all aria-label="Επιλογή όλων"></th><?php endif; ?>
-            <th>Παραγγελία</th><th>Πελάτης</th><th class="hide-m">Μεταφορέας</th><th class="r hide-m">Τεμ.</th><th class="r hide-m">Αξία</th><th>Κατάσταση</th>
+            <th>Παραγγελία</th>
+            <th class="c-customer">Πελάτης</th>
+            <th class="c-phone">Τηλέφωνο</th>
+            <th class="c-email">Email</th>
+            <th class="c-address">Διεύθυνση</th>
+            <th class="c-city">Πόλη</th>
+            <th class="c-zip">Τ.Κ.</th>
+            <th class="c-payment">Πληρωμή</th>
+            <th class="c-carrier hide-m">Μεταφορέας</th>
+            <th class="c-series r">Σειρά</th>
+            <th class="c-pieces r hide-m">Τεμ.</th>
+            <th class="c-value r hide-m">Αξία</th>
+            <th class="c-status">Κατάσταση</th>
           </tr></thead>
           <tbody>
           <?php foreach ($orders as $o): [$tone, $label] = $avMeta[$o['availability'] ?? 'none'] ?? ['', '—']; ?>
             <tr data-findoc="<?= (int) $o['findoc'] ?>">
               <?php if ($canBatch): ?><td onclick="event.stopPropagation()"><input type="checkbox" name="ids[]" value="<?= (int) $o['findoc'] ?>" form="batchForm" aria-label="Επιλογή <?= e($o['fincode']) ?>"></td><?php endif; ?>
               <td class="ord"><?= order_ids($o) ?><?= $o['priority'] ? '<span class="prio">● ΕΠΕΙΓΟΝ</span>' : '' ?><small><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?><?= $o['fifo_rank'] ? ' · FIFO #' . (int) $o['fifo_rank'] : '' ?></small></td>
-              <td class="cust"><b><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([$o['ship_city'], $o['payment_name']]))) ?></small></td>
-              <td class="hide-m"><?= carrier_tag($o) ?></td>
-              <td class="r num hide-m"><?= qty($o['pieces']) ?></td>
-              <td class="r num hide-m"><?= money($o['total']) ?></td>
-              <td>
+              <td class="c-customer cust"><b><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([in_array('city', $cols, true) ? null : $o['ship_city'], in_array('payment', $cols, true) ? null : $o['payment_name']]))) ?></small></td>
+              <td class="c-phone num nowrap"><?= e((string) $o['phone']) ?></td>
+              <td class="c-email"><?= e((string) $o['email']) ?></td>
+              <td class="c-address"><?= e((string) $o['ship_address']) ?></td>
+              <td class="c-city"><?= e((string) $o['ship_city']) ?></td>
+              <td class="c-zip num"><?= e((string) $o['ship_zip']) ?></td>
+              <td class="c-payment"><?= e((string) $o['payment_name']) ?></td>
+              <td class="c-carrier hide-m"><?= carrier_tag($o) ?></td>
+              <td class="c-series r num"><?= $o['series'] ? (int) $o['series'] : '' ?></td>
+              <td class="c-pieces r num hide-m"><?= qty($o['pieces']) ?></td>
+              <td class="c-value r num hide-m"><?= money($o['total']) ?></td>
+              <td class="c-status">
                 <?php if ($o['status'] === 'open'): ?><span class="badge <?= $tone ?>"><span class="dot"></span><?= e($label) ?></span>
                 <?php elseif ($o['status'] === 'batched' && $o['packed_at']): ?><span class="badge info"><?= icon('check', 13) ?>Συσκευάστηκε · <?= e($o['batch_code']) ?></span>
                 <?php elseif ($o['status'] === 'batched'): ?><span class="badge brand"><?= icon('batch', 13) ?><?= e($o['batch_code']) ?> · T<?= (int) $o['tote'] ?></span><?php if ($o['picker_name']): ?> <small class="muted"><?= e($o['picker_name']) ?></small><?php endif; ?>

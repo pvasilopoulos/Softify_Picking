@@ -356,7 +356,7 @@ document.addEventListener('change', function (e) {
     var checked = table && table.querySelector('input[type=checkbox]:checked');
     var a = document.activeElement;
     var typing = a && /INPUT|TEXTAREA|SELECT/.test(a.tagName);
-    var panel = document.querySelector('.panel.open, dialog[open], details[open].filters');
+    var panel = document.querySelector('.panel.open, dialog[open], details[open].filters, details[open].colpick');
     return !!(checked || typing || panel);
   }
   function show(s) {
@@ -422,5 +422,41 @@ document.addEventListener('change', function (e) {
     } else {
       var f = b.closest('form'); if (f && f.install) f.install.value = b.getAttribute('data-install');
     }
+  });
+})();
+
+/* Επιλογή στηλών: αλλάζει αμέσως και αποθηκεύεται στον λογαριασμό του χρήστη */
+(function () {
+  var csrf = function () { var i = document.querySelector('input[name="_csrf"]'); return i ? i.value : ''; };
+  var apply = function (pick) {
+    var which = pick.getAttribute('data-colpick');
+    var target = document.querySelector('[data-cols-table="' + which + '"]');
+    pick.querySelectorAll('input[type=checkbox]').forEach(function (c) { if (target) { target.classList.toggle('hcol-' + c.value, !c.checked); } });
+  };
+  var save = function (pick, reset) {
+    var body = new URLSearchParams(); body.append('_csrf', csrf()); body.append('which', pick.getAttribute('data-colpick'));
+    if (reset) { body.append('reset', '1'); }
+    pick.querySelectorAll('input[type=checkbox]:checked').forEach(function (c) { body.append('cols[]', c.value); });
+    pick.classList.add('saving');
+    return fetch('/orders/columns', { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' }, body: body })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { pick.classList.remove('saving'); return j; });
+  };
+  document.addEventListener('change', function (e) {
+    var pick = e.target.closest('[data-colpick]'); if (!pick) { return; }
+    apply(pick); save(pick, false);
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-colpick-reset]');
+    if (b) {
+      var pick = b.closest('[data-colpick]');
+      save(pick, true).then(function (j) {
+        pick.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = (j.columns || []).indexOf(c.value) >= 0; });
+        apply(pick);
+      });
+      return;
+    }
+    // Κλείσιμο του μενού με κλικ έξω
+    document.querySelectorAll('details.colpick[open]').forEach(function (d) { if (!d.contains(e.target)) { d.open = false; } });
   });
 })();

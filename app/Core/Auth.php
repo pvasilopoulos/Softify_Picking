@@ -223,6 +223,32 @@ final class Auth
         return $u !== null && self::permsAllow(self::permsFor($u), $perm);
     }
 
+    /** Προτίμηση του τρέχοντος χρήστη (αποθηκεύεται στον λογαριασμό του). */
+    public static function pref(string $key, mixed $default = null): mixed
+    {
+        $u = self::user();
+        $p = $u ? json_decode((string) ($u['prefs'] ?? ''), true) : null;
+        return is_array($p) && array_key_exists($key, $p) ? $p[$key] : $default;
+    }
+
+    public static function setPref(string $key, mixed $value): void
+    {
+        $u = self::user();
+        if (!$u) {
+            return;
+        }
+        $p = json_decode((string) ($u['prefs'] ?? ''), true);
+        $p = is_array($p) ? $p : [];
+        if ($value === null) {
+            unset($p[$key]);
+        } else {
+            $p[$key] = $value;
+        }
+        $json = $p ? json_encode($p, JSON_UNESCAPED_UNICODE) : null;
+        App::db()->update('users', ['prefs' => $json], 'id = ?', [(int) $u['id']]);
+        self::$user['prefs'] = $json;
+    }
+
     public static function roleLabel(string $role): string
     {
         return self::roles()[$role][0] ?? $role;

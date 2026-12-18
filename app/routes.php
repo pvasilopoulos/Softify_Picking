@@ -19,6 +19,7 @@ $r->get('/orders', [OrdersController::class, 'index'], 'orders.view');
 $r->get('/orders/{findoc}', [OrdersController::class, 'show'], 'orders.view');
 $r->post('/orders/sync', [OrdersController::class, 'sync'], 'orders.sync');
 $r->post('/orders/sync/status', [OrdersController::class, 'syncStatus'], 'orders.view');
+$r->post('/orders/columns', [OrdersController::class, 'saveColumns'], 'orders.view');
 $r->post('/batches', [OrdersController::class, 'createBatch'], 'batches.create');
 $r->post('/batches/next', [OrdersController::class, 'nextBatch'], 'batches.create');
 

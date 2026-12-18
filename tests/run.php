@@ -452,6 +452,18 @@ try {
     Auth::logout();
     $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
     check('Picker χωρίς ρυθμίσεις/εκτέλεση', !Auth::can('settings.manage') && !Auth::can('execute.run') && Auth::can('picking.run'));
+    $OC = \App\Controllers\OrdersController::class;
+    $def = $OC::visibleColumns();
+    Auth::setPref('orders.columns', ['phone', 'customer', 'bogus']);
+    $mine = $OC::visibleColumns();
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'packer1'");
+    (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
+    $other = $OC::visibleColumns();
+    $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE username = 'picker1'");
+    (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
+    check('Στήλες ανά χρήστη: αποθήκευση, άγνωστες αγνοούνται, άλλοι χρήστες ανεπηρέαστοι', $mine === ['customer', 'phone'] && $other === $def && $OC::visibleColumns() === ['customer', 'phone'] && in_array('status', $def, true));
+    Auth::setPref('orders.columns', null);
+    check('Επαναφορά στηλών στην προεπιλογή', $OC::visibleColumns() === $def && $OC::visibleColumns('lines') === array_keys(array_filter($OC::LINE_COLUMNS, static fn($c) => $c[1])));
 
     echo "▶ Ρόλοι, συνδέσεις, άδεια, audit\n";
     $pk = $d->one("SELECT * FROM users WHERE username = 'picker1'");

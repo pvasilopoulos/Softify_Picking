@@ -142,6 +142,10 @@ final class Schema
                 // Τρόπος αποστολής του SoftOne (ShipmentId): αντιστοίχιση μεταφορέα και όταν το CarrierId είναι κενό
                 'ALTER TABLE orders ADD COLUMN shipment_id VARCHAR(30) NULL',
             ],
+            12 => [
+                // Προτιμήσεις ανά χρήστη (π.χ. ορατές στήλες λιστών)
+                'ALTER TABLE users ADD COLUMN prefs TEXT NULL',
+            ],
         ];
     }
 

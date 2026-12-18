@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\App;
+use App\Core\Auth;
 use App\Core\Db;
 use App\Core\Settings;
 use App\Services\Batches;
@@ -16,6 +17,60 @@ final class OrdersController
         'batched'  => 'Σε picking',
         'executed' => 'Εκτελέστηκαν σήμερα',
     ];
+
+    /** Επιλέξιμες στήλες της λίστας: κλειδί → [ετικέτα, ορατή εξ ορισμού]. Η «Παραγγελία» φαίνεται πάντα. */
+    public const COLUMNS = [
+        'customer' => ['Πελάτης', true],
+        'phone'    => ['Τηλέφωνο', false],
+        'email'    => ['Email', false],
+        'address'  => ['Διεύθυνση', false],
+        'city'     => ['Πόλη', false],
+        'zip'      => ['Τ.Κ.', false],
+        'payment'  => ['Πληρωμή', false],
+        'carrier'  => ['Μεταφορέας', true],
+        'series'   => ['Σειρά', false],
+        'pieces'   => ['Τεμάχια', true],
+        'value'    => ['Αξία', true],
+        'status'   => ['Κατάσταση', true],
+    ];
+
+    /** Επιλέξιμα πεδία των γραμμών ειδών στις λεπτομέρειες. Περιγραφή και ποσότητα φαίνονται πάντα. */
+    public const LINE_COLUMNS = [
+        'color'    => ['Χρώμα', true],
+        'size'     => ['Μέγεθος', true],
+        'sku'      => ['SKU', true],
+        'model'    => ['Κωδικός μοντέλου', false],
+        'category' => ['Σεζόν / κατηγορία', false],
+        'bin'      => ['Θέση αποθήκης', true],
+        'price'    => ['Τιμή', false],
+        'value'    => ['Αξία γραμμής', false],
+        'stock'    => ['Απόθεμα', true],
+        'image'    => ['Εικόνα', true],
+    ];
+
+    /** @return list<string> ορατές στήλες του τρέχοντος χρήστη ('orders' ή 'lines') */
+    public static function visibleColumns(string $which = 'orders'): array
+    {
+        $all = $which === 'lines' ? self::LINE_COLUMNS : self::COLUMNS;
+        $saved = Auth::pref($which === 'lines' ? 'orders.line_columns' : 'orders.columns');
+        if (!is_array($saved)) {
+            return array_keys(array_filter($all, static fn($c) => $c[1]));
+        }
+        return array_values(array_intersect(array_keys($all), $saved));
+    }
+
+    public function saveColumns(): never
+    {
+        $which = input('which') === 'lines' ? 'lines' : 'orders';
+        $all = $which === 'lines' ? self::LINE_COLUMNS : self::COLUMNS;
+        $key = $which === 'lines' ? 'orders.line_columns' : 'orders.columns';
+        $cols = (array) ($_POST['cols'] ?? []);
+        Auth::setPref($key, input('reset') ? null : array_values(array_intersect(array_keys($all), array_map('strval', $cols))));
+        if (is_json_request()) {
+            json_out(['ok' => true, 'columns' => self::visibleColumns($which)]);
+        }
+        redirect((string) ($_SERVER['HTTP_REFERER'] ?? '/orders'));
+    }
 
     public function index(): string
     {
@@ -49,7 +104,7 @@ final class OrdersController
         $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, MAX(shipment_id) AS shipment_id, MAX(carrier) AS carrier, COUNT(*) AS n FROM orders WHERE status = 'open' GROUP BY courier_code ORDER BY n DESC");
 
         return view('orders/index', [
-            'title' => 'Παραγγελίες', 'nav' => 'orders', 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'counts' => $counts, 'av' => $av,
+            'title' => 'Παραγγελίες', 'nav' => 'orders', 'cols' => self::visibleColumns(), 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'counts' => $counts, 'av' => $av,
             'couriers' => $couriers, 'payments' => $db->column("SELECT DISTINCT payment_name FROM orders WHERE status = 'open' AND payment_name IS NOT NULL ORDER BY payment_name"),
             'categories' => $db->column("SELECT DISTINCT l.category FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.status = 'open' AND l.category IS NOT NULL ORDER BY l.category"), 'lastSync' => Settings::meta('last_sync'), 'syncError' => $syncError, 'sync' => $sync, 'mode' => App::soft1()->mode(),
             'myBatches' => $db->all("SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.batch_id = b.id AND o.status = 'batched') AS n_left

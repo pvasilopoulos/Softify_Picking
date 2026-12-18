@@ -168,3 +168,19 @@ function order_ids(array $o, bool $inline = false): string
         . '<span class="fid"><i>FINDOC</i><b class="num">' . $findoc . '</b></span>'
         . '</span>';
 }
+/** Επιλογή στηλών (αποθηκεύεται ανά χρήστη): $which 'orders' ή 'lines', $all κλειδί → [ετικέτα, προεπιλογή]. */
+function column_picker(string $which, array $all, array $visible): string
+{
+    $h = '<details class="colpick" data-colpick="' . e($which) . '"><summary class="btn sm" title="Επιλογή στηλών">' . icon('columns', 15) . '<span>Στήλες</span></summary><div class="colpick-menu">'
+        . '<div class="colpick-h">Εμφάνιση στηλών</div>';
+    foreach ($all as $k => [$label]) {
+        $h .= '<label><input type="checkbox" value="' . e($k) . '"' . (in_array($k, $visible, true) ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
+    }
+    return $h . '<div class="colpick-f"><button type="button" class="btn ghost sm" data-colpick-reset>Προεπιλογή</button><small class="muted">Αποθηκεύεται στον λογαριασμό σας</small></div></div></details>';
+}
+
+/** Κλάσεις που κρύβουν τις μη ορατές στήλες ενός πίνακα. */
+function hidden_col_classes(array $all, array $visible): string
+{
+    return implode(' ', array_map(static fn($k) => 'hcol-' . $k, array_diff(array_keys($all), $visible)));
+}

@@ -639,3 +639,39 @@ body.drawer-on{overflow:hidden}
 .ord>small{margin-top:4px}.oids .oid,.oids .fid{white-space:nowrap;display:flex;align-items:baseline}
 .oids i{min-width:50px}
 td.ord{min-width:170px}
+
+/* Επιλογή στηλών (ανά χρήστη) */
+.colpick{position:relative}
+.colpick>summary{list-style:none;height:34px}
+.colpick>summary::-webkit-details-marker{display:none}
+.colpick[open]>summary{background:var(--brand-soft);border-color:transparent;color:var(--brand-ink)}
+.colpick-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:250px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-lg);padding:8px}
+.colpick-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 8px 4px}
+.colpick-menu label{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;cursor:pointer;font-weight:500;font-size:13px}
+.colpick-menu label:hover{background:var(--surface-2)}
+.colpick-menu input{width:16px;height:16px;accent-color:var(--brand-2)}
+.colpick-f{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line-2);margin-top:6px;padding:8px 2px 2px}
+.colpick-f small{font-size:11px}
+.colpick.saving>summary::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--warn);margin-left:2px}
+.nowrap{white-space:nowrap}
+.tbl td.c-email,.tbl td.c-address{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbl td.c-city,.tbl td.c-payment{white-space:nowrap}
+/* Κρυφές στήλες λίστας */
+.hcol-customer .c-customer,.hcol-phone .c-phone,.hcol-email .c-email,.hcol-address .c-address,.hcol-city .c-city,.hcol-zip .c-zip,.hcol-payment .c-payment,.hcol-carrier .c-carrier,.hcol-series .c-series,.hcol-pieces .c-pieces,.hcol-value .c-value,.hcol-status .c-status{display:none}
+/* Γραμμές ειδών στις λεπτομέρειες */
+.lines-h{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line-2);background:var(--surface-2)}
+.lines-h .colpick-menu{right:0}
+.lines .line{grid-template-columns:44px minmax(0,1fr) auto}
+.line-main b{display:block;font-size:13px;line-height:1.35}
+.line-meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;font-size:12px;color:var(--text-2);align-items:center}
+.line-meta .mono{font-size:11.5px;color:var(--muted)}
+.line-meta .c-bin{display:inline-flex;align-items:center;gap:3px;font-weight:600}
+.chip-s{font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);color:var(--text)}
+.line-qty{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.line-qty b{font-size:14px}
+.line-qty small{font-size:11.5px;color:var(--muted)}
+.line-qty small.bad{color:var(--bad);font-weight:600}
+.thumb .ic{opacity:.5}
+.hcol-color .c-color,.hcol-size .c-size,.hcol-sku .c-sku,.hcol-model .c-model,.hcol-category .c-category,.hcol-bin .c-bin,.hcol-price .c-price,.hcol-value .c-value,.hcol-stock .c-stock,.hcol-image .c-image{display:none}
+.lines.hcol-image .line{grid-template-columns:minmax(0,1fr) auto}
+.filters .colpick-menu{left:0;right:auto}

@@ -14,11 +14,30 @@ $total = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
   <?php if ($o['erp_doc']): ?><dt>Παραστατικό</dt><dd><b><?= e($o['erp_doc']) ?></b> · <?= e(dt($o['executed_at'])) ?></dd><?php endif; ?>
   <?php if ($o['comments']): ?><dt>Σχόλια</dt><dd><?= e($o['comments']) ?></dd><?php endif; ?>
 </dl>
+<?php $LC = \App\Controllers\OrdersController::LINE_COLUMNS; $lc = \App\Controllers\OrdersController::visibleColumns('lines'); ?>
+<div class="lines-h"><b>Είδη</b><span class="muted num"><?= count($lines) ?> γραμμές · <?= qty(array_sum(array_map(static fn($l) => (float) $l['qty_open'], $lines))) ?> τεμ.</span><div class="grow"></div><?= column_picker('lines', $LC, $lc) ?></div>
+<div class="lines <?= hidden_col_classes($LC, $lc) ?>" data-cols-table="lines">
 <?php foreach ($lines as $l): $short = (float) $l['qty_alloc'] < (float) $l['qty_open']; ?>
   <div class="line">
-    <span class="thumb"><?php if ($l['image_url']): ?><img src="<?= e($l['image_url']) ?>" alt=""><?php else: ?><?= e(mb_substr((string) $l['size'] ?: '•', 0, 3)) ?><?php endif; ?></span>
-    <div style="min-width:0"><b><?= e($l['item_name']) ?></b><small><?= e(trim(($l['color'] ?? '') . ' · ' . ($l['size'] ?? ''), ' ·')) ?> · <span class="mono"><?= e($l['item_code']) ?></span><?= $l['bin'] ? ' · ' . e($l['bin']) : '' ?></small></div>
-    <div style="text-align:right"><b class="num">×<?= qty($l['qty_open']) ?></b><small class="num" style="color:var(--<?= $short && $o['status'] === 'open' ? 'bad' : 'muted' ?>)">απόθ. <?= qty($l['stock'] ?? 0) ?></small></div>
+    <span class="thumb c-image"><?php if ($l['image_url']): ?><img src="<?= e($l['image_url']) ?>" alt=""><?php else: ?><?= icon('box', 18) ?><?php endif; ?></span>
+    <div class="line-main">
+      <b><?= e($l['item_name']) ?></b>
+      <span class="line-meta">
+        <?php if ($l['color']): ?><span class="c-color"><?= e($l['color']) ?></span><?php endif; ?>
+        <?php if ($l['size']): ?><span class="c-size chip-s"><?= e($l['size']) ?></span><?php endif; ?>
+        <span class="c-sku mono"><?= e($l['item_code']) ?></span>
+        <?php if ($l['model_code'] && $l['model_code'] !== $l['item_code']): ?><span class="c-model mono">μοντ. <?= e($l['model_code']) ?></span><?php endif; ?>
+        <?php if ($l['category']): ?><span class="c-category"><?= e($l['category']) ?></span><?php endif; ?>
+        <?php if ($l['bin']): ?><span class="c-bin"><?= icon('pin', 12) ?><?= e($l['bin']) ?></span><?php endif; ?>
+      </span>
+    </div>
+    <div class="line-qty">
+      <b class="num">×<?= qty($l['qty_open']) ?></b>
+      <small class="c-price num">τιμή <?= money($l['price']) ?></small>
+      <small class="c-value num">αξία <?= money($l['lineval']) ?></small>
+      <small class="c-stock num <?= $short && $o['status'] === 'open' ? 'bad' : '' ?>">απόθ. <?= qty($l['stock'] ?? 0) ?></small>
+    </div>
   </div>
 <?php endforeach; ?>
+</div>
 <div class="line" style="grid-template-columns:1fr auto"><span class="muted">Σύνολο</span><b class="num"><?= money($total) ?></b></div>
