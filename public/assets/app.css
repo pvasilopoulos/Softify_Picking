@@ -1562,3 +1562,13 @@ td.ord{min-width:190px}
 .qthumbs .mini-th{width:28px;height:28px;border-radius:6px}
 .qthumbs .mini-th img{cursor:pointer}
 .xbox .thumb{width:52px;height:52px;border-radius:10px}
+/* Εκτέλεση σε στενή οθόνη: λίστα παραγγελιών σε οριζόντια λωρίδα επάνω, η παραγγελία από κάτω */
+@media (max-width:1180px){
+  .queue{grid-template-columns:minmax(0,1fr)}
+  .qlist{display:block;overflow:visible;padding:6px}
+  .qlist .qtabs{margin-bottom:6px}
+  #queue{display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;max-height:none;scroll-snap-type:x proximity;padding-bottom:4px;overscroll-behavior-x:contain}
+  #queue .qitem{flex:none;width:220px;scroll-snap-align:start;border-color:var(--line)}
+  #queue .qempty{flex:1}
+}
+@media (max-width:560px){.xsteps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px;margin:0 14px;overflow:visible}.xstep{min-width:0}.xstep:not(:last-child)::after{display:none}.xstep small{max-width:none}}
