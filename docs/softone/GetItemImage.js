@@ -31,8 +31,10 @@ function GetItemImage(obj) {
 
         var sql =
             "SELECT TOP 1 " +
-            "  CAST('' AS XML).value('xs:base64Binary(sql:column(\"D." + IMG_DATA + "\"))', 'varchar(max)') AS IMG " +
+            "  CAST('' AS XML).value('xs:base64Binary(sql:column(\"V.BIN\"))', 'varchar(max)') AS IMG " +
             "FROM " + IMG_TABLE + " D " +
+            // Η στήλη είναι τύπου image: πρώτα σε varbinary(max), αλλιώς το sql:column() δεν τη δέχεται
+            "CROSS APPLY (SELECT CAST(D." + IMG_DATA + " AS varbinary(max)) AS BIN) V " +
             "WHERE D." + IMG_KEY + " = " + mtrl +
             "  AND " + IMG_WHERE + " " +
             "  AND D." + IMG_DATA + " IS NOT NULL " +
