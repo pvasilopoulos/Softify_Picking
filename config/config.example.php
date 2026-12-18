@@ -2,7 +2,7 @@
 // Αντιγράψτε σε config/config.php και συμπληρώστε. Το config.php δεν μπαίνει σε git.
 return [
     'app' => [
-        'name'     => 'MYS Picking',
+        'name'     => 'Softify Picking',
         'timezone' => 'Europe/Athens',
         'debug'    => true,
     ],

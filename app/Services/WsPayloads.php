@@ -103,7 +103,7 @@ final class WsPayloads
         }
         $cfg = (array) App::config('soft1.execute');
         return ['findoc' => 12345, 'fincode' => '', 'real' => false, 'data' => [
-            'SALDOC' => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => 501, 'COMMENTS' => 'MYS Picking · ΠΑΡ0001'], (array) ($cfg['header'] ?? []))],
+            'SALDOC' => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => 501, 'COMMENTS' => 'Softify Picking · ΠΑΡ0001'], (array) ($cfg['header'] ?? []))],
             'ITELINES' => [['MTRL' => 9001, 'QTY1' => 1, 'FINDOCS' => 12345, 'MTRLINESS' => 1]]]];
     }
 

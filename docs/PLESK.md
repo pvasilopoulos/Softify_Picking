@@ -4,8 +4,8 @@
 
 ## 0. Πακέτα (στον τωρινό υπολογιστή)
 ```
-php bin/build-plesk.php               → dist/mys-picking-plesk-<ημ/νία>.zip   (κώδικας)
-php bin/build-plesk.php --with-data   → + dist/mys-picking-data-<ημ/νία>.zip  (βάση + κλειδί, για μεταφορά δεδομένων)
+php bin/build-plesk.php               → dist/softify-picking-plesk-<ημ/νία>.zip   (κώδικας)
+php bin/build-plesk.php --with-data   → + dist/softify-picking-data-<ημ/νία>.zip  (βάση + κλειδί, για μεταφορά δεδομένων)
 ```
 Το πακέτο δεδομένων περιέχει στοιχεία πελατών και το κλειδί κρυπτογράφησης `storage/app.key`: ανεβάστε το μόνο στον δικό σας server και σβήστε το μετά.
 Το `private.key` των αδειών δεν μπαίνει ποτέ σε πακέτο ή server.
@@ -22,7 +22,7 @@ php bin/build-plesk.php --with-data   → + dist/mys-picking-data-<ημ/νία>.
 - Μεταφορά δεδομένων: **Import Dump** → `mys_picking.sql` από το πακέτο δεδομένων.
 
 ## 3. Αρχεία
-- **Files** → `httpdocs/` → Upload του `mys-picking-plesk-….zip` → **Extract**.
+- **Files** → `httpdocs/` → Upload του `softify-picking-plesk-….zip` → **Extract**.
 - Μεταφορά δεδομένων: ανεβάστε και το `storage/` του πακέτου δεδομένων μέσα στο `httpdocs/storage/` (κλειδί + πιστοποιητικό QZ).
   Με το ίδιο `app.key` ισχύουν οι αποθηκευμένοι κωδικοί SoftOne / μεταφορέων **και η ίδια άδεια χρήσης** (ίδιο Install ID).
 - Οι φάκελοι `storage/` και `config/` πρέπει να είναι εγγράψιμοι από το site (στο Plesk συνήθως είναι ήδη).

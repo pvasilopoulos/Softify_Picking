@@ -4,8 +4,8 @@ declare(strict_types=1);
 /**
  * Πακέτο εγκατάστασης για Plesk.
  *
- *   php bin/build-plesk.php              → dist/mys-picking-plesk-<ημερομηνία>.zip (μόνο κώδικας, χωρίς κωδικούς/δεδομένα)
- *   php bin/build-plesk.php --with-data  → και dist/mys-picking-data-<ημερομηνία>.zip:
+ *   php bin/build-plesk.php              → dist/softify-picking-plesk-<ημερομηνία>.zip (μόνο κώδικας, χωρίς κωδικούς/δεδομένα)
+ *   php bin/build-plesk.php --with-data  → και dist/softify-picking-data-<ημερομηνία>.zip:
  *                                            mys_picking.sql (για Plesk → Databases → Import Dump) + storage/app.key (+ storage/qz)
  *
  * Το πακέτο δεδομένων περιέχει στοιχεία πελατών και το κλειδί κρυπτογράφησης: μεταφέρετέ το μόνο στον δικό σας server
@@ -43,7 +43,7 @@ foreach (['storage/.gitkeep', 'storage/.htaccess'] as $must) {
 }
 sort($files);
 
-$zipPath = "$dist/mys-picking-plesk-$stamp.zip";
+$zipPath = "$dist/softify-picking-plesk-$stamp.zip";
 $z = new ZipArchive();
 if ($z->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
     fwrite(STDERR, "Δεν δημιουργήθηκε το $zipPath\n");
@@ -53,13 +53,13 @@ foreach ($files as $f) {
     $z->addFile(ROOT . '/' . $f, $f);
 }
 $rev = trim((string) @shell_exec('git -C ' . escapeshellarg(ROOT) . ' rev-parse --short HEAD 2>' . (PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null')));
-$z->addFromString('VERSION', "MYS Picking\nbuild $stamp" . ($rev !== '' ? " ($rev)" : '') . "\n");
+$z->addFromString('VERSION', "Softify Picking\nbuild $stamp" . ($rev !== '' ? " ($rev)" : '') . "\n");
 $z->close();
 printf("Κώδικας: %s (%d αρχεία, %.1f MB)\n", $zipPath, count($files) + 1, filesize($zipPath) / 1048576);
 
 if (isset($opt['with-data'])) {
     $db = App\Core\App::db();
-    $dataPath = "$dist/mys-picking-data-$stamp.zip";
+    $dataPath = "$dist/softify-picking-data-$stamp.zip";
     $sqlTmp = tempnam(sys_get_temp_dir(), 'mys');
     $fh = fopen($sqlTmp, 'w');
     $counts = App\Services\DbMigrator::dumpSql($db, $fh);

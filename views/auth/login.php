@@ -10,7 +10,7 @@
         <div class="feat"><i><?= icon('zap', 15) ?></i> Εκτέλεση → παραστατικό → voucher → εκτύπωση</div>
       </div>
     </div>
-    <small style="color:#6b74a6">© <?= date('Y') ?> MYS</small>
+    <small style="color:#6b74a6">© <?= date('Y') ?> Softify</small>
   </div>
   <div class="auth-form">
     <form class="auth-box" method="post" action="/login" autocomplete="off">

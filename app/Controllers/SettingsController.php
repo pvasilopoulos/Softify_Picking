@@ -175,7 +175,7 @@ final class SettingsController
     public function qzCertDownload(): never
     {
         header('Content-Type: application/x-x509-ca-cert');
-        header('Content-Disposition: attachment; filename="mys-picking-qz.crt"');
+        header('Content-Disposition: attachment; filename="softify-picking-qz.crt"');
         echo \App\Services\Workstations::cert();
         exit;
     }

@@ -1,4 +1,4 @@
-/* MYS Picking v2 — client */
+/* Softify Picking v2 — client */
 (function () {
   'use strict';
   var $ = function (s, r) { return (r || document).querySelector(s); };

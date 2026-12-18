@@ -31,7 +31,7 @@ final class DbMigrator
         if ($db->driver !== 'mysql') {
             throw new \RuntimeException('Το dump γίνεται από MySQL / MariaDB.');
         }
-        fwrite($out, "-- MYS Picking dump " . date('Y-m-d H:i:s') . "\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
+        fwrite($out, "-- Softify Picking dump " . date('Y-m-d H:i:s') . "\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
         $counts = [];
         foreach ($db->column('SHOW TABLES') as $t) {
             $create = (string) ($db->one("SHOW CREATE TABLE `$t`")['Create Table'] ?? '');

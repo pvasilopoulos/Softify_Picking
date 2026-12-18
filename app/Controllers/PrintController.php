@@ -113,7 +113,7 @@ final class PrintController
         $ws = \App\Services\Workstations::current();
         $size = $label ? "{$w}mm {$h}mm" : 'A4';
         return '<!doctype html><html lang="el"><head><meta charset="utf-8"><title>Δοκιμή εκτύπωσης</title><style>@page{size:' . $size . ';margin:6mm}body{font:14px Arial,sans-serif;margin:0}div{border:3px solid #000;padding:8mm;' . ($label ? 'height:' . ($h - 30) . 'mm' : '') . '}h1{margin:0 0 4mm;font-size:22px}</style></head><body><div>'
-            . '<h1>MYS Picking — δοκιμή ' . ($label ? 'ετικέτας' : 'δελτίου') . '</h1><p>Σταθμός: <b>' . e($ws['name'] ?? '—') . '</b></p><p>Χαρτί: ' . e($size) . '</p><p>' . e(date('d/m/Y H:i:s')) . '</p></div>'
+            . '<h1>Softify Picking — δοκιμή ' . ($label ? 'ετικέτας' : 'δελτίου') . '</h1><p>Σταθμός: <b>' . e($ws['name'] ?? '—') . '</b></p><p>Χαρτί: ' . e($size) . '</p><p>' . e(date('d/m/Y H:i:s')) . '</p></div>'
             . "<script>if (location.search.indexOf('auto=1') >= 0) { window.print(); }</script></body></html>";
     }
 

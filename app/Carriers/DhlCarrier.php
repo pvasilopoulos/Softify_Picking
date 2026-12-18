@@ -29,7 +29,7 @@ final class DhlCarrier implements Carrier
 
     private function req(string $method, string $path, ?array $payload = null, int $timeout = 60): array
     {
-        $h = ['Authorization: Basic ' . base64_encode($this->c['api_key'] . ':' . $this->c['api_secret']), 'Plugin-Name: MYS Picking', 'Plugin-Version: 2'];
+        $h = ['Authorization: Basic ' . base64_encode($this->c['api_key'] . ':' . $this->c['api_secret']), 'Plugin-Name: Softify Picking', 'Plugin-Version: 2'];
         $r = Http::json($method, $this->base . $path, $h, $payload, $timeout);
         if ($r['status'] === 401) {
             throw new CarrierException('DHL Express: τα στοιχεία API δεν έγιναν δεκτά (401).');

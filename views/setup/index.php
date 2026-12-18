@@ -11,7 +11,7 @@ $adm = ($old + ($s['admin'] ?? [])) + ['company' => '', 'username' => 'admin', '
 ?>
 <div class="setup">
   <aside class="setup-side">
-    <div class="brand" style="padding:0 0 26px"><span class="brand-mark"><?= icon('box', 18) ?></span><span>MYS Picking<small>Εγκατάσταση</small></span></div>
+    <div class="brand" style="padding:0 0 26px"><span class="brand-mark"><?= icon('box', 18) ?></span><span>Softify Picking<small>Εγκατάσταση</small></span></div>
     <ol class="setup-steps">
       <?php foreach ($steps as $k => $l): $i = array_search($k, $keys, true); if ($k === 'admin' && ($s['mode'] ?? 'new') !== 'new') { continue; } ?>
         <li class="<?= $i < $cur ? 'done' : ($i === $cur ? 'on' : '') ?>">
@@ -64,7 +64,7 @@ $adm = ($old + ($s['admin'] ?? [])) + ['company' => '', 'username' => 'admin', '
 
       <?php elseif ($step === 'data'): ?>
         <h1>Δεδομένα</h1>
-        <div class="setup-note ok"><?= icon('check', 16) ?><span>Σύνδεση επιτυχής · <?= e((string) ($info['version'] ?? '')) ?> · <?= (int) ($info['tables'] ?? 0) ?> πίνακες<?= !empty($info['users']) ? ' · βρέθηκαν <b>' . (int) $info['users'] . ' χρήστες</b> και ' . (int) $info['rows'] . ' εγγραφές MYS Picking' : '' ?></span></div>
+        <div class="setup-note ok"><?= icon('check', 16) ?><span>Σύνδεση επιτυχής · <?= e((string) ($info['version'] ?? '')) ?> · <?= (int) ($info['tables'] ?? 0) ?> πίνακες<?= !empty($info['users']) ? ' · βρέθηκαν <b>' . (int) $info['users'] . ' χρήστες</b> και ' . (int) $info['rows'] . ' εγγραφές Softify Picking' : '' ?></span></div>
         <form method="post" action="/setup"><?= csrf_field() ?><input type="hidden" name="action" value="data">
           <div class="choices">
             <label class="choice"><input type="radio" name="mode" value="new" <?= !empty($info['rows']) ? 'disabled' : (($s['mode'] ?? '') === 'new' || empty($info['users']) ? 'checked' : '') ?>>

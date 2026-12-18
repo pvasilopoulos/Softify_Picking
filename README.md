@@ -1,4 +1,4 @@
-# MYS Picking v2
+# Softify Picking v2
 
 Διεκπεραίωση παραγγελιών e-shop συνδεδεμένη με το SoftOne. Απλή PHP 8 (χωρίς framework), SQLite τοπικά / MySQL σε παραγωγή.
 

@@ -10,7 +10,7 @@ namespace App\Core;
  */
 final class Brand
 {
-    public const DEFAULT_NAME = 'MYS Picking';
+    public const DEFAULT_NAME = 'Softify Picking';
     public const DEFAULT_COLOR = '#4f46e5';
     private const LOGO_TYPES = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp', 'image/svg+xml' => 'svg', 'image/gif' => 'gif'];
     private const MAX_LOGO = 1024 * 1024;

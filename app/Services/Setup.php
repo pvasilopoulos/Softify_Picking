@@ -137,7 +137,7 @@ final class Setup
     public static function configPhp(array $db, array $app): string
     {
         $cfg = require ROOT . '/config/config.example.php';
-        $cfg['app']['name'] = 'MYS Picking';
+        $cfg['app']['name'] = 'Softify Picking';
         $cfg['app']['timezone'] = $app['timezone'] ?? 'Europe/Athens';
         $cfg['app']['debug'] = false;
         if (!empty($app['php_cli'])) {

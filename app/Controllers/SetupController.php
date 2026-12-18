@@ -77,7 +77,7 @@ final class SetupController
                         return $this->show(['error' => $t['error'], 'old' => $m]);
                     }
                     if (!empty($t['foreign'])) {
-                        return $this->show(['error' => 'Η βάση έχει πίνακες άλλης εφαρμογής· χρησιμοποιήστε άδεια βάση μόνο για το MYS Picking.', 'old' => $m]);
+                        return $this->show(['error' => 'Η βάση έχει πίνακες άλλης εφαρμογής· χρησιμοποιήστε άδεια βάση μόνο για το Softify Picking.', 'old' => $m]);
                     }
                     $s['db'] = $m;
                     $s['dbinfo'] = $t;
@@ -87,7 +87,7 @@ final class SetupController
                     $mode = (string) input('mode', '');
                     $info = $s['dbinfo'] ?? [];
                     if ($mode === 'existing' && empty($info['users'])) {
-                        return $this->show(['error' => 'Η βάση δεν έχει δεδομένα MYS Picking· εισαγάγετε πρώτα το dump στο Plesk ή επιλέξτε άλλο τρόπο.']);
+                        return $this->show(['error' => 'Η βάση δεν έχει δεδομένα Softify Picking· εισαγάγετε πρώτα το dump στο Plesk ή επιλέξτε άλλο τρόπο.']);
                     }
                     if ($mode === 'new' && !empty($info['rows'])) {
                         return $this->show(['error' => 'Η βάση έχει ήδη δεδομένα· επιλέξτε «Υπάρχοντα δεδομένα» ή χρησιμοποιήστε άδεια βάση.']);

@@ -172,7 +172,7 @@ final class Workstations
     {
         $url = rtrim($base, '/') . '/qz/setup/' . self::setupToken() . '.ps1';
         return "@echo off\r\n"
-            . "rem MYS Picking - εγκατάσταση QZ Tray και πιστοποιητικού σε αυτόν τον υπολογιστή\r\n"
+            . "rem Softify Picking - εγκατάσταση QZ Tray και πιστοποιητικού σε αυτόν τον υπολογιστή\r\n"
             . "chcp 65001 >nul\r\n"
             . "net session >nul 2>&1 || (powershell -NoProfile -Command \"Start-Process -FilePath '%~f0' -Verb RunAs\" & exit /b)\r\n"
             . "powershell -NoProfile -ExecutionPolicy Bypass -Command \"[Net.ServicePointManager]::SecurityProtocol='Tls12'; iex ((New-Object Net.WebClient).DownloadString('{$url}'))\"\r\n"
@@ -188,10 +188,10 @@ final class Workstations
 \$ErrorActionPreference = 'Stop'
 \$ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
-Write-Host '== MYS Picking: εγκατάσταση QZ Tray ==' -ForegroundColor Cyan
+Write-Host '== Softify Picking: εγκατάσταση QZ Tray ==' -ForegroundColor Cyan
 \$dir = Join-Path \$env:ProgramFiles 'QZ Tray'
 if (-not (Test-Path (Join-Path \$dir 'qz-tray.exe'))) {
-    \$rel = Invoke-RestMethod 'https://api.github.com/repos/qzind/tray/releases/latest' -Headers @{ 'User-Agent' = 'MYS-Picking' }
+    \$rel = Invoke-RestMethod 'https://api.github.com/repos/qzind/tray/releases/latest' -Headers @{ 'User-Agent' = 'Softify-Picking' }
     \$asset = \$rel.assets | Where-Object { \$_.name -like '*x86_64.exe' } | Select-Object -First 1
     if (-not \$asset) { throw 'Δεν βρέθηκε πρόγραμμα εγκατάστασης QZ Tray για Windows x64.' }
     \$tmp = Join-Path \$env:TEMP ('mys-qz-' + [guid]::NewGuid())
@@ -251,7 +251,7 @@ PS;
         if (!$key) {
             throw new \RuntimeException('Δεν δημιουργήθηκε κλειδί (OpenSSL): ' . (string) openssl_error_string());
         }
-        $csr = openssl_csr_new(['commonName' => 'MYS Picking', 'organizationName' => $org ?: 'MYS Picking', 'countryName' => 'GR'], $key, $o);
+        $csr = openssl_csr_new(['commonName' => 'Softify Picking', 'organizationName' => $org ?: 'Softify Picking', 'countryName' => 'GR'], $key, $o);
         $cert = openssl_csr_sign($csr, null, $key, 3650, $o);
         openssl_x509_export($cert, $certPem);
         openssl_pkey_export($key, $keyPem, null, $o);

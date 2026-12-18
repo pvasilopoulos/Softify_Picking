@@ -1,6 +1,6 @@
 <div class="setup">
   <aside class="setup-side">
-    <div class="brand" style="padding:0 0 26px"><span class="brand-mark"><?= icon('box', 18) ?></span><span>MYS Picking<small>Εγκατάσταση</small></span></div>
+    <div class="brand" style="padding:0 0 26px"><span class="brand-mark"><?= icon('box', 18) ?></span><span>Softify Picking<small>Εγκατάσταση</small></span></div>
     <ol class="setup-steps"><?php foreach (\App\Controllers\SetupController::STEPS as $k => $l): if ($k === 'admin' && $mode !== 'new') { continue; } ?><li class="done"><i><?= icon('check', 13) ?></i><span><?= e($l) ?></span></li><?php endforeach; ?></ol>
   </aside>
   <main class="setup-main">

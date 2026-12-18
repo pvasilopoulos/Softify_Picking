@@ -66,7 +66,7 @@ final class Execute
             $items[] = ['MTRL' => (int) ($l['erp_mtrl'] ?? 0 ?: $l['mtrl']), 'QTY1' => $q, 'FINDOCS' => (int) $o['findoc'], 'MTRLINESS' => (int) $l['mtrlines']];
         }
         $data = [
-            'SALDOC'   => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => (int) $o['trdr'], 'COMMENTS' => 'MYS Picking · ' . $o['fincode']], (array) ($cfg['header'] ?? []))],
+            'SALDOC'   => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => (int) $o['trdr'], 'COMMENTS' => 'Softify Picking · ' . $o['fincode']], (array) ($cfg['header'] ?? []))],
             'ITELINES' => $items,
         ];
         // Αριθμός voucher στο παραστατικό: πεδίο «ΠΙΝΑΚΑΣ.ΠΕΔΙΟ» ή «ΠΕΔΙΟ» (κεφαλίδα), π.χ. MTRDOC.CCCVOUCHER

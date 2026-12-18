@@ -35,7 +35,7 @@ final class WorkstationController
             Workstations::makeCert((string) App::config('app.company_name', 'MYS'));
         }
         header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="MYS-QZ-Setup.cmd"');
+        header('Content-Disposition: attachment; filename="Softify-QZ-Setup.cmd"');
         echo Workstations::setupCmd(self::base());
         exit;
     }
