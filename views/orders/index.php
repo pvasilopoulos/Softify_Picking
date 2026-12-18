@@ -78,7 +78,7 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
           <?php foreach ($orders as $o): [$tone, $label] = $avMeta[$o['availability'] ?? 'none'] ?? ['', '—']; ?>
             <tr data-findoc="<?= (int) $o['findoc'] ?>">
               <?php if ($canBatch): ?><td onclick="event.stopPropagation()"><input type="checkbox" name="ids[]" value="<?= (int) $o['findoc'] ?>" form="batchForm" aria-label="Επιλογή <?= e($o['fincode']) ?>"></td><?php endif; ?>
-              <td class="ord"><b class="num"><?= e($o['fincode']) ?></b><?= $o['priority'] ? ' <span class="prio">● ΕΠΕΙΓΟΝ</span>' : '' ?><small><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?><?= $o['fifo_rank'] ? ' · FIFO #' . (int) $o['fifo_rank'] : '' ?></small></td>
+              <td class="ord"><b class="num"><?= e($o['fincode']) ?></b><?= $o['priority'] ? ' <span class="prio">● ΕΠΕΙΓΟΝ</span>' : '' ?><?= $o['fincode'] !== (string) $o['findoc'] ? '<small class="findoc">FINDOC ' . (int) $o['findoc'] . '</small>' : '' ?><small><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?><?= $o['fifo_rank'] ? ' · FIFO #' . (int) $o['fifo_rank'] : '' ?></small></td>
               <td class="cust"><b><?= e($o['customer_name']) ?></b><small><?= e($o['ship_city']) ?> · <?= e($o['payment_name']) ?></small></td>
               <td class="hide-m"><span class="badge"><?= icon('truck', 13) ?><?= e($o['courier_name'] ?: '—') ?></span></td>
               <td class="r num hide-m"><?= qty($o['pieces']) ?></td>

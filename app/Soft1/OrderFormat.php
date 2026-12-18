@@ -47,6 +47,9 @@ final class OrderFormat
             $pay = (string) ($h['PaymentDesc'] ?? '');
             $isCod = (bool) preg_match('/αντικαταβολ|\bcod\b/iu', $pay);
             $carrier = (int) ($h['CarrierId'] ?? 0);
+            $shipId = trim((string) self::pick($h, ['ShipmentId', 'ShipmentID', 'ShipmentCode', 'SHIPMENT', 'Shipment'], ''));
+            $shipName = trim((string) self::pick($h, ['ShipmentDesc', 'ShipmentName', 'ShipmentDescr', 'SHIPMENTNAME', 'SHIPMENT_NAME'], '')) ?: null;
+            $shipCode = $shipId !== '' && $shipId !== '0' ? 'S:' . $shipId : ($shipName !== null ? 'S:' . mb_substr($shipName, 0, 26) : null);
             $comments = implode(' · ', array_filter(array_map(static fn($v) => trim((string) $v), [$h['Comments'] ?? '', $h['VoucherComments'] ?? ''])));
             $head = [
                 'FINDOC' => $findoc,
@@ -59,8 +62,9 @@ final class OrderFormat
                 'SHIP_CITY' => self::pick($h, ['ShipCity', 'City', 'SHIP_CITY']),
                 'SHIP_ZIP' => self::pick($h, ['ShipZip', 'Zip', 'ZipCode', 'SHIP_ZIP']),
                 'LOCKER_ID' => self::pick($h, ['LockerId', 'LockerID', 'LOCKER_ID']),
-                'COURIER_CODE' => $carrier > 0 ? (string) $carrier : null,
-                'COURIER_NAME' => trim((string) ($h['CarrierDesc'] ?? '')) ?: null,
+                // Χωρίς μεταφορέα: ο τρόπος αποστολής (π.χ. παραλαβή από κατάστημα) — κωδικός «S:<id>»
+                'COURIER_CODE' => $carrier > 0 ? (string) $carrier : $shipCode,
+                'COURIER_NAME' => $carrier > 0 ? (trim((string) ($h['CarrierDesc'] ?? '')) ?: null) : $shipName,
                 'PAYMENT_NAME' => $pay ?: null,
                 'COD_AMOUNT' => isset($h['CodAmount']) ? (float) $h['CodAmount'] : ($isCod ? round((float) ($h['TotalAmount'] ?? 0), 2) : 0.0),
                 'COMMENTS' => $comments !== '' ? $comments : null,

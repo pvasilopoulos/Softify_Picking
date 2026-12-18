@@ -395,3 +395,26 @@ document.addEventListener('change', function (e) {
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { tick(true); } });
   tick(true);
 })();
+
+/* Έκδοση αδειών: αντιγραφή κλειδιού, γρήγορη λήξη, Install ID αυτής της εγκατάστασης */
+(function () {
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-copy],[data-exp],[data-install]');
+    if (!b) return;
+    if (b.hasAttribute('data-copy')) {
+      var t = document.querySelector(b.getAttribute('data-copy'));
+      if (!t) return;
+      var txt = t.value || t.textContent, done = function () { var o = b.textContent; b.textContent = '✓ Αντιγράφηκε'; setTimeout(function () { b.textContent = o; }, 1500); };
+      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(txt).then(done);
+      else { t.select(); document.execCommand('copy'); done(); }
+    } else if (b.hasAttribute('data-exp')) {
+      var inp = document.getElementById('licExp'), k = b.getAttribute('data-exp'), d = new Date();
+      if (!inp) return;
+      if (!k) { inp.value = ''; return; }
+      if (k === '1m') d.setMonth(d.getMonth() + 1); else d.setFullYear(d.getFullYear() + parseInt(k, 10));
+      inp.value = d.toISOString().slice(0, 10);
+    } else {
+      var f = b.closest('form'); if (f && f.install) f.install.value = b.getAttribute('data-install');
+    }
+  });
+})();

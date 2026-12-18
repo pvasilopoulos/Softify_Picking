@@ -411,7 +411,7 @@ try {
     $z = $byDoc[2314049];
     check('Απόθεμα ανά παραλλαγή (χρώμα/μέγεθος), πραγματικό MTRL για το SoftOne', $z[1]['MTRL'] !== $z[2]['MTRL'] && $z[1]['ERP_MTRL'] === 27774 && $z[2]['ERP_MTRL'] === 27774 && $z[0]['STOCK'] == 50.0 && $z[0]['SIZE_SORT'] === 3);
     $acs = $byDoc[2316079][0];
-    check('Αντικαταβολή = TotalAmount, μεταφορέας = CarrierId, δέματα, σχόλια voucher', $acs['COD_AMOUNT'] == 44.0 && $acs['COURIER_CODE'] === '1' && $acs['PARCELS'] === 2 && $acs['COMMENTS'] === 'Κουδούνι 2' && !isset($z[0]['COURIER_CODE']) && $z[0]['COD_AMOUNT'] == 0.0);
+    check('Αντικαταβολή = TotalAmount, μεταφορέας = CarrierId, δέματα, σχόλια voucher', $acs['COD_AMOUNT'] == 44.0 && $acs['COURIER_CODE'] === '1' && $acs['PARCELS'] === 2 && $acs['COMMENTS'] === 'Κουδούνι 2' && $z[0]['COURIER_CODE'] === 'S:7' && $z[0]['COD_AMOUNT'] == 0.0);
     $fake = new class($nested) implements \App\Soft1\Client {
         public function __construct(private array $n) {}
         public function pendingOrders(): array { return \App\Soft1\OrderFormat::flatten($this->n); }
@@ -429,6 +429,9 @@ try {
     $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE findoc = 2314049'));
     check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
         && (float) $d->value('SELECT qty FROM stock WHERE mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
+    $st0 = $d->one('SELECT * FROM orders WHERE findoc = 2314049');
+    check('Χωρίς μεταφορέα: τρόπος αποστολής «παραλαβή από κατάστημα» → STORE', $st0['courier_code'] === 'S:7' && $st0['courier_name'] === 'Παραλαβή από κατάστημα'
+        && \App\Carriers\Carriers::forOrder($st0) === 'STORE' && \App\Carriers\Carriers::forOrder(['courier_code' => 'S:9', 'courier_name' => 'Μεταφορική Χ']) === null);
     check('Αριθμός παραγγελίας από OrderNo (αλλιώς FINDOC)', $o['fincode'] === '1396870' && $d->value('SELECT fincode FROM orders WHERE findoc = 2314049') === '2314049');
     check("SoftOne Windows-1253 → UTF-8", \App\Soft1\HttpClient::fromGreek("\xC1\xE8\xDE\xED\xE1") === "Αθήνα");
     check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));

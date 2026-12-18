@@ -183,7 +183,7 @@
       main = '<button class="btn primary xl" data-run' + dis + '><span>▶ Εκτέλεση</span><small>' + runLabel() + '</small><kbd>Enter</kbd></button>';
     }
     card.innerHTML =
-      '<div class="xtop"><span class="big-tote">' + o.tote + '</span><div class="xtt"><h2>' + esc(o.fincode) + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
+      '<div class="xtop"><span class="big-tote">' + o.tote + '</span><div class="xtt"><h2>' + esc(o.fincode) + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
         '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + ' · <b>' + money(o.total) + '</b> · ' + pieces(o) + ' τεμ.</div>' +
         (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') + '</div>' +
         '<span class="xstatus ' + status[0] + '">' + status[1] + '</span></div>' +

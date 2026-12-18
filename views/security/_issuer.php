@@ -1,0 +1,87 @@
+<?php
+/** Έκδοση αδειών — μόνο Διαχειριστής, μόνο στον υπολογιστή του εκδότη (φάκελος «MYS Licensing»). */
+$old = (array) ($I['old'] ?? []);
+$v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
+?>
+<section class="card issuer" id="issuer">
+  <div class="card-h"><?= icon('key') ?> Έκδοση αδειών <span class="badge">super admin</span>
+    <div class="grow"></div>
+    <?php if ($I['unlocked']): ?>
+      <span class="muted sm-t">ξεκλείδωτο για <?= (int) $I['minutes'] ?>′</span>
+      <form method="post" action="/license/issuer/lock" class="inline"><?= csrf_field() ?><button class="btn ghost sm"><?= icon('lock', 14) ?> Κλείδωμα</button></form>
+    <?php endif; ?>
+  </div>
+
+  <?php if (!$I['unlocked']): ?>
+    <form method="post" action="/license/issuer/auth" class="issuer-auth" autocomplete="off">
+      <?= csrf_field() ?>
+      <?php if ($I['password']): ?>
+        <label class="f"><span>Κωδικός super admin</span><input class="input" type="password" name="password" required autofocus autocomplete="current-password"></label>
+        <button class="btn primary"><?= icon('lock', 16) ?> Ξεκλείδωμα</button>
+      <?php else: ?>
+        <div class="f-hint">Πρώτη χρήση: ορίστε κωδικό super admin (τουλάχιστον 12 χαρακτήρες με γράμματα και αριθμούς). Ο ίδιος κωδικός ισχύει και στη σελίδα <code>start-web.cmd</code>.</div>
+        <label class="f"><span>Νέος κωδικός super admin</span><input class="input" type="password" name="password" required minlength="12" autocomplete="new-password"></label>
+        <label class="f"><span>Επιβεβαίωση</span><input class="input" type="password" name="password2" required minlength="12" autocomplete="new-password"></label>
+        <button class="btn primary"><?= icon('check', 16) ?> Ορισμός κωδικού</button>
+      <?php endif; ?>
+    </form>
+    <div class="f-hint">Η ενότητα φαίνεται μόνο σε αυτόν τον υπολογιστή, επειδή εδώ βρίσκεται το ιδιωτικό κλειδί (φάκελος «MYS Licensing»). Στους servers των πελατών δεν υπάρχει.</div>
+  <?php else: ?>
+
+    <?php if (!empty($I['issued'])): $d = $I['issued']['data']; ?>
+      <div class="issued">
+        <div><b>✓ Νέα άδεια: <?= e($d['customer']) ?></b> · <?= (int) $d['users'] ?> χρήστες · <?= (int) $d['terminals'] ?> τερματικά · <?= $d['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($d['expires']))) : 'χωρίς λήξη' ?> · <?= $d['install'] ? 'Install ID <span class="mono">' . e($d['install']) . '</span>' : 'οποιαδήποτε εγκατάσταση' ?></div>
+        <textarea class="input mono key-out" id="issuedKey" rows="3" readonly><?= e($I['issued']['key']) ?></textarea>
+        <button type="button" class="btn sm" data-copy="#issuedKey"><?= icon('check', 14) ?> Αντιγραφή κλειδιού</button>
+      </div>
+    <?php endif; ?>
+
+    <form method="post" action="/license/issuer/issue" class="settings" autocomplete="off">
+      <?= csrf_field() ?>
+      <div class="fgrid">
+        <label class="f wide"><span>Επωνυμία πελάτη</span><input class="input" name="customer" required maxlength="120" value="<?= $v('customer') ?>"></label>
+        <label class="f"><span>Ταυτόχρονοι χρήστες</span><input class="input" type="number" name="users" min="1" max="999" required value="<?= $v('users', '5') ?>"></label>
+        <label class="f"><span>Τερματικά</span><input class="input" type="number" name="terminals" min="1" max="999" required value="<?= $v('terminals', '6') ?>"></label>
+        <label class="f"><span>Ενεργοί λογαριασμοί (0 = απεριόριστοι)</span><input class="input" type="number" name="named" min="0" max="9999" value="<?= $v('named', '0') ?>"></label>
+        <label class="f"><span>Λήξη (κενό = χωρίς λήξη)</span><input class="input" type="date" name="expires" id="licExp" value="<?= $v('expires') ?>">
+          <small class="exp-presets"><button type="button" class="chip" data-exp="">Χωρίς</button><button type="button" class="chip" data-exp="1m">1 μήνας</button><button type="button" class="chip" data-exp="1y">1 έτος</button><button type="button" class="chip" data-exp="2y">2 έτη</button></small></label>
+        <label class="f wide"><span>Install ID πελάτη (κενό = οποιαδήποτε εγκατάσταση)</span><input class="input mono" name="install" placeholder="XXXX-XXXX-XXXX-XXXX" pattern="[0-9A-Fa-f]{4}(-?[0-9A-Fa-f]{4}){3}" value="<?= $v('install') ?>">
+          <small><button type="button" class="chip" data-install="<?= e($installId) ?>">Αυτή η εγκατάσταση (<?= e($installId) ?>)</button></small></label>
+        <label class="f wide"><span>Σημείωση (μόνο για εσάς)</span><input class="input" name="note" maxlength="200" placeholder="π.χ. τιμολόγιο 123, ανανέωση" value="<?= $v('note') ?>"></label>
+        <label class="f toggle wide"><input type="checkbox" name="install_here" value="1"><span><b>Εγκατάσταση και σε αυτή την εφαρμογή</b><small>Μόνο αν το Install ID είναι κενό ή αυτής της εγκατάστασης.</small></span></label>
+      </div>
+      <div class="save-row"><button class="btn primary"><?= icon('key', 16) ?> Έκδοση άδειας</button></div>
+    </form>
+
+    <h3 class="issuer-h" id="issuer-verify">Έλεγχος κλειδιού</h3>
+    <form method="post" action="/license/issuer/verify">
+      <?= csrf_field() ?>
+      <textarea class="input mono key-out" name="key" rows="3" placeholder="MYS1.…" required><?= e((string) ($I['verify']['key'] ?? '')) ?></textarea>
+      <div class="save-row"><button class="btn"><?= icon('shield', 16) ?> Έλεγχος</button></div>
+    </form>
+    <?php if (!empty($I['verify'])): $r = $I['verify']['result']; $vd = (array) ($r['data'] ?? []); ?>
+      <div class="verify-res <?= !empty($r['valid']) ? 'ok' : 'bad' ?>">
+        <b><?= !empty($r['valid']) ? '✓ Έγκυρη υπογραφή' : '✕ Μη έγκυρο' ?></b><?= !empty($r['error']) ? ' — ' . e((string) $r['error']) : '' ?>
+        <?php if ($vd): ?><div class="muted"><?= e((string) ($vd['customer'] ?? '—')) ?> · <?= (int) ($vd['users'] ?? 0) ?> χρήστες · <?= (int) ($vd['terminals'] ?? 0) ?> τερματικά · <?= !empty($vd['expires']) ? 'λήξη ' . e(date('d/m/Y', strtotime((string) $vd['expires']))) : 'χωρίς λήξη' ?> · <?= !empty($vd['install']) ? 'Install ID ' . e((string) $vd['install']) : 'οποιαδήποτε εγκατάσταση' ?></div><?php endif; ?>
+      </div>
+    <?php endif; ?>
+
+    <h3 class="issuer-h">Ιστορικό εκδόσεων (<?= count($I['history']) ?>)</h3>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Έκδοση</th><th>Πελάτης</th><th>Όρια</th><th>Λήξη</th><th>Install ID</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($I['history'] as $i => $h): $exp = $h['expires'] ?? null; $expired = $exp && strtotime($exp . ' 23:59:59') < time(); ?>
+        <tr>
+          <td><?= e(date('d/m/Y H:i', strtotime((string) $h['at']))) ?><small class="muted block"><?= e((string) ($h['by'] ?? '')) ?><?= !empty($h['note']) ? ' · ' . e((string) $h['note']) : '' ?></small></td>
+          <td><b><?= e((string) $h['customer']) ?></b></td>
+          <td class="num"><?= (int) $h['users'] ?> χρήστες · <?= (int) $h['terminals'] ?> τερματικά</td>
+          <td><?= $exp ? e(date('d/m/Y', strtotime($exp))) . ' <span class="badge ' . ($expired ? 'bad">έληξε' : 'ok">ενεργή') . '</span>' : '<span class="badge ok">Χωρίς λήξη</span>' ?></td>
+          <td class="mono"><?= e((string) ($h['install'] ?? '') ?: 'οποιαδήποτε') ?></td>
+          <td><?php if (!empty($h['key'])): ?><textarea class="sr-key" id="hk<?= $i ?>" readonly><?= e((string) $h['key']) ?></textarea><button type="button" class="btn ghost sm" data-copy="#hk<?= $i ?>">Αντιγραφή</button><?php else: ?><small class="muted">χωρίς αποθηκευμένο κλειδί</small><?php endif; ?></td>
+        </tr>
+      <?php endforeach; ?>
+      <?php if (!$I['history']): ?><tr><td colspan="6" class="muted">Δεν έχουν εκδοθεί άδειες.</td></tr><?php endif; ?>
+      </tbody>
+    </table></div>
+  <?php endif; ?>
+</section>

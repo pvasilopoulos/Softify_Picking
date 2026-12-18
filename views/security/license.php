@@ -53,4 +53,7 @@ $row = static fn(string $k, string $v) => '<div class="kv"><span>' . e($k) . '</
       </form>
     </section>
   </div>
+<?php if ($issuer): ?>
+  <?= partial('security/_issuer', ['I' => $issuer, 'installId' => $installId]) ?>
+<?php endif; ?>
 </div>

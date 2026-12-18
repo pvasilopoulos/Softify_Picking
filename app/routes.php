@@ -92,3 +92,7 @@ $r->get('/audit/export', [SecurityController::class, 'auditCsv'], 'audit.view');
 $r->get('/license', [SecurityController::class, 'license'], 'license.manage');
 $r->post('/license', [SecurityController::class, 'saveLicense'], 'license.manage');
 $r->post('/license/policy', [SecurityController::class, 'savePolicy'], 'license.manage');
+$r->post('/license/issuer/auth', [SecurityController::class, 'issuerAuth'], 'license.manage');
+$r->post('/license/issuer/lock', [SecurityController::class, 'issuerLock'], 'license.manage');
+$r->post('/license/issuer/issue', [SecurityController::class, 'issuerIssue'], 'license.manage');
+$r->post('/license/issuer/verify', [SecurityController::class, 'issuerVerify'], 'license.manage');

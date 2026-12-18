@@ -464,3 +464,19 @@ kbd{display:inline-block;min-width:18px;padding:1px 5px;border:1px solid var(--l
 .audit-filters .f.grow{flex:1;min-width:200px}
 .audit-data pre{margin:0;max-height:320px;overflow:auto}
 .chip.on{background:var(--brand-soft);color:var(--brand);border-color:transparent}
+.ord small.findoc,small.findoc{font-size:11px;color:var(--muted,#94a3b8);opacity:.75;font-variant-numeric:tabular-nums}
+/* Έκδοση αδειών (super admin) */
+.issuer{margin-top:18px}
+.issuer .card-h form.inline{display:inline;margin:0}
+.issuer .sm-t{font-size:12px;margin-right:8px}
+.issuer-auth{display:flex;gap:10px;align-items:end;flex-wrap:wrap;max-width:640px}
+.issuer-auth .f{flex:1;min-width:220px;margin:0}
+.issuer-h{font-size:14px;margin:22px 0 8px}
+.issuer .issued{background:var(--ok-soft);border:1px solid var(--ok);border-radius:10px;padding:12px;margin-bottom:14px;display:grid;gap:8px}
+.issuer .key-out{font-size:12px;width:100%;word-break:break-all}
+.issuer .exp-presets,.issuer .f small{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.issuer .verify-res{border-radius:10px;padding:10px 12px;margin-top:8px}
+.issuer .verify-res.ok{background:var(--ok-soft);border:1px solid var(--ok)}
+.issuer .verify-res.bad{background:var(--bad-soft);border:1px solid var(--bad)}
+.issuer .block{display:block}
+.issuer .sr-key{position:absolute;left:-9999px;width:1px;height:1px}

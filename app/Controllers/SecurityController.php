@@ -7,6 +7,7 @@ use App\Core\App;
 use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\License;
+use App\Core\LicenseIssuer;
 use App\Core\Perms;
 use App\Core\Sessions;
 use App\Core\Settings;
@@ -253,7 +254,79 @@ final class SecurityController
         return view('security/license', ['title' => 'Άδεια χρήσης & ασφάλεια', 'nav' => 'license', 'license' => License::info(), 'usage' => Sessions::usage(),
             'named' => (int) App::db()->value('SELECT COUNT(*) FROM users WHERE active = 1'), 'installId' => License::installId(),
             'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'auditDays' => (int) (Settings::get('audit.days') ?? 365),
-            'levels' => array_combine(array_keys(Perms::moduleLabels()), array_map([Audit::class, 'level'], array_keys(Perms::moduleLabels())))]);
+            'levels' => array_combine(array_keys(Perms::moduleLabels()), array_map([Audit::class, 'level'], array_keys(Perms::moduleLabels()))),
+            'issuer' => LicenseIssuer::allowed() ? [
+                'password' => LicenseIssuer::hasPassword(), 'unlocked' => LicenseIssuer::unlocked(), 'minutes' => LicenseIssuer::minutesLeft(),
+                'history' => LicenseIssuer::unlocked() ? LicenseIssuer::history() : [], 'issued' => LicenseIssuer::unlocked() ? ($_SESSION['lic_issued'] ?? null) : null,
+                'verify' => $_SESSION['lic_verify'] ?? null, 'old' => $_SESSION['lic_old'] ?? [],
+            ] : null]);
+    }
+
+    /* ---------------- Έκδοση αδειών (super admin, μόνο στον υπολογιστή του εκδότη) ---------------- */
+
+    private static function issuerGuard(bool $needUnlock = true): void
+    {
+        if (!LicenseIssuer::allowed()) {
+            abort(403, 'Η έκδοση αδειών επιτρέπεται μόνο σε Διαχειριστή, στον υπολογιστή του εκδότη.');
+        }
+        if ($needUnlock && !LicenseIssuer::unlocked()) {
+            flash('error', 'Η έκδοση αδειών κλείδωσε· δώστε ξανά τον κωδικό super admin.');
+            redirect('/license#issuer');
+        }
+    }
+
+    public function issuerAuth(): never
+    {
+        self::issuerGuard(false);
+        unset($_SESSION['lic_issued'], $_SESSION['lic_verify']);
+        $err = LicenseIssuer::hasPassword()
+            ? LicenseIssuer::unlock((string) input('password', ''))
+            : LicenseIssuer::setup((string) input('password', ''), (string) input('password2', ''));
+        if ($err) {
+            flash('error', $err);
+        }
+        redirect('/license#issuer');
+    }
+
+    public function issuerLock(): never
+    {
+        LicenseIssuer::lock();
+        unset($_SESSION['lic_issued'], $_SESSION['lic_verify']);
+        redirect('/license#issuer');
+    }
+
+    public function issuerIssue(): never
+    {
+        self::issuerGuard();
+        $in = array_map(static fn($v) => is_string($v) ? trim($v) : $v, array_intersect_key($_POST, array_flip(['customer', 'users', 'terminals', 'named', 'expires', 'install', 'note'])));
+        if ($err = LicenseIssuer::validate($in)) {
+            foreach ($err as $e) {
+                flash('error', $e);
+            }
+            $_SESSION['lic_old'] = $in;
+            redirect('/license#issuer');
+        }
+        unset($_SESSION['lic_old']);
+        $r = LicenseIssuer::issue($in);
+        $_SESSION['lic_issued'] = $r;
+        // Προαιρετικά: εγκατάσταση αμέσως σε αυτή την εγκατάσταση
+        if (input('install_here') && (empty($r['data']['install']) || $r['data']['install'] === License::installId())) {
+            Settings::set('license.key', $r['key']);
+            License::reset();
+            Audit::log('license.install', null, ['customer' => $r['data']['customer'], 'users' => $r['data']['users'], 'terminals' => $r['data']['terminals'], 'expires' => $r['data']['expires']], 'Εγκατάσταση άδειας: ' . $r['data']['customer'], 'security', 'security');
+            flash('success', 'Η άδεια εκδόθηκε και εγκαταστάθηκε σε αυτή την εγκατάσταση.');
+        } else {
+            flash('success', 'Η άδεια εκδόθηκε. Αντιγράψτε το κλειδί και επικολλήστε το στη σελίδα «Άδεια χρήσης» του πελάτη.');
+        }
+        redirect('/license#issuer');
+    }
+
+    public function issuerVerify(): never
+    {
+        self::issuerGuard();
+        $key = (string) input('key', '');
+        $_SESSION['lic_verify'] = ['key' => $key, 'result' => LicenseIssuer::verify($key)];
+        redirect('/license#issuer-verify');
     }
 
     public function saveLicense(): never

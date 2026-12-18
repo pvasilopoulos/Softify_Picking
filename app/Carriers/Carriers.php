@@ -75,10 +75,15 @@ final class Carriers
             if ($c['mode'] === 'off') {
                 continue;
             }
-            $codes = array_filter(array_map('trim', preg_split('/[,;\s]+/', (string) $c['erp_codes'])));
-            if (in_array((string) $o['courier_code'], $codes, true)) {
+            $codes = array_map('mb_strtoupper', array_filter(array_map('trim', preg_split('/[,;\s]+/', (string) $c['erp_codes']))));
+            if (in_array(mb_strtoupper((string) $o['courier_code']), $codes, true)) {
                 return $code;
             }
+        }
+        // Χωρίς μεταφορέα στο SoftOne: ο τρόπος αποστολής «παραλαβή από κατάστημα» πάει στο STORE
+        if (str_starts_with((string) ($o['courier_code'] ?? ''), 'S:') && ($cfg['STORE']['mode'] ?? 'off') !== 'off'
+            && preg_match('/κατάστημα|καταστημα|store|shop|παραλαβ|pick\s*-?\s*up/iu', (string) ($o['courier_name'] ?? '') . ' ' . (string) $o['courier_code'])) {
+            return 'STORE';
         }
         return null;
     }
