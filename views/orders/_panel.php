@@ -13,7 +13,7 @@ $svg = static fn(string $d) => '<svg class="ic" width="15" height="15" viewBox="
 $icPhone = $svg('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>');
 $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>');
 ?>
-<div class="od">
+<div class="od od-tabbed">
   <header class="od-head">
     <div class="od-head-top">
       <div class="od-no">
@@ -30,18 +30,54 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
       <span class="od-chip" title="FINDOC SoftOne">FINDOC <b class="num"<?= cp_attr((string) $o['findoc'], 'FINDOC') ?>><?= (int) $o['findoc'] ?></b></span>
       <span class="od-chip" title="<?= e(dt($o['trndate'], 'd/m/Y H:i')) ?>"><?= icon('clock', 12) ?> <?= e(dt($o['trndate'], 'd/m H:i')) ?> · <?= e(ago($o['trndate'])) ?></span>
     </div>
+    <div class="od-sub"><b<?= cp_attr($o['customer_name'], 'Πελάτης') ?>><?= e($o['customer_name'] ?: '—') ?></b><span class="sep">·</span><?= carrier_tag($o) ?><?php if ($o['ship_city']): ?><span class="sep">·</span><span class="muted"><?= e($o['ship_city']) ?></span><?php endif; ?></div>
+  <div class="od-stats">
+      <div><small>Αξία</small><b class="num"><?= money($total) ?></b></div>
+      <div><small>Τεμάχια</small><b class="num"><?= qty($pcs) ?></b><em><?= count($lines) ?> γραμμ<?= count($lines) === 1 ? 'ή' : 'ές' ?></em></div>
+      <div class="<?= $cod > 0 ? 'od-cod' : '' ?>"><small>Αντικαταβολή</small><b class="num"><?= $cod > 0 ? money($cod) : '—' ?></b><em><?= $cod > 0 ? 'είσπραξη από courier' : 'προπληρωμένη' ?></em></div>
+    </div>
+  <?php if ($nShort && $o['status'] === 'open'): ?>
+      <div class="od-alert"><?= icon('alert', 15) ?> <span><b><?= $nShort ?></b> από <?= count($lines) ?> γραμμές δεν καλύπτονται πλήρως από το απόθεμα.</span></div>
+    <?php endif; ?>
   </header>
 
-  <div class="od-stats">
-    <div><small>Αξία</small><b class="num"><?= money($total) ?></b></div>
-    <div><small>Τεμάχια</small><b class="num"><?= qty($pcs) ?></b><em><?= count($lines) ?> γραμμ<?= count($lines) === 1 ? 'ή' : 'ές' ?></em></div>
-    <div class="<?= $cod > 0 ? 'od-cod' : '' ?>"><small>Αντικαταβολή</small><b class="num"><?= $cod > 0 ? money($cod) : '—' ?></b><em><?= $cod > 0 ? 'είσπραξη από courier' : 'προπληρωμένη' ?></em></div>
+  <nav class="od-tabs" role="tablist">
+    <button type="button" class="on" data-od-tab="items" role="tab"><?= icon('box', 14) ?> Είδη <span class="cnt num"><?= count($lines) ?></span></button>
+    <button type="button" data-od-tab="customer" role="tab"><?= icon('user', 14) ?> Πελάτης &amp; αποστολή</button>
+    <button type="button" data-od-tab="erp" role="tab"><?= icon('database', 14) ?> Πληρωμή &amp; SoftOne</button>
+  </nav>
+  <div class="od-pane on" data-od-pane="items">
+  <?php $LC = \App\Controllers\OrdersController::LINE_COLUMNS; $lc = \App\Controllers\OrdersController::visibleColumns('lines'); ?>
+  <div class="lines-h od-lines-h"><b>Είδη</b><span class="muted num"><?= count($lines) ?> γραμμές · <?= qty($pcs) ?> τεμ.</span><div class="grow"></div><?= column_picker('lines', $LC, $lc, ['Περιγραφή', 'Ποσότητα']) ?></div>
+  <div class="lines od-lines <?= hidden_col_classes($LC, $lc) ?>" data-cols-table="lines">
+  <?php foreach ($lines as $l): $short = (float) $l['qty_alloc'] < (float) $l['qty_open']; $stock = (float) ($l['stock'] ?? 0); ?>
+    <div class="line <?= $short && $o['status'] === 'open' ? 'is-short' : '' ?>">
+      <span class="thumb c-image"><?php if ($l['image_url']): ?><img src="<?= e($l['image_url']) ?>" alt="" loading="lazy"><?php else: ?><?= icon('box', 18) ?><?php endif; ?></span>
+      <div class="line-main">
+        <b<?= cp_attr($l['item_name'], 'Περιγραφή') ?>><?= e($l['item_name']) ?></b>
+        <span class="line-meta">
+          <?php if ($l['color']): ?><span class="c-color"><?= e($l['color']) ?></span><?php endif; ?>
+          <?php if ($l['size']): ?><span class="c-size chip-s"><?= e($l['size']) ?></span><?php endif; ?>
+          <?php if ($l['category']): ?><span class="c-category"><?= e($l['category']) ?></span><?php endif; ?>
+          <?php if ($l['bin']): ?><span class="c-bin"><?= icon('pin', 12) ?><?= e($l['bin']) ?></span><?php endif; ?>
+        </span>
+        <span class="od-codes">
+          <span class="c-sku od-code"<?= cp_attr($l['item_code'], 'SKU') ?>><i>SKU</i><?= e($l['item_code']) ?></span>
+          <?php if ($l['barcode']): ?><span class="c-barcode od-code"<?= cp_attr($l['barcode'], 'Barcode') ?>><i>EAN</i><?= e($l['barcode']) ?></span><?php endif; ?>
+          <?php if ($l['model_code'] && $l['model_code'] !== $l['item_code']): ?><span class="c-model od-code"<?= cp_attr($l['model_code'], 'Κωδικός μοντέλου') ?>><i>Μοντ.</i><?= e($l['model_code']) ?></span><?php endif; ?>
+        </span>
+      </div>
+      <div class="line-qty">
+        <span class="od-qty num">×<?= qty($l['qty_open']) ?></span>
+        <small class="c-price num"><?= money($l['price']) ?> / τεμ.</small>
+        <small class="c-value num">αξία <b><?= money($l['lineval']) ?></b></small>
+        <span class="c-stock od-stock <?= $o['status'] === 'open' ? ($short ? 'bad' : 'ok') : '' ?>" title="Απόθεμα αποθήκης"><i class="dot"></i>Απόθεμα <b class="num"><?= qty($stock) ?></b></span>
+      </div>
+    </div>
+  <?php endforeach; ?>
   </div>
-
-  <?php if ($nShort && $o['status'] === 'open'): ?>
-    <div class="od-alert"><?= icon('alert', 15) ?> <span><b><?= $nShort ?></b> από <?= count($lines) ?> γραμμές δεν καλύπτονται πλήρως από το απόθεμα.</span></div>
-  <?php endif; ?>
-
+  </div>
+  <div class="od-pane" data-od-pane="customer" hidden>
   <section class="od-card">
     <div class="od-cust">
       <span class="cav lg" style="--h:<?= crc32((string) $o['customer_name']) % 360 ?>"><?= e(mb_strtoupper(mb_substr(trim((string) $o['customer_name']), 0, 1)) ?: '?') ?></span>
@@ -76,7 +112,8 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
       <?php if ($cod > 0 && isset($opt['acs_cod_way']) && (int) $opt['acs_cod_way'] > 0): ?><div class="od-kv"><span>Αντικαταβολή</span><b>με επιταγή</b></div><?php endif; ?>
     </div>
   </section>
-
+  </div>
+  <div class="od-pane" data-od-pane="erp" hidden>
   <section class="od-card">
     <h4><?= icon('database', 14) ?> Πληρωμή &amp; SoftOne</h4>
     <div class="od-grid">
@@ -88,35 +125,6 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
     </div>
     <?php if ($o['comments']): ?><div class="od-note"><?= icon('info', 14) ?> <span><?= nl2br(e($o['comments'])) ?></span></div><?php endif; ?>
   </section>
-
-  <?php $LC = \App\Controllers\OrdersController::LINE_COLUMNS; $lc = \App\Controllers\OrdersController::visibleColumns('lines'); ?>
-  <div class="lines-h od-lines-h"><b>Είδη</b><span class="muted num"><?= count($lines) ?> γραμμές · <?= qty($pcs) ?> τεμ.</span><div class="grow"></div><?= column_picker('lines', $LC, $lc, ['Περιγραφή', 'Ποσότητα']) ?></div>
-  <div class="lines od-lines <?= hidden_col_classes($LC, $lc) ?>" data-cols-table="lines">
-  <?php foreach ($lines as $l): $short = (float) $l['qty_alloc'] < (float) $l['qty_open']; $stock = (float) ($l['stock'] ?? 0); ?>
-    <div class="line <?= $short && $o['status'] === 'open' ? 'is-short' : '' ?>">
-      <span class="thumb c-image"><?php if ($l['image_url']): ?><img src="<?= e($l['image_url']) ?>" alt="" loading="lazy"><?php else: ?><?= icon('box', 18) ?><?php endif; ?></span>
-      <div class="line-main">
-        <b<?= cp_attr($l['item_name'], 'Περιγραφή') ?>><?= e($l['item_name']) ?></b>
-        <span class="line-meta">
-          <?php if ($l['color']): ?><span class="c-color"><?= e($l['color']) ?></span><?php endif; ?>
-          <?php if ($l['size']): ?><span class="c-size chip-s"><?= e($l['size']) ?></span><?php endif; ?>
-          <?php if ($l['category']): ?><span class="c-category"><?= e($l['category']) ?></span><?php endif; ?>
-          <?php if ($l['bin']): ?><span class="c-bin"><?= icon('pin', 12) ?><?= e($l['bin']) ?></span><?php endif; ?>
-        </span>
-        <span class="od-codes">
-          <span class="c-sku od-code"<?= cp_attr($l['item_code'], 'SKU') ?>><i>SKU</i><?= e($l['item_code']) ?></span>
-          <?php if ($l['barcode']): ?><span class="c-barcode od-code"<?= cp_attr($l['barcode'], 'Barcode') ?>><i>EAN</i><?= e($l['barcode']) ?></span><?php endif; ?>
-          <?php if ($l['model_code'] && $l['model_code'] !== $l['item_code']): ?><span class="c-model od-code"<?= cp_attr($l['model_code'], 'Κωδικός μοντέλου') ?>><i>Μοντ.</i><?= e($l['model_code']) ?></span><?php endif; ?>
-        </span>
-      </div>
-      <div class="line-qty">
-        <span class="od-qty num">×<?= qty($l['qty_open']) ?></span>
-        <small class="c-price num"><?= money($l['price']) ?> / τεμ.</small>
-        <small class="c-value num">αξία <b><?= money($l['lineval']) ?></b></small>
-        <span class="c-stock od-stock <?= $o['status'] === 'open' ? ($short ? 'bad' : 'ok') : '' ?>" title="Απόθεμα αποθήκης"><i class="dot"></i>Απόθεμα <b class="num"><?= qty($stock) ?></b></span>
-      </div>
-    </div>
-  <?php endforeach; ?>
   </div>
   <footer class="od-total"><span>Σύνολο παραγγελίας</span><b class="num"><?= money($total) ?></b></footer>
 </div>

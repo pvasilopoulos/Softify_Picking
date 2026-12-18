@@ -676,3 +676,26 @@ document.addEventListener('click', function (e) {
   set(saved === '1');
   btn.addEventListener('click', function () { set(panel.hidden); });
 })();
+
+/* Λεπτομέρειες παραγγελίας: tabs (θυμάται το τελευταίο) */
+(function () {
+  function pick(root, name) {
+    var ok = root.querySelector('[data-od-pane="' + name + '"]');
+    if (!ok) { return; }
+    root.querySelectorAll('[data-od-tab]').forEach(function (b) { var on = b.getAttribute('data-od-tab') === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    root.querySelectorAll('[data-od-pane]').forEach(function (p) { var on = p.getAttribute('data-od-pane') === name; p.hidden = !on; p.classList.toggle('on', on); });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-od-tab]'); if (!b) { return; }
+    var name = b.getAttribute('data-od-tab');
+    pick(b.closest('.od'), name);
+    try { sessionStorage.setItem('od.tab', name); } catch (x) {}
+  });
+  // Νέα παραγγελία στο drawer: εφαρμογή της τελευταίας καρτέλας
+  new MutationObserver(function () {
+    var od = document.querySelector('#panel .od-tabbed:not([data-od-init])'); if (!od) { return; }
+    od.setAttribute('data-od-init', '1');
+    var t = null; try { t = sessionStorage.getItem('od.tab'); } catch (x) {}
+    if (t) { pick(od, t); }
+  }).observe(document.body, { childList: true, subtree: true });
+})();
