@@ -15,7 +15,7 @@ final class StockController
         $plan = (new Fifo())->plan();
         $q = trim((string) input('q', ''));
         $items = [];
-        foreach (App::db()->all("SELECT l.mtrl, MAX(l.item_code) code, MAX(l.item_name) name, MAX(l.color) color, MAX(l.size) size, MAX(l.bin) bin
+        foreach (App::db()->all("SELECT l.mtrl, MAX(l.item_code) code, MAX(l.item_name) name, MAX(l.color) color, MAX(l.size) size, MAX(l.bin) bin, MAX(l.erp_mtrl) erp_mtrl, MAX(l.image_url) image_url
                                    FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status IN ('open','batched') GROUP BY l.mtrl") as $i) {
             $m = (int) $i['mtrl'];
             $t = $plan['trace'][$m] ?? [];

@@ -1572,3 +1572,5 @@ td.ord{min-width:190px}
   #queue .qempty{flex:1}
 }
 @media (max-width:560px){.xsteps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px;margin:0 14px;overflow:visible}.xstep{min-width:0}.xstep:not(:last-child)::after{display:none}.xstep small{max-width:none}}
+.stk-item{display:flex;align-items:center;gap:10px;min-width:0}.stk-item .mini-th{width:40px;height:40px;border-radius:8px}.stk-item b{display:block}
+.stk-tbl .flow,.flow{max-height:96px;overflow-y:auto;overscroll-behavior:contain;align-content:flex-start}

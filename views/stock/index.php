@@ -60,7 +60,7 @@ $avLabel = ['full' => ['ok', 'Πλήρης'], 'partial' => ['warn', 'Μερικ�
       <tbody>
       <?php foreach ($items as $i): ?>
         <tr class="<?= $i['short'] > 0 ? 'short' : '' ?>">
-          <td><b><?= e($i['name']) ?></b><small class="muted mono"><?= e($i['code']) ?><?= $i['bin'] ? ' · ' . e($i['bin']) : '' ?></small></td>
+          <td><div class="stk-item"><?php $iu = \App\Services\ItemImages::url($i); ?><span class="mini-th" title="<?= e($i['name']) ?>"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span><div><b><?= e($i['name']) ?></b><small class="muted mono"><?= e($i['code']) ?><?= $i['bin'] ? ' · ' . e($i['bin']) : '' ?></small></div></div></td>
           <td class="r"><?= qty($i['stock']) ?></td><td class="r"><?= qty($i['start']) ?></td><td class="r"><?= qty($i['need']) ?></td>
           <td class="r"><b><?= qty($i['got']) ?></b></td><td class="r"><?= $i['short'] > 0 ? '<b class="bad-t">' . qty($i['short']) . '</b>' : '—' ?></td>
           <td><div class="flow">
