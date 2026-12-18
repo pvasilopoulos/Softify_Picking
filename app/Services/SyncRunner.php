@@ -208,8 +208,15 @@ final class SyncRunner
             'state' => $state,
             'slow' => $running && $since !== null && $since > self::SLOW_SEC,
             'since' => $since,
-            'last_sync' => Settings::meta('last_sync'),
+            'last_sync' => $last = Settings::meta('last_sync'),
             'result' => $st['result'] ?? null,
+            // Για την ένδειξη «τελευταίος / επόμενος συγχρονισμός»
+            'now' => now(),
+            'interval' => $iv = max(10, (int) App::config('app.sync_seconds', 60)),
+            'next_sync' => $last ? date('Y-m-d H:i:s', strtotime((string) $last) + $iv) : null,
+            'started' => $st['started'] ?? null,
+            'finished' => in_array($st['state'] ?? '', ['done', 'error'], true) ? ($st['at'] ?? null) : null,
+            'by' => $st['by'] ?? null,
             'error' => $state === 'error' ? ($st['error'] ?? null) : null,
         ];
     }

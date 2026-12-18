@@ -363,6 +363,71 @@ document.addEventListener('change', function (e) {
   });
 })();
 
+/* ---------- Ένδειξη συγχρονισμού: τελευταίος, επόμενος (αντίστροφη μέτρηση), αποτέλεσμα ---------- */
+(function () {
+  'use strict';
+  var bar = document.querySelector('[data-syncbar]');
+  if (!bar) { return; }
+  var st = {};
+  try { st = JSON.parse(bar.getAttribute('data-status') || '{}'); } catch (e) {}
+  var skew = 0;   // διαφορά ρολογιού server - browser
+  function T(ts) { return ts ? new Date(String(ts).replace(' ', 'T')).getTime() : null; }
+  function hms(ms) { var d = new Date(ms); return [d.getHours(), d.getMinutes(), d.getSeconds()].map(function (n) { return (n < 10 ? '0' : '') + n; }).join(':'); }
+  function dur(sec) {
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) { return sec + '″'; }
+    var m = Math.floor(sec / 60), r = sec % 60;
+    return m < 60 ? m + '′ ' + (r < 10 ? '0' : '') + r + '″' : Math.floor(m / 60) + ' ώρ. ' + (m % 60) + '′';
+  }
+  var BY = { auto: 'αυτόματος', manual: 'χειροκίνητος', cron: 'cron' };
+  var $ = function (sel) { return bar.querySelector(sel); };
+  function paint() {
+    var now = Date.now() + skew;
+    var running = st.state === 'running' || st.state === 'queued';
+    var err = st.state === 'error';
+    bar.className = 'syncbar ' + (running ? 'is-run' : err ? 'is-err' : 'is-ok');
+    var last = T(st.last_sync);
+    var lab = $('[data-sync-label]'), ago = $('[data-sb-ago]'), next = $('[data-sb-next]'), inn = $('[data-sb-in]'), res = $('[data-sb-res]'), ring = $('[data-sb-ring]');
+    lab.textContent = last ? hms(last) : '—';
+    ago.textContent = last ? 'πριν ' + dur((now - last) / 1000) : 'ποτέ';
+    var iv = (st.interval || 60) * 1000, frac = 0;
+    if (running) {
+      next.innerHTML = '<span class="spin"></span>τώρα';
+      inn.textContent = st.state === 'queued' ? 'ξεκινά…' : 'σε εξέλιξη ' + dur(st.since || 0);
+      frac = 1;
+    } else if (last) {
+      var nx = last + iv, left = nx - now;
+      next.textContent = hms(nx);
+      inn.textContent = left > 0 ? 'σε ' + dur(left / 1000) : 'ξεκινά…';
+      frac = Math.min(1, Math.max(0, 1 - left / iv));
+    } else {
+      next.textContent = '—'; inn.textContent = '';
+    }
+    if (ring) { ring.style.strokeDashoffset = String(94.25 * (1 - frac)); }
+    var r = st.result || {}, parts = [];
+    if (err) {
+      parts.push('<span class="sb-bad">Αποτυχία</span>');
+    } else if (st.result) {
+      parts.push('<b>' + (r.orders || 0) + '</b> εκκρεμείς');
+      if (r.new) { parts.push('<span class="sb-good">+' + r.new + ' νέες</span>'); }
+      if (r.closed) { parts.push(r.closed + ' έκλεισαν'); }
+    }
+    var d = T(st.finished) && T(st.started) ? (T(st.finished) - T(st.started)) / 1000 : null;
+    if (d !== null && !running) { parts.push('διάρκεια ' + dur(d)); }
+    if (st.by && BY[st.by]) { parts.push(BY[st.by]); }
+    res.innerHTML = parts.join('<i>·</i>');
+    bar.title = 'Αυτόματος συγχρονισμός με το SoftOne κάθε ' + dur(iv / 1000) + (last ? '. Τελευταίος: ' + new Date(last).toLocaleString('el-GR') : '');
+  }
+  window.syncBar = function (s) {
+    for (var k in s) { if (Object.prototype.hasOwnProperty.call(s, k)) { st[k] = s[k]; } }
+    if (s.now) { skew = T(s.now) - Date.now(); }
+    paint();
+  };
+  if (st.now) { skew = T(st.now) - Date.now(); }
+  paint();
+  setInterval(paint, 1000);
+})();
+
 /* ---------- Συγχρονισμός παραγγελιών στο background ---------- */
 (function () {
   'use strict';
@@ -392,7 +457,8 @@ document.addEventListener('change', function (e) {
   }
   function show(s) {
     var running = s.state === 'running' || s.state === 'queued';
-    if (label) {
+    if (window.syncBar) { window.syncBar(s); }
+    else if (label) {
       label.innerHTML = running ? '<span class="spin"></span> συγχρονισμός' + (s.since > 5 ? ' (' + s.since + '″)' : '') + '…' : 'ενημέρωση ' + ago(s.last_sync);
     }
     if (btn) { btn.disabled = running; }
@@ -416,7 +482,13 @@ document.addEventListener('change', function (e) {
     if (document.hidden && !kick) { timer = setTimeout(function () { tick(true); }, 30000); return; }
     post('/orders/sync/status', kick ? 'kick=1' : '').then(function (s) {
       var running = show(s);
-      timer = setTimeout(function () { tick(!running); }, running ? 2000 : 30000);
+      // Επόμενος έλεγχος: στη λήξη του διαστήματος (για να ξεκινά ο συγχρονισμός στην ώρα του), το πολύ σε 30″
+      var wait = 30000;
+      if (!running && s.next_sync && s.now) {
+        var left = (new Date(s.next_sync.replace(' ', 'T')) - new Date(s.now.replace(' ', 'T'))) + 1000;
+        wait = Math.max(1500, Math.min(30000, left));
+      }
+      timer = setTimeout(function () { tick(!running); }, running ? 2000 : wait);
     }).catch(function () { if (!stopped) { timer = setTimeout(function () { tick(true); }, 60000); } });
   }
   var form = document.querySelector('[data-sync-form]');
@@ -424,7 +496,7 @@ document.addEventListener('change', function (e) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       if (btn) { btn.disabled = true; }
-      if (label) { label.innerHTML = '<span class="spin"></span> συγχρονισμός…'; }
+      if (window.syncBar) { window.syncBar({ state: 'queued', since: 0 }); } else if (label) { label.innerHTML = '<span class="spin"></span> συγχρονισμός…'; }
       post('/orders/sync').then(function (s) { show(s); clearTimeout(timer); timer = setTimeout(function () { tick(false); }, 1500); })
         .catch(function () { form.submit(); });
     });

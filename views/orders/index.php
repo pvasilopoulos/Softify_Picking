@@ -16,7 +16,15 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
   <div>
     <h1>Παραγγελίες</h1>
     <div class="sub">
-      <?= $mode === 'live' ? 'SoftOne' : 'Δοκιμαστικά δεδομένα' ?> · <span data-sync-label data-last="<?= e((string) $lastSync) ?>"><?= in_array($sync['state'], ['running', 'queued'], true) ? '<span class="spin"></span> συγχρονισμός…' : 'ενημέρωση ' . e(ago($lastSync)) ?></span>
+      <?php if ($mode !== 'live'): ?><span class="badge warn">Δοκιμαστικά δεδομένα</span><?php endif; ?>
+      <span class="syncbar <?= in_array($sync['state'], ['running', 'queued'], true) ? 'is-run' : ($sync['state'] === 'error' ? 'is-err' : 'is-ok') ?>" data-syncbar data-status="<?= e(json_encode($sync, JSON_UNESCAPED_UNICODE)) ?>">
+        <span class="sb-dot"></span>
+        <span class="sb-item"><small>Τελευταίος</small><b data-sync-label data-last="<?= e((string) $lastSync) ?>"><?= $lastSync ? e(dt($lastSync, 'H:i:s')) : '—' ?></b><em data-sb-ago><?= e(ago($lastSync)) ?></em></span>
+        <span class="sb-sep"></span>
+        <span class="sb-item"><small>Επόμενος</small><b data-sb-next>—</b><em data-sb-in></em></span>
+        <span class="sb-ring" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" class="sb-ring-bg"/><circle cx="18" cy="18" r="15" class="sb-ring-fg" data-sb-ring/></svg></span>
+        <span class="sb-res" data-sb-res></span>
+      </span>
     </div>
   </div>
   <div class="grow"></div>
