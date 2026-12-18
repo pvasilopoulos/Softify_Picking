@@ -106,6 +106,7 @@
     $('#route').innerHTML = st.stops.map(function (x, i) {
       if (hideDone && x.done && i !== c) { return ''; }
       return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + '" data-i="' + i + '"><span class="rbin mono">' + esc(x.bin || '—') + '</span>' +
+        '<span class="mini-th rthumb" title="' + esc(x.name) + '">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
         '<div style="min-width:0;flex:1"><b>' + esc(x.name) + '</b><small>' + esc([x.color, x.size].filter(Boolean).join(' · ')) + '</small></div>' +
         '<span class="num">' + (x.done ? (x.short > 0 ? '<span class="badge warn">−' + q(x.short) + '</span>' : '✓') : q(x.picked) + '/' + q(x.qty)) + '</span></div>';
     }).join('');
@@ -138,7 +139,7 @@
   function nextHtml(c) {
     for (var i = 1; i < st.stops.length; i++) {
       var n = st.stops[(c + i) % st.stops.length];
-      if (!n.done) { return '<div class="next-stop"><small>ΕΠΟΜΕΝΗ ΣΤΑΣΗ</small><span class="rbin mono">' + esc(n.bin || '—') + '</span><b>' + esc(n.name) + '</b><span class="muted">' + esc([n.color, n.size].filter(Boolean).join(' · ')) + '</span><span class="num">' + q(n.qty - n.picked - n.short) + ' τεμ.</span></div>'; }
+      if (!n.done) { return '<div class="next-stop"><small>ΕΠΟΜΕΝΗ ΣΤΑΣΗ</small><span class="rbin mono">' + esc(n.bin || '—') + '</span><span class="mini-th" title="' + esc(n.name) + '">' + (n.image ? '<img src="' + esc(n.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span><b>' + esc(n.name) + '</b><span class="muted">' + esc([n.color, n.size].filter(Boolean).join(' · ')) + '</span><span class="num">' + q(n.qty - n.picked - n.short) + ' τεμ.</span></div>'; }
     }
     return '';
   }
@@ -804,7 +805,7 @@ function thumbImg(t) {
   }
   document.addEventListener('click', function (e) {
     var img = thumbImg(e.target);
-    if (!img || !img.naturalWidth) { return; }
+    if (!img || !img.naturalWidth || img.closest('.rstop')) { return; }
     e.preventDefault();
     e.stopPropagation();
     open(img);
@@ -852,4 +853,6 @@ function thumbImg(t) {
   });
   document.addEventListener('click', hide, true);
   addEventListener('scroll', hide, true);
+  // η μικρογραφία ξαναζωγραφίστηκε (π.χ. μετά από scan): κλείσιμο
+  setInterval(function () { if (cur && !cur.isConnected) { hide(); } }, 400);
 })();
