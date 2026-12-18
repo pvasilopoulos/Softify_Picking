@@ -52,7 +52,7 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
         <input type="hidden" name="tab" value="<?= e($tab) ?>">
         <?php if ($f['av']): ?><input type="hidden" name="av" value="<?= e($f['av']) ?>"><?php endif; ?>
         <?php if ($f['courier'] !== ''): ?><input type="hidden" name="courier" value="<?= e($f['courier']) ?>"><?php endif; ?>
-        <label class="search"><?= icon('search', 16) ?><input class="input" name="q" value="<?= e($f['q']) ?>" placeholder="Αριθμός, πελάτης, τηλέφωνο, κωδικός, περιγραφή ή barcode είδους" data-autofocus-key="/"></label>
+        <label class="search"><?= icon('search', 16) ?><input class="input" name="q" value="<?= e($f['q']) ?>" placeholder="Αναζήτηση: αριθμός, πελάτης, τηλέφωνο, κωδικός, περιγραφή ή barcode είδους" data-autofocus-key="/"><kbd class="kbd">/</kbd></label>
         <div class="filters">
           <label class="fsel" title="Από ημερομηνία"><span>Από</span><input type="date" name="from" value="<?= e($f['from']) ?>" data-autosubmit></label>
           <label class="fsel" title="Έως ημερομηνία"><span>Έως</span><input type="date" name="to" value="<?= e($f['to']) ?>" data-autosubmit></label>
@@ -94,10 +94,12 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
           <?php foreach ($orders as $o): [$tone, $label] = $avMeta[$o['availability'] ?? 'none'] ?? ['', '—']; ?>
             <tr data-findoc="<?= (int) $o['findoc'] ?>">
               <?php if ($canBatch): ?><td onclick="event.stopPropagation()"><input type="checkbox" name="ids[]" value="<?= (int) $o['findoc'] ?>" form="batchForm" aria-label="Επιλογή <?= e($o['fincode']) ?>"></td><?php endif; ?>
-              <td class="ord"><?= order_ids($o) ?><?= $o['priority'] ? '<span class="prio">● ΕΠΕΙΓΟΝ</span>' : '' ?><small><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?><?= $o['fifo_rank'] ? ' · FIFO #' . (int) $o['fifo_rank'] : '' ?></small></td>
-              <td class="c-customer cust"><b><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([in_array('city', $cols, true) ? null : $o['ship_city'], in_array('payment', $cols, true) ? null : $o['payment_name']]))) ?></small></td>
+              <?php $hasNo = (string) $o['fincode'] !== '' && (string) $o['fincode'] !== (string) $o['findoc']; ?>
+              <td class="ord"><div class="ord-top"><b class="ord-no num"><?= $hasNo ? e($o['fincode']) : (int) $o['findoc'] ?></b><?php if ($hasNo): ?><span class="fid-chip num" title="FINDOC SoftOne">FINDOC <?= (int) $o['findoc'] ?></span><?php endif; ?><?= $o['priority'] ? '<span class="prio">● Επείγον</span>' : '' ?></div>
+                <div class="ord-meta"><span title="<?= e(dt($o['trndate'], 'd/m/Y H:i')) ?>"><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?></span><?= $o['fifo_rank'] ? '<span class="fifo" title="Σειρά κατανομής αποθέματος">FIFO ' . (int) $o['fifo_rank'] . '</span>' : '' ?></div></td>
+              <td class="c-customer"><div class="cust-cell"><span class="cav" style="--h:<?= crc32((string) $o['customer_name']) % 360 ?>"><?= e(mb_strtoupper(mb_substr(trim((string) $o['customer_name']), 0, 1)) ?: '?') ?></span><div class="cust"><b><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([in_array('city', $cols, true) ? null : $o['ship_city'], in_array('payment', $cols, true) ? null : $o['payment_name']]))) ?></small></div></div></td>
               <td class="c-phone num nowrap"><?= e((string) $o['phone']) ?></td>
-              <td class="c-email"><?= e((string) $o['email']) ?></td>
+              <td class="c-email muted"><?= e((string) $o['email']) ?></td>
               <td class="c-address"><?= e((string) $o['ship_address']) ?></td>
               <td class="c-city"><?= e((string) $o['ship_city']) ?></td>
               <td class="c-zip num"><?= e((string) $o['ship_zip']) ?></td>

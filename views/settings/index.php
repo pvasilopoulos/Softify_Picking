@@ -88,14 +88,15 @@ $panes = [
     <div class="fgrid" data-api="standard">
       <label class="f wide"><span>Custom SQL εκκρεμών παραγγελιών (SqlData)</span><input class="input mono" name="pending_sql" value="<?= e($v['pending_sql']) ?>"></label>
     </div>
-    <div class="callout" data-api="custom">
-      <b>Συμβόλαιο κλήσεων</b> — κάθε υπηρεσία καλείται με <code>POST {URL}/{διαδρομή}</code> και σώμα JSON που περιέχει πάντα <code>clientID</code>, <code>appId</code>:<br>
+    <details class="callout contract" data-api="custom">
+      <summary><b>Συμβόλαιο κλήσεων</b><span class="muted">τι στέλνεται και τι αναμένεται από κάθε υπηρεσία</span></summary>
+      κάθε υπηρεσία καλείται με <code>POST {URL}/{διαδρομή}</code> και σώμα JSON που περιέχει πάντα <code>clientID</code>, <code>appId</code>:<br>
       • <b>Παραγγελίες</b>: <code>{COMPANY, BRANCH}</code> → λίστα <code>[{FINDOC, HEADER:{TRNDATE, CustomerId, CustomerName, CustomerEmail, CarrierId, PaymentDesc, VoucherPieces, TotalAmount…}, DETAILS:[{MTRL, MTRLINES, MtrDim1, MtrDim2, CODE1, MtrlName, COLORCODE, SIZE, QTY1, PRICE, LINEVAL, Ypol1000}]}]</code>. Για voucher χρειάζονται επίσης στο HEADER: <code>CustomerPhone, ShipAddress, ShipCity, ShipZip</code> (και <code>LockerId</code> για locker). Δεκτή και η παλιά μορφή <code>{success, rows:[…]}</code>.<br>
       • <b>Απόθεμα</b>: <code>{COMPANY}</code> → <code>{success, rows:[{MTRL, STOCK}]}</code>· αν λείπει, χρησιμοποιείται η στήλη STOCK των παραγγελιών<br>
       • <b>Μετασχηματισμός</b>: <code>{OBJECT, FINDOC, data:{SALDOC, ITELINES, MTRDOC}}</code> → <code>{success, id, fincode}</code><br>
       • <b>Εκτύπωση</b>: <code>{OBJECT, KEY, TEMPLATE, FORM}</code> → <code>{success, url}</code> ή <code>{success, pdf: base64}</code><br>
       Σε λήξη session γίνεται νέο Login και μία επανάληψη· ο μετασχηματισμός <b>δεν</b> επαναλαμβάνεται ποτέ αυτόματα αν η απάντηση χαθεί.
-    </div>
+    </details>
     <div class="callout" data-api="standard">Standard: ανάγνωση με <code>SqlData</code> και εγγραφή με <code>setData</code> των τυπικών Web Services του SoftOne.</div>
     <div class="test-row">
       <button type="button" class="btn" data-test="login"><?= icon('link', 16) ?> Δοκιμή Login</button>
@@ -370,12 +371,20 @@ $panes = [
   </section>
 </div>
 
-        <div class="save-bar"><button class="btn primary lg"><?= icon('check', 17) ?> Αποθήκευση</button></div>
+        <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span><button class="btn primary"><?= icon('check', 16) ?> Αποθήκευση</button></div>
       </div>
     </div>
   </form>
 </div>
 <script>
+// Ένδειξη μη αποθηκευμένων αλλαγών
+(function () {
+  var f = document.querySelector('form.settings'), st = document.querySelector('[data-save-state]');
+  if (!f || !st) { return; }
+  var mark = function (e) { if (e.target.closest('.colpick,[data-no-dirty]')) { return; } st.classList.add('dirty'); st.querySelector('span').textContent = 'Υπάρχουν μη αποθηκευμένες αλλαγές'; };
+  f.addEventListener('input', mark); f.addEventListener('change', mark);
+  f.addEventListener('submit', function () { st.classList.remove('dirty'); st.querySelector('span').textContent = 'Αποθήκευση…'; });
+})();
 // Πεδία μέσα στη γραμμή τίτλου μεταφορέα: πληκτρολόγηση / κλικ χωρίς άνοιγμα-κλείσιμο της κάρτας
 document.querySelectorAll('.sum-edit input').forEach(function (i) {
   ['click', 'keydown', 'keyup'].forEach(function (ev) { i.addEventListener(ev, function (e) { e.stopPropagation(); if (ev !== 'keydown' && e.key === ' ') { e.preventDefault(); } }); });
