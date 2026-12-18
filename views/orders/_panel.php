@@ -7,6 +7,7 @@ $total = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
   <dt>Πελάτης</dt><dd><b><?= e($o['customer_name']) ?></b><br><span class="muted"><?= e(implode(' · ', array_filter([$o['customer_code'], $o['phone']]))) ?></span></dd>
   <?php if ($o['ship_address'] || $o['ship_city']): ?><dt>Αποστολή</dt><dd><?= e((string) $o['ship_address']) ?><br><?= e(trim($o['ship_zip'] . ' ' . $o['ship_city'])) ?></dd><?php endif; ?>
   <dt>Μεταφορέας</dt><dd><?= carrier_tag($o) ?></dd>
+  <?php if (!empty($o['series'])): ?><dt>Σειρά</dt><dd class="num"><?= (int) $o['series'] ?></dd><?php endif; ?>
   <dt>Πληρωμή</dt><dd><?= e($o['payment_name'] ?: '—') ?></dd>
   <dt>Ημερομηνία</dt><dd><?= e(dt($o['trndate'], 'd/m/Y H:i')) ?></dd>
   <?php if ($o['batch_code']): ?><dt>Batch</dt><dd><a href="/execute/batch/<?= (int) $o['batch_id'] ?>"><?= e($o['batch_code']) ?> · τελάρο T<?= (int) $o['tote'] ?></a></dd><?php endif; ?>
