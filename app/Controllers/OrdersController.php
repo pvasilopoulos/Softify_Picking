@@ -149,7 +149,8 @@ final class OrdersController
             'SELECT o.*, b.code AS batch_code, u.name AS picker_name,
                     (SELECT COUNT(*) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS n_lines,
                     (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pieces,
-                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS total
+                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS total,
+                    (SELECT COALESCE(SUM(CASE WHEN l.qty_alloc < l.qty_open THEN l.qty_alloc ELSE l.qty_open END), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS alloc
                FROM orders o LEFT JOIN batches b ON b.tenant_id = {T} AND b.id = o.batch_id LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id
               WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY ' . self::orderBy($f, $tab) . ' LIMIT 500',
             $p,
@@ -170,7 +171,22 @@ final class OrdersController
         $av = array_column($db->all("SELECT availability AS a, COUNT(*) AS n FROM orders WHERE tenant_id = {T} AND status = 'open' GROUP BY availability"), 'n', 'a');
         $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, MAX(shipment_id) AS shipment_id, MAX(carrier) AS carrier, COUNT(*) AS n FROM orders WHERE tenant_id = {T} AND status = 'open' GROUP BY courier_code ORDER BY n DESC");
 
+        // Γρήγορες προβολές: έτοιμοι συνδυασμοί φίλτρων με το πλήθος τους
+        $lb = self::lateBefore();
+        $one = "(SELECT COALESCE(SUM(y.qty_open), 0) FROM order_lines y WHERE y.tenant_id = {T} AND y.findoc = o.findoc) = 1";
+        $views = [];
+        foreach ([
+            'ready'  => ['Έτοιμες για picking', ['av' => 'full'], "o.availability = 'full'", []],
+            'late'   => ['Καθυστερημένες & έτοιμες', ['av' => 'full', 'late' => '1'], "o.availability = 'full' AND o.trndate < ?", [$lb]],
+            'urgent' => ['Επείγουσες', ['prio' => '1'], 'o.priority > 0', []],
+            'single' => ['Μονοτεμάχιες έτοιμες', ['av' => 'full', 'pcs' => '1'], "o.availability = 'full' AND $one", []],
+            'cod'    => ['Με αντικαταβολή', ['cod' => 'yes'], 'o.cod_amount > 0', []],
+            'today'  => ['Σημερινές', ['from' => date('Y-m-d'), 'to' => date('Y-m-d')], 'o.trndate >= ?', [date('Y-m-d 00:00:00')]],
+        ] as $k => [$l, $flt, $sql, $prm]) {
+            $views[$k] = ['label' => $l, 'f' => $flt, 'n' => (int) $db->value("SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.status = 'open' AND $sql", $prm)];
+        }
         return view('orders/index', [
+            'views' => $views,
             'title' => 'Παραγγελίες', 'nav' => 'orders', 'cols' => self::visibleColumns(), 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'thumbs' => $thumbs, 'counts' => $counts, 'av' => $av,
             'sum' => $sum, 'late' => $late, 'lateDays' => self::lateDays(),
             'couriers' => $couriers, 'payments' => $db->column("SELECT DISTINCT payment_name FROM orders WHERE tenant_id = {T} AND status = 'open' AND payment_name IS NOT NULL ORDER BY payment_name"),
@@ -201,7 +217,8 @@ final class OrdersController
         $rows = $db->all(
             'SELECT o.*, b.code AS batch_code,
                     (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pieces,
-                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS total
+                    (SELECT COALESCE(SUM(l.lineval), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS total,
+                    (SELECT COALESCE(SUM(CASE WHEN l.qty_alloc < l.qty_open THEN l.qty_alloc ELSE l.qty_open END), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS alloc
                FROM orders o LEFT JOIN batches b ON b.tenant_id = {T} AND b.id = o.batch_id
               WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY ' . self::orderBy($f, $tab) . ' LIMIT 20000',
             $p,

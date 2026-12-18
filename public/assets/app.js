@@ -140,6 +140,59 @@ window.KB = (function () {
       sync();
     });
     if (form) { $('[data-clear-sel]', form).addEventListener('click', function () { $$('input[name="ids[]"], [data-check-all]').forEach(function (c) { c.checked = false; }); sync(); }); }
+    // Πλοήγηση με πληκτρολόγιο (Ρυθμίσεις → Συντομεύσεις → Λίστα παραγγελιών)
+    var cur = -1;
+    var rowsAll = function () { return $$('tr[data-findoc]', table); };
+    var focusRow = function (i) {
+      var rows = rowsAll(); if (!rows.length) { return; }
+      cur = Math.max(0, Math.min(rows.length - 1, i));
+      rows.forEach(function (r) { r.classList.toggle('kfocus', r === rows[cur]); });
+      rows[cur].scrollIntoView({ block: 'nearest' });
+    };
+    document.addEventListener('keydown', function (e) {
+      if (!window.KB) { return; }
+      var a = KB.action(e, ['ord_next', 'ord_prev', 'ord_open', 'ord_select', 'ord_full', 'ord_batch']);
+      if (!a) { return; }
+      e.preventDefault();
+      var r = rowsAll()[cur];
+      if (a === 'ord_next') { focusRow(cur + 1); }
+      else if (a === 'ord_prev') { focusRow(cur < 0 ? 0 : cur - 1); }
+      else if (a === 'ord_open' && r) { r.click(); }
+      else if (a === 'ord_select' && r) { var cb = $('input[name="ids[]"]', r); if (cb) { cb.checked = !cb.checked; sync(); warnSel(); } }
+      else if (a === 'ord_full') { var b = $('[data-sel-full]'); if (b) { b.click(); } }
+      else if (a === 'ord_batch' && form && !form.hidden) { form.requestSubmit(); }
+    });
+    // Προειδοποίηση: επιλεγμένες χωρίς πλήρη διαθεσιμότητα
+    var warnSel = function () {
+      var w = form && $('[data-sel-warn]', form); if (!w) { return; }
+      var bad = $$('input[name="ids[]"]:checked').filter(function (c) { return c.closest('tr').dataset.av !== 'full'; }).length;
+      w.hidden = !bad; w.textContent = bad ? '⚠ ' + bad + (bad === 1 ? ' δεν είναι πλήρως διαθέσιμη' : ' δεν είναι πλήρως διαθέσιμες') : '';
+    };
+    document.addEventListener('change', warnSel);
+    document.addEventListener('click', function (e) { if (e.target.closest('[data-sel-full],[data-clear-sel]')) { setTimeout(warnSel, 0); } });
+    // Προσωπικές προβολές (αποθηκεύονται στη συσκευή)
+    var mine = $('[data-ov-mine]');
+    if (mine) {
+      var loadV = function () { try { return JSON.parse(localStorage.getItem('mys.orders.views') || '[]'); } catch (e4) { return []; } };
+      var saveV = function (v) { try { localStorage.setItem('mys.orders.views', JSON.stringify(v)); } catch (e5) {} };
+      var esc2 = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      var drawV = function () {
+        mine.innerHTML = loadV().map(function (v, i) {
+          return '<a class="ov mine' + (v.q === location.search ? ' on' : '') + '" href="/orders' + esc2(v.q) + '">★ ' + esc2(v.name) + '<i data-ov-del="' + i + '" title="Διαγραφή προβολής">×</i></a>';
+        }).join('');
+      };
+      document.addEventListener('click', function (e) {
+        var d = e.target.closest('[data-ov-del]');
+        if (d) { e.preventDefault(); var v = loadV(); v.splice(+d.dataset.ovDel, 1); saveV(v); drawV(); return; }
+        if (e.target.closest('[data-ov-save]')) {
+          if (!location.search || location.search === '?tab=open') { alert('Εφαρμόστε πρώτα φίλτρα, αναζήτηση ή ταξινόμηση και μετά αποθηκεύστε την προβολή.'); return; }
+          var name = prompt('Όνομα προβολής (π.χ. «ACS έτοιμες»):');
+          if (name && name.trim()) { var v2 = loadV().filter(function (x) { return x.q !== location.search; }); v2.push({ name: name.trim().slice(0, 40), q: location.search }); saveV(v2.slice(-8)); drawV(); }
+        }
+      });
+      drawV();
+    }
+    if (window.KB) { $$('[data-kbd]').forEach(function (el) { el.innerHTML = KB.kbd(el.dataset.kbd); }); }
   }
 
   /* ---------- Εκτέλεση batch ---------- */

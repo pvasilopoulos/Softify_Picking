@@ -61,6 +61,19 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
     </a>
   </div>
 
+  <?php
+    $vq = static fn(array $vf) => '/orders?' . http_build_query(['tab' => 'open'] + $vf);
+    $isView = static fn(array $vf) => $tab === 'open' && array_filter(array_intersect_key($f, array_flip(['q', 'from', 'to', 'pay', 'pcs', 'cat', 'av', 'cod', 'city', 'late', 'prio', 'courier'])), static fn($v) => $v !== '') == $vf;
+  ?>
+  <div class="oviews" data-oviews>
+    <span class="ov-l"><?= icon('zap', 14) ?> Προβολές</span>
+    <a class="ov <?= $tab === 'open' && !$nFilters ? 'on' : '' ?>" href="/orders">Όλες οι εκκρεμείς <b class="num"><?= $counts['open'] ?></b></a>
+    <?php foreach ($views as $k => $v): ?>
+      <a class="ov ov-<?= $k ?> <?= $isView($v['f']) ? 'on' : '' ?> <?= $v['n'] ? '' : 'zero' ?>" href="<?= e($vq($v['f'])) ?>"><?= e($v['label']) ?> <b class="num"><?= $v['n'] ?></b></a>
+    <?php endforeach; ?>
+    <span class="ov-mine" data-ov-mine></span>
+    <button type="button" class="ov ov-save" data-ov-save title="Αποθήκευση των τρεχόντων φίλτρων ως προσωπική προβολή (σε αυτή τη συσκευή)">☆ Αποθήκευση προβολής</button>
+  </div>
   <div class="orders-wrap">
     <div class="card">
       <div class="tabs in-card">
@@ -198,7 +211,8 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
               <td class="c-pieces r num hide-m"><?= qty($o['pieces']) ?></td>
               <td class="c-value r num hide-m"><?= money($o['total']) ?></td>
               <td class="c-status">
-                <?php if ($o['status'] === 'open'): ?><span class="badge <?= $tone ?>"><span class="dot"></span><?= e($label) ?></span>
+                <?php if ($o['status'] === 'open'): $ap = (float) $o['pieces'] > 0 ? min(100, (int) round(100 * (float) $o['alloc'] / (float) $o['pieces'])) : 0; ?><span class="badge <?= $tone ?>"><span class="dot"></span><?= e($label) ?></span>
+                  <?php if (($o['availability'] ?? '') !== 'full'): ?><span class="avbar" title="Καλύπτονται <?= qty($o['alloc']) ?> από <?= qty($o['pieces']) ?> τεμάχια"><i class="rbar <?= $ap > 0 ? 'w' : 'z' ?>"><i style="width:<?= $ap ?>%"></i></i><small class="num"><?= qty($o['alloc']) ?>/<?= qty($o['pieces']) ?></small></span><?php endif; ?>
                 <?php elseif ($o['status'] === 'batched' && $o['packed_at']): ?><a class="badge info blink" href="/execute/batch/<?= (int) $o['batch_id'] ?>" title="Άνοιγμα στην Εκτέλεση"><?= icon('check', 13) ?>Συσκευάστηκε · <?= e($o['batch_code']) ?></a>
                 <?php elseif ($o['status'] === 'batched'): ?><a class="badge brand blink" href="/<?= can('picking.run') ? 'pick' : 'execute/batch' ?>/<?= (int) $o['batch_id'] ?>" title="Άνοιγμα του batch"><?= icon('batch', 13) ?><?= e($o['batch_code']) ?> · T<?= (int) $o['tote'] ?></a><?php if ($o['picker_name']): ?> <small class="muted"><?= e($o['picker_name']) ?></small><?php endif; ?>
                 <?php else: ?><span class="badge ok"><?= icon('check', 13) ?><?= e($o['erp_doc']) ?></span><?php endif; ?>
@@ -220,10 +234,11 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
       <?= csrf_field() ?>
       <span><b data-sel-count>0</b> επιλεγμένες</span>
       <span class="sel-sum muted" data-sel-sum></span>
+      <span class="sel-warn" data-sel-warn hidden></span>
       <div class="grow"></div>
       <button type="button" class="btn sm" data-sel-full title="Επιλογή όλων των πλήρως διαθέσιμων της λίστας">Μόνο πλήρως διαθέσιμες</button>
       <button type="button" class="btn sm" data-clear-sel>Καθαρισμός</button>
-      <button class="btn primary"><?= icon('batch', 16) ?> Δημιουργία batch</button>
+      <button class="btn primary" data-batch-go><?= icon('batch', 16) ?> Δημιουργία batch <span data-kbd="ord_batch"></span></button>
     </form>
   <?php endif; ?>
 </div>

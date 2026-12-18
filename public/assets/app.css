@@ -2090,3 +2090,28 @@ body.pick-big .rinfo b,body.pick-big .rstop b{font-size:15px}
 .tsw select{flex:1;min-width:0;background:transparent;border:0;color:#fff;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;outline:none}
 .tsw select option{color:#111;background:#fff}
 #access .f-hint{padding:0 18px 16px}
+/* ===== Παραγγελίες v3 ===== */
+.oviews{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.ov-l{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-right:4px}
+.ov{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text-2);font-size:12.5px;font-weight:600;text-decoration:none;cursor:pointer;white-space:nowrap;transition:border-color .15s,background .15s}
+.ov:hover{border-color:var(--brand);color:var(--text)}
+.ov b{font-size:11.5px;padding:1px 7px;border-radius:9px;background:var(--surface-2);color:var(--text)}
+.ov.on{background:var(--brand);border-color:var(--brand);color:#fff}.ov.on b{background:rgba(255,255,255,.22);color:#fff}
+.ov.zero{opacity:.55}
+.ov-late:not(.zero) b{background:var(--bad-soft);color:var(--bad)}.ov-urgent:not(.zero) b{background:var(--warn-soft);color:var(--warn)}
+.ov-ready:not(.zero) b{background:var(--ok-soft);color:var(--ok)}
+.ov.on.ov-late b,.ov.on.ov-urgent b,.ov.on.ov-ready b{background:rgba(255,255,255,.22);color:#fff}
+.ov-mine{display:contents}
+.ov.mine{border-style:dashed}
+.ov.mine i{font-style:normal;margin-left:2px;padding:0 4px;border-radius:6px;opacity:.6}.ov.mine i:hover{opacity:1;background:var(--bad-soft);color:var(--bad)}
+.ov-save{background:transparent;border-style:dashed;color:var(--muted)}
+.avbar{display:flex;align-items:center;gap:6px;margin-top:5px}
+.avbar .rbar{width:54px;height:4px}.avbar small{font-size:10.5px;color:var(--muted)}
+#ordersTable tbody tr[data-av]{box-shadow:inset 3px 0 0 transparent}
+#ordersTable tbody tr[data-av="full"]{box-shadow:inset 3px 0 0 var(--ok)}
+#ordersTable tbody tr[data-av="partial"]{box-shadow:inset 3px 0 0 var(--warn)}
+#ordersTable tbody tr[data-av="none"]{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--bad) 55%,transparent)}
+#ordersTable tbody tr.kfocus td{background:color-mix(in srgb,var(--brand) 7%,var(--surface))}
+#ordersTable tbody tr.kfocus{outline:2px solid var(--brand);outline-offset:-2px}
+#ordersTable tbody tr:has(input[name="ids[]"]:checked) td{background:color-mix(in srgb,var(--brand) 5%,var(--surface))}
+.sel-warn{font-size:12.5px;font-weight:650;color:var(--warn);background:var(--warn-soft);padding:3px 10px;border-radius:999px}
