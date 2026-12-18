@@ -1343,3 +1343,12 @@ td.ord{min-width:190px}
 .tn-role-go{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted)}
 .input.sm{padding:4px 8px;font-size:12.5px;height:auto;width:auto}
 .toolbar.busy .search .ic{animation:spin .8s linear infinite}
+.clear-f{border:1px solid var(--line-2);background:var(--surface);color:var(--muted)}
+.clear-f[aria-disabled="true"]{opacity:.5;pointer-events:none}
+.clear-f.on{border-color:var(--bad);color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--surface))}
+.clear-f.on:hover{background:var(--bad);color:#fff}
+.clear-f .cnt{background:var(--bad);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;margin-left:2px}
+.search{position:relative}
+.search .search-x{position:absolute;right:38px;top:50%;transform:translateY(-50%);width:22px;height:22px;border-radius:50%;border:0;background:var(--surface-2);color:var(--muted);font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.search .search-x:hover{background:var(--bad);color:#fff}
+.search .search-x[hidden]{display:none}

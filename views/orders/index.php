@@ -22,7 +22,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
   <div class="grow"></div>
   <?php if (can('orders.sync')): ?><form method="post" action="/orders/sync" data-sync-form><?= csrf_field() ?><button class="btn" data-sync-btn <?= in_array($sync['state'], ['running', 'queued'], true) ? 'disabled' : '' ?>><?= icon('sync', 16) ?><span class="hide-m">Συγχρονισμός</span></button></form><?php endif; ?>
   <?php if (can('batches.create')): ?>
-    <form method="post" action="/batches/next" class="hide-m" style="display:flex;gap:6px" title="Οι επόμενες κατά τον κανόνα διαθεσιμότητας, με τα φίλτρα της λίστας">
+    <form method="post" action="/batches/next" data-next-form class="hide-m" style="display:flex;gap:6px" title="Οι επόμενες κατά τον κανόνα διαθεσιμότητας, με τα φίλτρα της λίστας">
       <?= csrf_field() ?>
       <?php foreach ($f as $k => $v): if ($v !== ''): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e($v) ?>"><?php endif; endforeach; ?>
       <select class="select" name="n" aria-label="Πλήθος"><?php foreach ([5, 10, 15, 20, 30] as $n): ?><option <?= $n === 10 ? 'selected' : '' ?>><?= $n ?></option><?php endforeach; ?></select>
@@ -61,7 +61,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
         <?php if ($f['av']): ?><input type="hidden" name="av" value="<?= e($f['av']) ?>"><?php endif; ?>
         <?php if ($f['courier'] !== ''): ?><input type="hidden" name="courier" value="<?= e($f['courier']) ?>"><?php endif; ?>
         <?php if ($f['sort'] !== ''): ?><input type="hidden" name="sort" value="<?= e($f['sort']) ?>"><input type="hidden" name="dir" value="<?= e($f['dir']) ?>"><?php endif; ?>
-        <label class="search"><?= icon('search', 16) ?><input class="input" name="q" value="<?= e($f['q']) ?>" placeholder="Αναζήτηση: αριθμός, πελάτης, τηλέφωνο, κωδικός, περιγραφή ή barcode είδους" data-autofocus-key="/"><kbd class="kbd">/</kbd></label>
+        <label class="search"><?= icon('search', 16) ?><input class="input" name="q" value="<?= e($f['q']) ?>" placeholder="Αναζήτηση: αριθμός, πελάτης, τηλέφωνο, κωδικός, περιγραφή ή barcode είδους" data-autofocus-key="/"><button type="button" class="search-x" data-search-clear title="Καθαρισμός αναζήτησης" aria-label="Καθαρισμός αναζήτησης" <?= $f['q'] === '' ? 'hidden' : '' ?>>×</button><kbd class="kbd">/</kbd></label>
         <div class="filters">
           <label class="fsel <?= $f['from'] !== '' ? 'on' : '' ?>" title="Από ημερομηνία"><span>Από</span><input type="date" name="from" value="<?= e($f['from']) ?>" data-autosubmit></label>
           <label class="fsel <?= $f['to'] !== '' ? 'on' : '' ?>" title="Έως ημερομηνία"><span>Έως</span><input type="date" name="to" value="<?= e($f['to']) ?>" data-autosubmit></label>
@@ -73,7 +73,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
           <label class="fsel <?= $f['city'] !== '' ? 'on' : '' ?>"><span>Πόλη / Τ.Κ.</span><input name="city" value="<?= e($f['city']) ?>" placeholder="π.χ. Αθήνα ή 151" size="12" data-autosubmit></label>
           <label class="fsel check <?= $f['prio'] !== '' ? 'on' : '' ?>"><input type="checkbox" name="prio" value="1" <?= $f['prio'] !== '' ? 'checked' : '' ?> data-autosubmit><span>Μόνο επείγουσες</span></label>
           <label class="fsel <?= $f['sort'] !== '' ? 'on' : '' ?>"><span>Ταξινόμηση</span><select data-sort-select><option value="">Προεπιλογή (<?= $tab === 'open' ? 'FIFO' : 'νεότερες' ?>)</option><?php foreach (\App\Controllers\OrdersController::SORTS as $k => [$l]): foreach (['asc' => '↑', 'desc' => '↓'] as $d => $ar): ?><option value="<?= e($q(['sort' => $k, 'dir' => $d])) ?>" <?= $f['sort'] === $k && $f['dir'] === $d ? 'selected' : '' ?>><?= e($l) ?> <?= $ar ?></option><?php endforeach; endforeach; ?></select></label>
-          <?php if ($nFilters || $f['sort'] !== ''): ?><a class="btn ghost sm" href="/orders?tab=<?= e($tab) ?>"><?= icon('x', 14) ?> Καθαρισμός<?= $nFilters ? ' (' . $nFilters . ')' : '' ?></a><?php endif; ?>
+          <span class="clear-wrap" data-clear-filters><a class="btn sm clear-f <?= $nFilters || $f['sort'] !== '' ? 'on' : '' ?>" href="/orders?tab=<?= e($tab) ?>" title="Καθαρισμός όλων των φίλτρων, της αναζήτησης και της ταξινόμησης" <?= $nFilters || $f['sort'] !== '' ? '' : 'aria-disabled="true"' ?>><?= icon('x', 14) ?> Καθαρισμός φίλτρων<?= $nFilters ? ' <span class="cnt num">' . $nFilters . '</span>' : '' ?></a></span>
           <?= column_picker('orders', \App\Controllers\OrdersController::COLUMNS, $cols, ['Παραγγελία']) ?>
         </div>
         <div class="chips carriers">
