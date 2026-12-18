@@ -93,6 +93,57 @@ final class Tenants
         return ['ok' => true, 'id' => $id];
     }
 
+    /**
+     * Χρήστες της εταιρείας για αλλαγή κωδικού (πρώτα οι διαχειριστές).
+     * @return list<array{id:int, username:string, name:string, role:string, active:int, must_change:int}>
+     */
+    public static function users(int $id): array
+    {
+        return Tenant::as($id, static fn() => App::db()->all(
+            "SELECT id, username, name, role, active, must_change FROM users WHERE tenant_id = {T} ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, active DESC, username",
+        ));
+    }
+
+    /**
+     * Νέος κωδικός για χρήστη άλλης (ή της ίδιας) εταιρείας από τον super admin. Ξεκλειδώνει τον λογαριασμό
+     * και κλείνει τις συνδέσεις του (εκτός από την τρέχουσα, αν αλλάζει τον δικό του).
+     * @return string|null σφάλμα
+     */
+    public static function setPassword(int $id, int $userId, string $pw, string $pw2, bool $mustChange): ?string
+    {
+        $t = Tenant::find($id);
+        if (!$t) {
+            return 'Δεν βρέθηκε η εταιρεία.';
+        }
+        $me = Auth::id();
+        $mySess = (int) ($_SESSION['sess'] ?? 0);
+        $self = Tenant::id() === $id;
+        $err = Tenant::as($id, static function () use ($userId, $pw, $pw2, $mustChange, $me, $mySess, $self): ?string {
+            $db = App::db();
+            $u = $db->one('SELECT id, username, name FROM users WHERE tenant_id = {T} AND id = ?', [$userId]);
+            if (!$u) {
+                return 'Επιλέξτε χρήστη της εταιρείας.';
+            }
+            if ($pw !== $pw2) {
+                return 'Η επιβεβαίωση του κωδικού δεν ταιριάζει.';
+            }
+            if ($e = Auth::passwordProblem($pw, (string) $u['username'])) {
+                return $e;
+            }
+            $own = $self && (int) $u['id'] === $me;
+            $db->update('users', ['password_hash' => password_hash($pw, PASSWORD_DEFAULT), 'must_change' => $mustChange && !$own ? 1 : 0,
+                'failed_logins' => 0, 'locked_until' => null], 'id = ?', [$u['id']]);
+            $db->run("UPDATE user_sessions SET ended_at = ?, end_reason = 'password' WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL AND id <> ?",
+                [now(), $u['id'], $own ? $mySess : 0]);
+            Audit::log('user.password_reset', (string) $u['id'], ['by_tenant' => 1, 'must_change' => $mustChange], 'Νέος κωδικός από τον super admin για «' . $u['username'] . '»', 'security', 'security');
+            return null;
+        });
+        if ($err === null) {
+            Audit::log('tenant.password_reset', (string) $id, ['user' => $userId], 'Αλλαγή κωδικού χρήστη στην εταιρεία «' . $t['name'] . '»', 'security', 'security');
+        }
+        return $err;
+    }
+
     /** @return string|null σφάλμα */
     public static function update(int $id, array $in): ?string
     {

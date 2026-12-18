@@ -685,6 +685,13 @@ try {
     $T::set(1);
     $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'admin'");
     check('Ο super admin διαχειρίζεται εταιρείες', \App\Services\Tenants::allowed() && count(\App\Services\Tenants::overview()) === 2);
+    $tu = \App\Services\Tenants::users($t2);
+    $pe = \App\Services\Tenants::setPassword($t2, (int) $tu[0]['id'], 'Neos-kodikos-77', 'allos', true);
+    $pw = \App\Services\Tenants::setPassword($t2, (int) $tu[0]['id'], 'Neos-kodikos-77', 'Neos-kodikos-77', true);
+    $pu = $T::as($t2, static fn() => $d->one('SELECT password_hash, must_change FROM users WHERE tenant_id = {T} AND id = ?', [$tu[0]['id']]));
+    $open = $T::as($t2, static fn() => (int) $d->value('SELECT COUNT(*) FROM user_sessions WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL', [$tu[0]['id']]));
+    check('Super admin: νέος κωδικός για τον admin άλλης εταιρείας (κλείνει συνδέσεις, ζητά αλλαγή)', $tu[0]['role'] === 'admin' && $pe !== null && $pw === null
+        && password_verify('Neos-kodikos-77', (string) $pu['password_hash']) && (int) $pu['must_change'] === 1 && $open === 0 && $T::id() === 1 && Auth::user() !== null, json_encode([$pe, $pw, $open]));
     $off = \App\Services\Tenants::update($t2, ['code' => 'shop2', 'name' => 'Δεύτερο Κατάστημα', 'active' => 0]);
     $offSuper = \App\Services\Tenants::update(1, ['code' => 'main', 'name' => 'Κύρια', 'active' => 0]);
     check('Απενεργοποίηση εταιρείας (όχι της super admin)', $off === null && $offSuper !== null && (int) $T::find($t2)['active'] === 0 && $T::byCode('SHOP2') !== null);

@@ -574,3 +574,24 @@ document.addEventListener('change', function (e) {
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-tn-edit]'); if (b) { open(b.getAttribute('data-tn-edit'), true); } });
   var m = /^#t(\d+)$/.exec(location.hash); if (m) { open(m[1], false); }
 })();
+
+/* Πρόταση ισχυρού κωδικού / φράσης: φτιάχνεται τοπικά στον browser (crypto), δεν στέλνεται πουθενά πριν την υποβολή */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-gen-secret]'); if (!b) { return; }
+  var form = b.closest('form'), fields = form.querySelectorAll(b.getAttribute('data-gen-secret'));
+  var L = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ', D = '23456789', A = L + D;
+  function pick(set) { var r = new Uint32Array(1); crypto.getRandomValues(r); return set[r[0] % set.length]; }
+  function group(n) { var s = ''; for (var i = 0; i < n; i++) { s += pick(A); } return s; }
+  var v;
+  do {
+    v = b.hasAttribute('data-gen-words') ? [group(5), group(5), group(5), group(5)].join('-') : group(4) + '-' + group(4) + '-' + group(4);
+  } while (!/[a-zA-Z]/.test(v) || !/\d/.test(v));
+  fields.forEach(function (f) { f.type = 'text'; f.value = v; f.classList.add('mono'); });
+  var note = form.querySelector('.gen-note');
+  if (!note) { note = document.createElement('div'); note.className = 'gen-note'; b.closest('.save-row').insertAdjacentElement('beforebegin', note); }
+  note.innerHTML = '<b>Φυλάξτε την πριν την αποθήκευση</b> (π.χ. σε password manager)· δεν εμφανίζεται ξανά. <button type="button" class="btn ghost sm">Αντιγραφή</button>';
+  note.querySelector('button').onclick = function () {
+    var btn = this;
+    (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { btn.textContent = '✓ Αντιγράφηκε'; }, function () { fields[0].select(); document.execCommand('copy'); btn.textContent = '✓ Αντιγράφηκε'; });
+  };
+});

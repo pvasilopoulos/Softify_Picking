@@ -73,6 +73,22 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση</button></div>
             </form>
 
+            <form method="post" action="/tenants/<?= $id ?>/password" class="tn-form" autocomplete="off">
+              <?= csrf_field() ?>
+              <h4>Κωδικός χρήστη</h4>
+              <?php $tu = \App\Services\Tenants::users($id); ?>
+              <label class="f"><span>Χρήστης</span><select class="input" name="user_id" required>
+                <?php foreach ($tu as $x): ?><option value="<?= (int) $x['id'] ?>"><?= e($x['username'] . ' · ' . $x['name'] . ($x['role'] === 'admin' ? ' (διαχειριστής)' : '') . ((int) $x['active'] ? '' : ' · ανενεργός')) ?></option><?php endforeach; ?>
+              </select></label>
+              <div class="fgrid2">
+                <label class="f"><span>Νέος κωδικός</span><input class="input" type="password" name="password" required minlength="8" autocomplete="new-password" data-pw-new></label>
+                <label class="f"><span>Επιβεβαίωση</span><input class="input" type="password" name="password2" required minlength="8" autocomplete="new-password" data-pw-new></label>
+              </div>
+              <label class="f toggle"><input type="checkbox" name="must_change" value="1" checked><span><b>Αλλαγή στην επόμενη σύνδεση</b><small>Ο χρήστης ορίζει δικό του κωδικό μόλις συνδεθεί.</small></span></label>
+              <div class="muted sm-t">Ξεκλειδώνει τον λογαριασμό και κλείνει τις ανοιχτές συνδέσεις του.</div>
+              <div class="save-row"><button type="button" class="btn ghost sm" data-gen-secret="[data-pw-new]"><?= icon('key', 14) ?> Πρόταση κωδικού</button><div class="grow"></div><button class="btn"><?= icon('lock', 15) ?> Αλλαγή κωδικού</button></div>
+            </form>
+
             <form method="post" action="/tenants/<?= $id ?>/brand" class="tn-form tn-wide" enctype="multipart/form-data">
               <?= csrf_field() ?>
               <h4>Εμφάνιση εφαρμογής</h4>

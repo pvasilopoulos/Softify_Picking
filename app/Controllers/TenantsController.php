@@ -68,6 +68,14 @@ final class TenantsController
         redirect('/tenants#t' . (int) $id);
     }
 
+    public function password(string $id): never
+    {
+        self::guard();
+        $err = Tenants::setPassword((int) $id, (int) input('user_id', 0), (string) input('password', ''), (string) input('password2', ''), (bool) input('must_change'));
+        flash($err ? 'error' : 'success', $err ?? 'Ο κωδικός άλλαξε· οι ανοιχτές συνδέσεις του χρήστη έκλεισαν.');
+        redirect('/tenants#t' . (int) $id);
+    }
+
     public function logo(string $id): never
     {
         self::guard();

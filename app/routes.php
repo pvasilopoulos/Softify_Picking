@@ -98,6 +98,7 @@ $r->get('/tenants', [App\Controllers\TenantsController::class, 'index'], 'tenant
 $r->post('/tenants', [App\Controllers\TenantsController::class, 'create'], 'tenants.manage');
 $r->post('/tenants/{id}', [App\Controllers\TenantsController::class, 'update'], 'tenants.manage');
 $r->post('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'license'], 'tenants.manage');
+$r->post('/tenants/{id}/password', [App\Controllers\TenantsController::class, 'password'], 'tenants.manage');
 $r->post('/tenants/{id}/brand', [App\Controllers\TenantsController::class, 'brand'], 'tenants.manage');
 $r->get('/tenants/{id}/logo', [App\Controllers\TenantsController::class, 'logo'], 'tenants.manage');
 $r->post('/license/issuer/vault', [SecurityController::class, 'issuerVault'], 'license.issue');

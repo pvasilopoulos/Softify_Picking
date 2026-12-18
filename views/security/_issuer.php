@@ -20,10 +20,10 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
         Το ιδιωτικό κλειδί φτιάχνεται εδώ και αποθηκεύεται <b>μόνο κρυπτογραφημένο</b> με τη φράση έκδοσης (Argon2id)· η φράση δεν αποθηκεύεται πουθενά.
         Οι άδειες που εκδίδονται με αυτό ισχύουν για τις εταιρείες <b>αυτού του server</b>· όσες έχουν ήδη εκδοθεί συνεχίζουν να ισχύουν.</div></div>
       <div class="fgrid2">
-        <label class="f"><span>Φράση έκδοσης (≥ 14, γράμματα και αριθμοί)</span><input class="input" type="password" name="passphrase" required minlength="14" autocomplete="new-password"></label>
-        <label class="f"><span>Επιβεβαίωση φράσης</span><input class="input" type="password" name="passphrase2" required minlength="14" autocomplete="new-password"></label>
+        <label class="f"><span>Φράση έκδοσης (≥ 14, γράμματα και αριθμοί)</span><input class="input" type="password" name="passphrase" data-pp required minlength="14" autocomplete="new-password"></label>
+        <label class="f"><span>Επιβεβαίωση φράσης</span><input class="input" type="password" name="passphrase2" data-pp required minlength="14" autocomplete="new-password"></label>
       </div>
-      <div class="save-row"><button class="btn primary"><?= icon('key', 16) ?> Δημιουργία κλειδιού &amp; ενεργοποίηση</button></div>
+      <div class="save-row"><button type="button" class="btn ghost sm" data-gen-secret="[data-pp]" data-gen-words="1"><?= icon('key', 14) ?> Πρόταση φράσης</button><div class="grow"></div><button class="btn primary"><?= icon('key', 16) ?> Δημιουργία κλειδιού &amp; ενεργοποίηση</button></div>
     </form>
     <details class="vault-remove vault-paste"><summary>Έχω ήδη private.key από τον φάκελο «Softify Licensing»</summary>
     <form method="post" action="/license/issuer/vault" class="card-b vault-setup" autocomplete="off">
@@ -31,10 +31,10 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
       <div class="f-hint">Επικολλήστε το περιεχόμενο του <code>private.key</code> (άνοιγμα με Σημειωματάριο). Με αυτό οι άδειες ισχύουν σε κάθε εγκατάσταση Softify Picking.</div>
       <label class="f"><span>Περιεχόμενο private.key</span><textarea class="input mono" name="private_key" rows="3" required spellcheck="false" autocomplete="off" placeholder="128 χαρακτήρες base64"></textarea></label>
       <div class="fgrid2">
-        <label class="f"><span>Φράση έκδοσης (≥ 14, γράμματα και αριθμοί)</span><input class="input" type="password" name="passphrase" required minlength="14" autocomplete="new-password"></label>
-        <label class="f"><span>Επιβεβαίωση φράσης</span><input class="input" type="password" name="passphrase2" required minlength="14" autocomplete="new-password"></label>
+        <label class="f"><span>Φράση έκδοσης (≥ 14, γράμματα και αριθμοί)</span><input class="input" type="password" name="passphrase" data-pp required minlength="14" autocomplete="new-password"></label>
+        <label class="f"><span>Επιβεβαίωση φράσης</span><input class="input" type="password" name="passphrase2" data-pp required minlength="14" autocomplete="new-password"></label>
       </div>
-      <div class="save-row"><button class="btn"><?= icon('lock', 16) ?> Κρυπτογράφηση &amp; ενεργοποίηση</button></div>
+      <div class="save-row"><button type="button" class="btn ghost sm" data-gen-secret="[data-pp]" data-gen-words="1"><?= icon('key', 14) ?> Πρόταση φράσης</button><div class="grow"></div><button class="btn"><?= icon('lock', 16) ?> Κρυπτογράφηση &amp; ενεργοποίηση</button></div>
     </form></details>
   <?php elseif (!$I['unlocked']): ?>
     <form method="post" action="/license/issuer/auth" class="issuer-auth" autocomplete="off">
