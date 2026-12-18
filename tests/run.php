@@ -411,6 +411,7 @@ try {
     $z = $byDoc[2314049];
     check('Απόθεμα ανά παραλλαγή (χρώμα/μέγεθος), πραγματικό MTRL για το SoftOne', $z[1]['MTRL'] !== $z[2]['MTRL'] && $z[1]['ERP_MTRL'] === 27774 && $z[2]['ERP_MTRL'] === 27774 && $z[0]['STOCK'] == 50.0 && $z[0]['SIZE_SORT'] === 3);
     $acs = $byDoc[2316079][0];
+    check('Κωδικός είδους = SKU παραλλαγής, κωδικός μοντέλου = CODE1', $acs['ITEM_CODE'] === 'FW26-10996-182-06' && $acs['MODEL_CODE'] !== 'FW26-10996-182-06' && $z[0]['ITEM_CODE'] === $z[0]['MODEL_CODE']);
     check('Αντικαταβολή = TotalAmount, μεταφορέας = CarrierId, δέματα, σχόλια voucher', $acs['COD_AMOUNT'] == 44.0 && $acs['COURIER_CODE'] === '1' && $acs['PARCELS'] === 2 && $acs['COMMENTS'] === 'Κουδούνι 2' && $z[0]['COURIER_CODE'] === 'S:7' && $z[0]['COD_AMOUNT'] == 0.0);
     $fake = new class($nested) implements \App\Soft1\Client {
         public function __construct(private array $n) {}

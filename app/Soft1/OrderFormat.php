@@ -89,7 +89,7 @@ final class OrderFormat
                 $rows[] = $head + [
                     'MTRLINES' => $ml, 'LINENUM' => ++$n,
                     'MTRL' => self::sku($mtrl, $d1, $d2, $d3), 'ERP_MTRL' => $mtrl, 'DIM1' => $d1, 'DIM2' => $d2, 'DIM3' => $d3,
-                    'ITEM_CODE' => (string) ($d['CODE1'] ?? $d['CODE'] ?? $mtrl), 'ITEM_NAME' => $d['MtrlName'] ?? null,
+                    'ITEM_CODE' => (string) self::pick($d, ['SKU', 'Sku', 'sku'], $d['CODE1'] ?? $d['CODE'] ?? $mtrl), 'ITEM_NAME' => $d['MtrlName'] ?? null,
                     'BARCODE' => self::pick($d, ['BARCODE', 'Barcode', 'CODE2']),
                     'MODEL_CODE' => (string) ($d['CODE1'] ?? $mtrl), 'COLOR_NAME' => $d['COLORCODE'] ?? null, 'SIZE_NAME' => $size ?: null,
                     'SIZE_SORT' => self::SIZE_ORDER[mb_strtoupper($size)] ?? 0,
