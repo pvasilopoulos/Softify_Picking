@@ -1830,3 +1830,46 @@ a.badge.blink:hover{filter:brightness(.95);transform:translateY(-1px)}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @media (max-width:640px){.kb-row{grid-template-columns:1fr auto;}.kb-row [data-kb-reset]{grid-column:1}}
 .kb-row{grid-template-columns:minmax(0,1fr) 170px 96px 34px}.kb-row [data-kb-reset]{grid-column:3}.kb-row [data-kb-clear]{grid-column:4}.kb-cap{justify-self:stretch}
+/* ===== Εκτέλεση v3: κουμπί πάντα ορατό, μεταφορέας, λίστα παραγγελιών ===== */
+.exec-card{display:flex;flex-direction:column}
+.exec-actions{position:sticky;bottom:12px;z-index:20;margin:8px 12px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);box-shadow:0 12px 30px -12px rgba(16,24,40,.28);padding:12px 14px}
+.exec-actions .btn.xl{min-width:300px}
+.exec-actions .xa-pos{font-size:12px;font-weight:600;padding:0 4px}
+/* μεταφορέας */
+.xcarrier .cmode{font-weight:600}
+.xcarrier .cmode.live{color:var(--ok)}.xcarrier .cmode.test{color:var(--warn)}.xcarrier .cmode.manual{color:var(--info)}
+.xcarrier .cover{color:var(--brand-ink);font-weight:600}
+.xcarrier-pick{display:flex;flex-direction:column;gap:5px;margin:0 14px 12px}
+.xcarrier-pick>span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.xcarrier-pick .select{width:100%;max-width:none;height:38px;font-size:13.5px}
+.xcarrier-pick.locked>span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--text-2)}
+/* SKU */
+.sku-t{font:600 11.5px/1 var(--mono,ui-monospace,monospace);color:var(--text-2);background:var(--surface-2);border:1px solid var(--line-2);padding:2px 5px;border-radius:5px}
+.stop-ids{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sku-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:9px;background:var(--brand-soft);color:var(--brand-ink);cursor:pointer;transition:transform .1s}
+.sku-pill small{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;opacity:.75}
+.sku-pill b{font-size:15px;letter-spacing:.01em}
+.sku-pill.alt{background:var(--surface-2);color:var(--text-2);cursor:default}.sku-pill.alt b{font-size:13px}
+.sku-pill.copied{transform:scale(.96);background:var(--ok-soft);color:var(--ok)}
+/* λίστα παραγγελιών */
+.qtools{display:flex;flex-direction:column;gap:6px;padding:4px 4px 8px}
+.qsearch{display:flex;align-items:center;gap:8px;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);color:var(--muted)}
+.qsearch:focus-within{border-color:var(--brand-2);background:var(--surface);box-shadow:var(--ring)}
+.qsearch input{flex:1;min-width:0;border:0;background:transparent;outline:none;font-size:13px;color:var(--text)}
+.qsel{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.qsel .select.sm{max-width:none;width:100%}
+.qtabs button i{font-style:normal;font-size:10.5px;font-weight:700;margin-left:5px;padding:1px 6px;border-radius:8px;background:var(--surface-2);color:var(--text-2)}
+.qtabs button.on i{background:var(--brand-soft);color:var(--brand-ink)}
+#queue{max-height:calc(100vh - 330px);overflow:auto;padding-right:2px}
+.qitem{transition:background .12s,border-color .12s}
+.qitem .qrow{display:flex;align-items:baseline;gap:8px}
+.qitem .qrow b{margin-right:auto}
+.qitem .qmeta{font-size:11.5px;color:var(--text-2);font-weight:600;white-space:nowrap}
+.qitem.done{opacity:.72}.qitem.done.on{opacity:1}
+.qprog{height:4px;border-radius:4px;background:var(--line-2);margin-top:6px;overflow:hidden}.qprog i{display:block;height:100%;background:var(--ok)}
+.qchips i.warn{background:var(--warn-soft);color:var(--warn)}
+@media (max-width:1180px){#queue{max-height:none}.qtools{min-width:240px}.exec-actions .btn.xl{min-width:0;flex:1}}
+.qlist .qtabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+.qlist .qtabs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:11.5px;white-space:nowrap;min-width:0}
+.qlist .qtabs button i{margin:0;font-size:11px}
+.btn.primary.xl small{color:rgba(255,255,255,.82)}.btn.primary.xl kbd{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4);color:#fff}

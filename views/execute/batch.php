@@ -68,6 +68,11 @@ $js = [
 
   <div class="queue">
     <div class="card qlist">
+      <div class="qtools" data-qtools>
+        <label class="qsearch"><span>⌕</span><input type="search" data-qsearch data-autofocus-key="/" placeholder="Παραγγελία, πελάτης, SKU, voucher, T…" autocomplete="off" aria-label="Αναζήτηση στο batch"></label>
+        <div class="qsel"><select class="select sm" data-qcarrier aria-label="Μεταφορέας"></select>
+        <select class="select sm" data-qsort aria-label="Σειρά"><option value="tote">Σειρά: τελάρο</option><option value="status">Σειρά: κατάσταση</option><option value="carrier">Σειρά: μεταφορέας</option><option value="pieces">Σειρά: τεμάχια</option><option value="value">Σειρά: αξία</option><option value="date">Σειρά: ημερομηνία</option></select></div>
+      </div>
       <div class="qtabs" data-qtabs>
         <button data-f="all" class="on">Όλες</button><button data-f="todo">Εκκρεμούν</button><button data-f="done">Έτοιμες</button><button data-f="err">Σφάλματα</button>
       </div>

@@ -195,7 +195,7 @@ window.KB = (function () {
       if (hideDone && x.done && i !== c) { return ''; }
       return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + '" data-i="' + i + '"><span class="rbin mono">' + esc(x.bin || '—') + '</span>' +
         '<span class="mini-th rthumb" title="' + esc(x.name) + '">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
-        '<div style="min-width:0;flex:1"><b>' + esc(x.name) + '</b><small>' + esc([x.color, x.size].filter(Boolean).join(' · ')) + '</small></div>' +
+        '<div style="min-width:0;flex:1"><b>' + esc(x.name) + '</b><small>' + esc([x.color, x.size].filter(Boolean).join(' · ')) + (x.code ? ' · <span class="sku-t">SKU ' + esc(x.code) + '</span>' : '') + '</small></div>' +
         '<span class="num">' + (x.done ? (x.short > 0 ? '<span class="badge warn">−' + q(x.short) + '</span>' : '✓') : q(x.picked) + '/' + q(x.qty)) + '</span></div>';
     }).join('');
     if (!s) {
@@ -207,7 +207,9 @@ window.KB = (function () {
         '<div class="stop-top"><div class="stop-bin"><small>ΘΕΣΗ</small><b class="mono">' + esc(s.bin || '—') + '</b></div>' +
         (s.image ? '<img class="stop-img" src="' + esc(s.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
         '<div style="flex:1;min-width:0"><h2>' + esc(s.name) + '</h2><div class="t2">' + esc([s.color, s.size].filter(Boolean).join(' · ')) + '</div>' +
-        '<div class="muted mono" style="margin-top:4px">' + esc(s.code) + (s.barcode ? ' · ' + esc(s.barcode) : '') + '</div></div>' +
+        '<div class="stop-ids">' + (s.code ? '<span class="sku-pill" data-copy-sku="' + esc(s.code) + '" title="Κλικ για αντιγραφή"><small>SKU</small><b class="mono">' + esc(s.code) + '</b></span>' : '') +
+          (s.model && s.model !== s.code ? '<span class="sku-pill alt"><small>Κωδ. μοντέλου</small><b class="mono">' + esc(s.model) + '</b></span>' : '') +
+          (s.barcode ? '<span class="sku-pill alt"><small>Barcode</small><b class="mono">' + esc(s.barcode) + '</b></span>' : '') + '</div></div>' +
         '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small></div></div>' +
         '<div class="totes">' + s.targets.map(function (t) {
           var full = t.picked + t.short >= t.qty;
@@ -253,6 +255,7 @@ window.KB = (function () {
   document.addEventListener('click', function (e) {
     var t;
     if ((t = e.target.closest('.rstop'))) { sel = +t.dataset.i; render(); }
+    if ((t = e.target.closest('[data-copy-sku]')) && navigator.clipboard) { navigator.clipboard.writeText(t.dataset.copySku); t.classList.add('copied'); setTimeout(function () { t.classList.remove('copied'); }, 900); }
     if (e.target.closest('[data-hide-done]')) { hideDone = !hideDone; localStorage.setItem('mys.pick.hideDone', hideDone ? '1' : '0'); render(); }
     if (e.target.closest('[data-skip]')) {
       var c = current(); for (var i = 1; i <= st.stops.length; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done) { sel = j; break; } } render();

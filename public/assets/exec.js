@@ -29,7 +29,17 @@
     for (var k = 0; k < orders.length; k++) { var i = ((from || 0) + k) % orders.length; if (orders[i].status === 'batched' && !(batchMode && orders[i].packed)) { return i; } }
     return -1;
   };
+  var qtext = '', qcarrier = '', qsort = 'tote';
+  try { qsort = localStorage.getItem('mys.exec.sort') || 'tote'; } catch (x) {}
+  var norm = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var matches = function (o) {
+    if (qcarrier && (o.carrier || '') !== qcarrier) { return false; }
+    if (!qtext) { return true; }
+    var hay = norm([o.fincode, o.findoc, o.customer, o.phone, o.voucher, o.doc, o.tote, 'T' + o.tote].concat(o.lines.map(function (l) { return l.code + ' ' + l.barcode + ' ' + l.name; })).join(' '));
+    return qtext.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+  };
   var visible = function (o) {
+    if (!matches(o)) { return false; }
     return filter === 'all' || (filter === 'todo' && !isDone(o) && o.status !== 'open') || (filter === 'done' && isDone(o)) || (filter === 'err' && !!o.error);
   };
 
@@ -52,17 +62,42 @@
     }).join('') + (more > 0 ? '<span class="mini-more">+' + more + '</span>' : '') + '</div>';
   };
   // ---- ουρά ------------------------------------------------------------------------------
+  var stateOf = function (o) { return o.status === 'open' ? 4 : o.error ? 0 : blocked(o) ? 3 : isDone(o) ? 5 : o.packed ? 2 : 1; };
+  var order = function () {
+    var idx = orders.map(function (o, i) { return i; });
+    var key = {
+      tote: function (i) { return [orders[i].tote]; },
+      status: function (i) { return [stateOf(orders[i]), orders[i].tote]; },
+      carrier: function (i) { return [orders[i].carrierName || 'ω', orders[i].tote]; },
+      pieces: function (i) { return [-pieces(orders[i]), orders[i].tote]; },
+      value: function (i) { return [-(orders[i].total || 0), orders[i].tote]; },
+      date: function (i) { return [orders[i].date || '', orders[i].tote]; }
+    }[qsort] || function (i) { return [orders[i].tote]; };
+    return idx.sort(function (a, b) { var x = key(a), y = key(b); for (var k = 0; k < x.length; k++) { if (x[k] < y[k]) { return -1; } if (x[k] > y[k]) { return 1; } } return a - b; });
+  };
+  var checkPct = function (o) { var t = 0, c = 0; o.lines.forEach(function (l) { if (l.qty > 0) { t += l.qty; c += Math.min(l.checked, l.qty); } }); return t ? Math.round(100 * c / t) : 0; };
+  var counts = function () {
+    var c = { all: 0, todo: 0, done: 0, err: 0 };
+    orders.forEach(function (o) { if (!matches(o)) { return; } c.all++; if (!isDone(o) && o.status !== 'open') { c.todo++; } if (isDone(o)) { c.done++; } if (o.error) { c.err++; } });
+    $$('[data-qtabs] button').forEach(function (b) { var n = b.querySelector('i'); if (!n) { n = document.createElement('i'); b.appendChild(n); } n.textContent = c[b.dataset.f]; });
+  };
   var renderQueue = function () {
-    q.innerHTML = orders.map(function (o, i) {
+    counts();
+    q.innerHTML = order().map(function (i) {
+      var o = orders[i];
       if (!visible(o)) { return ''; }
       var cls = (i === cur ? ' on' : '') + (isDone(o) ? ' done' : '') + (o.error ? ' err' : '') + (o.status === 'open' ? ' gone' : '') + (blocked(o) ? ' lock' : '');
       var c = o.carrier && carriers[o.carrier];
-      var sub = o.error ? '<span class="e">' + esc(o.error) + '</span>' : esc(o.customer) + ' · ' + pieces(o) + ' τεμ.';
+      var sub = o.error ? '<span class="e">⚠ ' + esc(o.error) + '</span>' : esc(o.customer);
+      var pc = checkPct(o);
       return '<div class="qitem' + cls + '" data-i="' + i + '"><span class="tote">' + (isDone(o) ? '✓' : o.tote) + '</span>' +
-        '<div class="qi"><b>' + esc(o.fincode) + (o.priority ? ' <span class="prio">●</span>' : '') + '</b><small>' + sub + '</small>' +
+        '<div class="qi"><div class="qrow"><b>' + esc(o.fincode) + (o.priority ? ' <span class="prio" title="Επείγουσα">●</span>' : '') + '</b><span class="qmeta">' + pieces(o) + ' τεμ. · ' + money(o.total || 0) + '</span></div>' +
+        '<small>' + sub + '</small>' +
         qthumbs(o) +
+        (pc > 0 && pc < 100 && !isDone(o) ? '<div class="qprog" title="Έλεγχος με scan"><i style="width:' + pc + '%"></i></div>' : '') +
         '<div class="qchips">' + (c ? '<i style="--c:' + c.color + '">' + esc(c.name) + '</i>' : '') +
-          (o.voucher ? '<i class="ok">🎫 voucher</i>' : '') + (executed(o) ? '<i class="ok">⇄ ' + esc(o.doc) + '</i>' : o.packed ? '<i class="info">📦</i>' : '') +
+          (o.cod > 0 ? '<i class="warn" title="Αντικαταβολή">💶 ' + money(o.cod) + '</i>' : '') +
+          (o.voucher ? '<i class="ok" title="' + esc(o.voucher) + '">🎫 ' + esc(String(o.voucher).slice(-6)) + '</i>' : '') + (executed(o) ? '<i class="ok">⇄ ' + esc(o.doc) + '</i>' : o.packed ? '<i class="info">📦</i>' : '') +
           (blocked(o) ? '<i class="bad">🔒</i>' : '') + '</div></div></div>';
     }).join('') || '<div class="qempty">Καμία παραγγελία σε αυτή την προβολή.</div>';
     var on = q.querySelector('.on'); if (on) { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -103,7 +138,7 @@
       var warn = l.short > 0 ? '<small class="w">έλλειψη ' + l.short + '</small>' : (short && !locked ? '<small class="b">' + (B.strict ? '🔒 δεσμευμένο σε άλλη' : 'λείπει απόθεμα') + '</small>' : '');
       return '<div class="xline' + (l.qty > 0 && l.checked >= l.qty ? ' ok' : '') + (l.qty <= 0 ? ' zero' : '') + '">' +
         '<span class="thumb">' + esc((l.size || '•').slice(0, 3)) + (l.img ? '<img src="' + esc(l.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
-        '<div class="xl"><b>' + esc(l.name) + '</b><small>' + esc(l['var']) + ' · <span class="mono">' + esc(l.code) + '</span></small>' +
+        '<div class="xl"><b>' + esc(l.name) + '</b><small>' + esc(l['var']) + (l.code ? ' · <span class="sku-t">SKU ' + esc(l.code) + '</span>' : '') + (l.barcode && l.barcode !== l.code ? ' · <span class="mono">' + esc(l.barcode) + '</span>' : '') + '</small>' +
           (l.bin ? '<span class="bin">' + esc(l.bin) + '</span>' : '') + '</div>' +
         '<div class="xq"><b>×' + l.qty + '</b>' + chk + warn + '</div></div>';
     }).join('');
@@ -111,13 +146,17 @@
 
   var shipHtml = function (o, locked) {
     var c = o.carrier && carriers[o.carrier];
-    var opts = '<option value="">Από SoftOne (' + esc(o.courier || '—') + ')</option>' + (B.carriers || []).map(function (k) {
-      return '<option value="' + k.code + '"' + (o.carrierOverride && o.carrier === k.code ? ' selected' : '') + '>' + esc(k.name) + (k.mode === 'test' ? ' · test' : k.mode === 'manual' ? ' · χειροκίνητο' : '') + '</option>';
+    var ML = { test: 'API test', live: 'API live', manual: 'χειροκίνητο voucher', simple: 'χωρίς voucher' };
+    var opts = '<option value="">↺ Όπως στο SoftOne — ' + esc(o.courier || 'κανένας') + '</option>' + (B.carriers || []).map(function (k) {
+      return '<option value="' + k.code + '"' + (o.carrierOverride && o.carrier === k.code ? ' selected' : '') + '>' + esc(k.name) + (ML[k.mode] ? '  ·  ' + ML[k.mode] : '') + '</option>';
     }).join('');
     var h = '<section class="xbox"><h4>🚚 Αποστολή</h4>';
+    var modeTxt = o.carrierMode ? { test: 'Test voucher', manual: 'Χειροκίνητο voucher', live: 'Live API', simple: 'Χωρίς voucher' }[o.carrierMode] || o.carrierMode : 'δεν εκδίδεται voucher';
+    var lockC = o.voucher || executed(o);
     h += '<div class="xcarrier"><span class="clogo" style="background:' + (c ? c.color : '#94a3b8') + '">' + esc(c ? c.name.slice(0, 2) : '—') + '</span>' +
-      '<div><b>' + esc(o.carrierName || 'Χωρίς μεταφορέα') + '</b><small>' + (o.carrierMode ? { test: 'Test voucher', manual: 'Χειροκίνητο voucher', live: 'Live API', simple: 'Χωρίς voucher' }[o.carrierMode] || o.carrierMode : 'δεν εκδίδεται voucher') + (o.carrierOverride ? ' · άλλαξε από ' + esc(o.courier) : '') + '</small></div>' +
-      '<select class="select sm" data-carrier' + (o.voucher || executed(o) ? ' disabled title="Ακυρώστε πρώτα το voucher για αλλαγή μεταφορέα"' : '') + ' aria-label="Αλλαγή μεταφορέα">' + opts + '</select></div>';
+      '<div><b>' + esc(o.carrierName || 'Χωρίς μεταφορέα') + '</b><small><span class="cmode ' + esc(o.carrierMode || 'none') + '">' + esc(modeTxt) + '</span>' + (o.carrierOverride ? ' · <span class="cover">αλλαγή από «' + esc(o.courier) + '»</span>' : '') + '</small></div></div>' +
+      '<label class="xcarrier-pick' + (lockC ? ' locked' : '') + '"><span>' + (lockC ? '🔒 Ο μεταφορέας κλείδωσε με το voucher' : 'Αλλαγή μεταφορέα') + '</span>' +
+      '<select class="select" data-carrier' + (lockC ? ' disabled title="Ακυρώστε πρώτα το voucher για αλλαγή μεταφορέα"' : '') + ' aria-label="Αλλαγή μεταφορέα">' + opts + '</select></label>';
     var tags = [];
     if (o.cod > 0) { tags.push('<span class="badge warn">💶 Αντικαταβολή ' + money(o.cod) + '</span>'); }
     if (o.locker) { tags.push('<span class="badge">📍 Locker ' + esc(o.locker) + '</span>'); }
@@ -207,7 +246,8 @@
         '</section>' + histHtml(o) +
       '</div><div class="xcol">' + shipHtml(o, locked) + softoneHtml(o) + custHtml(o) + '</div></div>' +
       '<div class="exec-actions">' + main + '<div class="grow"></div>' +
-        '<button class="btn" data-prev ' + (cur === 0 ? 'disabled' : '') + '>↑</button><button class="btn" data-next ' + (cur >= orders.length - 1 ? 'disabled' : '') + '>Επόμενη ↓</button></div>';
+        '<span class="xa-pos muted">' + (cur + 1) + ' / ' + orders.length + '</span>' +
+        '<button class="btn" data-prev ' + (cur === 0 ? 'disabled' : '') + ' title="Προηγούμενη">↑</button><button class="btn" data-next ' + (cur >= orders.length - 1 ? 'disabled' : '') + '>Επόμενη ↓</button></div>';
   };
 
   var select = function (i, res) { cur = Math.max(0, Math.min(orders.length - 1, i)); renderQueue(); renderCard(res); };
@@ -379,6 +419,26 @@
     var a = KB.action(e, Object.keys(KEYACT));
     if (a) { e.preventDefault(); KEYACT[a](); }
   });
+
+  // Εργαλεία λίστας: αναζήτηση (αριθμός, πελάτης, SKU, barcode, voucher, τελάρο), μεταφορέας, σειρά
+  (function () {
+    var tools = $('[data-qtools]'); if (!tools) { return; }
+    var qs = tools.querySelector('[data-qsearch]'), qc = tools.querySelector('[data-qcarrier]'), qo = tools.querySelector('[data-qsort]');
+    var seen = {};
+    orders.forEach(function (o) { if (o.carrier && !seen[o.carrier]) { seen[o.carrier] = o.carrierName || o.carrier; } });
+    qc.innerHTML = '<option value="">Όλοι οι μεταφορείς</option>' + Object.keys(seen).map(function (k) {
+      var n = orders.filter(function (o) { return o.carrier === k; }).length;
+      return '<option value="' + esc(k) + '">' + esc(seen[k]) + ' (' + n + ')</option>';
+    }).join('');
+    qo.value = qsort;
+    qs.addEventListener('input', function () { qtext = norm(qs.value.trim()); renderQueue(); });
+    qs.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { qs.value = ''; qtext = ''; renderQueue(); qs.blur(); }
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); var first = q.querySelector('.qitem'); if (first) { select(+first.dataset.i); qs.blur(); } }
+    });
+    qc.addEventListener('change', function () { qcarrier = qc.value; renderQueue(); });
+    qo.addEventListener('change', function () { qsort = qo.value; try { localStorage.setItem('mys.exec.sort', qsort); } catch (x) {} renderQueue(); });
+  })();
 
   cur = Math.max(0, firstOpen(0));
   select(cur);
