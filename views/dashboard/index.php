@@ -33,6 +33,32 @@ $labels = ['execute' => ['ok', 'check', 'Εκτέλεση'], 'execute_failed' =>
       <?php if (!$couriers): ?><div class="empty">Καμία εκκρεμής παραγγελία 🎉</div><?php endif; ?>
     </div>
     <div class="card">
+      <div class="card-h"><?= icon('box', 16) ?><div class="h-t"><b>Πιο ζητημένα είδη</b><small>Τεμάχια σε εκκρεμείς παραγγελίες</small></div><div class="grow"></div><a class="btn sm" href="/stock">Απόθεμα →</a></div>
+      <div class="ditems">
+      <?php foreach ($topItems as $it): $iu = \App\Services\ItemImages::url($it); $q = rawurlencode((string) $it['item_code']); ?>
+        <a class="ditem" href="/orders?q=<?= $q ?>" title="Παραγγελίες με το είδος <?= e($it['item_code']) ?>">
+          <span class="mini-th" title="<?= e(trim($it['item_name'] . ' · ' . $it['color'] . ' · ' . $it['size'], ' ·')) ?>"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span>
+          <span class="di-main"><b><?= e($it['item_name']) ?></b><small class="muted"><?= e(trim($it['color'] . ' · ' . $it['size'], ' ·')) ?> · <span class="mono"><?= e($it['item_code']) ?></span></small></span>
+          <span class="di-q"><span class="di-n num"><?= qty($it['qty']) ?></span><small class="muted">τεμ.</small><small class="muted"><?= (int) $it['orders'] ?> παρ.</small></span>
+        </a>
+      <?php endforeach; ?>
+      <?php if (!$topItems): ?><div class="empty sm">Καμία εκκρεμής παραγγελία</div><?php endif; ?>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><?= icon('alert', 16) ?><div class="h-t"><b>Ελλείψεις αποθέματος</b><small>Τεμάχια που δεν καλύπτει το απόθεμα</small></div><div class="grow"></div><a class="btn sm" href="/stock">Απόθεμα →</a></div>
+      <div class="ditems">
+      <?php foreach ($shortItems as $it): $iu = \App\Services\ItemImages::url($it); $q = rawurlencode((string) $it['item_code']); ?>
+        <a class="ditem" href="/orders?q=<?= $q ?>" title="Παραγγελίες με το είδος <?= e($it['item_code']) ?>">
+          <span class="mini-th" title="<?= e(trim($it['item_name'] . ' · ' . $it['color'] . ' · ' . $it['size'], ' ·')) ?>"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span>
+          <span class="di-main"><b><?= e($it['item_name']) ?></b><small class="muted"><?= e(trim($it['color'] . ' · ' . $it['size'], ' ·')) ?> · <span class="mono"><?= e($it['item_code']) ?></span></small></span>
+          <span class="di-q"><span class="di-n bad-t num">−<?= qty($it['short']) ?></span><small class="muted">από <?= qty($it['qty']) ?></small><small class="muted"><?= (int) $it['orders'] ?> παρ.</small></span>
+        </a>
+      <?php endforeach; ?>
+      <?php if (!$shortItems): ?><div class="empty sm">Καμία έλλειψη 🎉</div><?php endif; ?>
+      </div>
+    </div>
+    <div class="card">
       <div class="card-h"><?= icon('users', 16) ?><div class="h-t"><b>Ομάδα σήμερα</b><small>Εκτελέσεις και scans ανά χρήστη</small></div></div>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Χρήστης</th><th class="r">Εκτελέσεις</th><th class="r">Scans</th><th class="r">Λάθη scan</th></tr></thead><tbody>
         <?php foreach ($people as $p): if (!$p['executed'] && !$p['scans']) continue; ?>

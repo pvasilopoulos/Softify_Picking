@@ -44,9 +44,16 @@ final class DashboardController
                                 FROM orders WHERE tenant_id = {T} AND status = 'open' GROUP BY courier_code ORDER BY n DESC");
         $activity = $db->all("SELECT e.*, u.name AS user_name FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
                                WHERE e.tenant_id = {T} AND e.type IN ('execute','execute_failed','batch_create','pick_finish','sync') ORDER BY e.id DESC LIMIT 12");
+        // Είδη σε εκκρεμείς παραγγελίες (ανά παραλλαγή): τα πιο ζητημένα και όσα δεν καλύπτονται από το απόθεμα
+        $itemSql = "SELECT l.mtrl, MAX(l.erp_mtrl) AS erp_mtrl, MAX(l.image_url) AS image_url, MAX(l.item_name) AS item_name, MAX(l.item_code) AS item_code,
+                           MAX(l.color) AS color, MAX(l.size) AS size, SUM(l.qty_open) AS qty, SUM(l.qty_open - l.qty_alloc) AS short, COUNT(DISTINCT l.findoc) AS orders
+                      FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc
+                     WHERE l.tenant_id = {T} AND o.status = 'open' GROUP BY l.mtrl";
+        $topItems = $db->all("$itemSql ORDER BY qty DESC, orders DESC LIMIT 8");
+        $shortItems = $db->all("$itemSql HAVING SUM(l.qty_open - l.qty_alloc) > 0 ORDER BY short DESC, orders DESC LIMIT 8");
         return view('dashboard/index', [
             'title' => 'Dashboard', 'nav' => 'dashboard', 'kpi' => $kpi, 'hours' => $hours, 'people' => $people, 'couriers' => $couriers,
-            'activity' => $activity, 'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),
+            'activity' => $activity, 'topItems' => $topItems, 'shortItems' => $shortItems, 'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),
         ]);
     }
 }
