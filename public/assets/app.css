@@ -1557,3 +1557,8 @@ td.ord{min-width:190px}
 .rstop .rthumb img{cursor:pointer}
 .next-stop .mini-th{width:30px;height:30px;border-radius:6px}
 @media (max-width:860px){.stop-img{width:80px;height:80px}}
+/* Εικόνες στην εκτέλεση */
+.qthumbs{display:flex;align-items:center;gap:3px;margin-top:5px}
+.qthumbs .mini-th{width:28px;height:28px;border-radius:6px}
+.qthumbs .mini-th img{cursor:pointer}
+.xbox .thumb{width:52px;height:52px;border-radius:10px}

@@ -41,6 +41,16 @@
     document.body.appendChild(f); setTimeout(function () { f.classList.add('out'); }, 2600); setTimeout(function () { f.remove(); }, 3000);
   };
 
+  // Μικρογραφίες ειδών στην κάρτα της παραγγελίας (έως 4, +N)
+  var qthumbs = function (o) {
+    var seen = {}, imgs = [];
+    (o.lines || []).forEach(function (l) { if (l.img && !seen[l.img]) { seen[l.img] = 1; imgs.push(l); } });
+    if (!imgs.length) { return ''; }
+    var more = imgs.length - 4;
+    return '<div class="qthumbs">' + imgs.slice(0, 4).map(function (l) {
+      return '<span class="mini-th" title="' + esc(l.name + (l.var ? ' · ' + l.var : '')) + '"><img src="' + esc(l.img) + '" alt="" loading="lazy" onerror="this.remove()"></span>';
+    }).join('') + (more > 0 ? '<span class="mini-more">+' + more + '</span>' : '') + '</div>';
+  };
   // ---- ουρά ------------------------------------------------------------------------------
   var renderQueue = function () {
     q.innerHTML = orders.map(function (o, i) {
@@ -50,6 +60,7 @@
       var sub = o.error ? '<span class="e">' + esc(o.error) + '</span>' : esc(o.customer) + ' · ' + pieces(o) + ' τεμ.';
       return '<div class="qitem' + cls + '" data-i="' + i + '"><span class="tote">' + (isDone(o) ? '✓' : o.tote) + '</span>' +
         '<div class="qi"><b>' + esc(o.fincode) + (o.priority ? ' <span class="prio">●</span>' : '') + '</b><small>' + sub + '</small>' +
+        qthumbs(o) +
         '<div class="qchips">' + (c ? '<i style="--c:' + c.color + '">' + esc(c.name) + '</i>' : '') +
           (o.voucher ? '<i class="ok">🎫 voucher</i>' : '') + (executed(o) ? '<i class="ok">⇄ ' + esc(o.doc) + '</i>' : o.packed ? '<i class="info">📦</i>' : '') +
           (blocked(o) ? '<i class="bad">🔒</i>' : '') + '</div></div></div>';

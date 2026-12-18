@@ -805,7 +805,7 @@ function thumbImg(t) {
   }
   document.addEventListener('click', function (e) {
     var img = thumbImg(e.target);
-    if (!img || !img.naturalWidth || img.closest('.rstop')) { return; }
+    if (!img || !img.naturalWidth || img.closest('.rstop, .qitem')) { return; }
     e.preventDefault();
     e.stopPropagation();
     open(img);
