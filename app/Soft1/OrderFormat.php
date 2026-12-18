@@ -112,7 +112,7 @@ final class OrderFormat
                     'SIZE_SORT' => self::SIZE_ORDER[mb_strtoupper($size)] ?? 0,
                     'CATEGORY_NAME' => self::pick($d, ['CategoryName', 'CATEGORY_NAME', 'SeasonCode']),
                     'BIN' => self::pick($d, ['BIN', 'Bin', 'Location']),
-                    'IMAGE_URL' => self::pick($d, ['IMAGE_URL', 'ImageUrl']),
+                    'IMAGE_URL' => self::imageUrl(self::pick($d, ['ImageURL', 'ImageUrl', 'IMAGE_URL', 'IMAGEURL', 'imageUrl', 'image_url'])),
                     'QTY_ORDERED' => $qty, 'QTY_OPEN' => isset($d['QTYOPEN']) ? (float) $d['QTYOPEN'] : $qty,
                     'PRICE' => (float) ($d['PRICE'] ?? 0), 'LINEVAL' => (float) ($d['LINEVAL'] ?? 0),
                     'STOCK' => isset($d['Ypol1000']) ? (float) $d['Ypol1000'] : null,
@@ -120,6 +120,20 @@ final class OrderFormat
             }
         }
         return array_values(array_map(static fn($r) => array_filter($r, static fn($v) => $v !== null), $rows));
+    }
+
+    /** URL εικόνας από το SoftOne: μόνο http(s), χωρίς κενά, έως 500 χαρακτήρες. */
+    private static function imageUrl(mixed $v): ?string
+    {
+        $v = trim((string) $v);
+        if ($v === '') {
+            return null;
+        }
+        if (str_starts_with($v, '//')) {
+            $v = 'https:' . $v;
+        }
+        $v = str_replace(' ', '%20', $v);
+        return preg_match('#^https?://[^\s"<>]+$#i', $v) && strlen($v) <= 500 ? $v : null;
     }
 
     private static function pick(array $a, array $keys, mixed $default = null): mixed

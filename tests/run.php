@@ -497,6 +497,13 @@ try {
     check('BOX NOW: locker, μέγεθος θυρίδας και προπληρωμένη από τα πεδία BoxNow*', $z[0]['LOCKER_ID'] === '4321' && $z[0]['CARRIER_OPTS'] === ['boxnow_size' => 2, 'boxnow_payment' => 'prepaid'] && $z[0]['COD_AMOUNT'] == 0.0);
     check('Κωδικός είδους = SKU παραλλαγής, κωδικός μοντέλου = CODE1', $acs['ITEM_CODE'] === 'FW26-10996-182-06' && $acs['MODEL_CODE'] !== 'FW26-10996-182-06' && $z[0]['ITEM_CODE'] === $z[0]['MODEL_CODE']);
     check('Αντικαταβολή = TotalAmount, μεταφορέας = CarrierId, δέματα, σχόλια voucher', $acs['COD_AMOUNT'] == 44.0 && $acs['COURIER_CODE'] === '1' && $acs['PARCELS'] === 2 && $acs['COMMENTS'] === 'Κουδούνι 2' && $z[0]['COURIER_CODE'] === 'S:7' && $z[0]['COD_AMOUNT'] == 0.0);
+    $img = $nested;
+    $walk = static function (array $n, callable $fn) use (&$walk): array { foreach ($n as $k => $v) { if (is_array($v)) { $n[$k] = isset($v['MTRLINES']) ? $fn($v) : $walk($v, $fn); } } return $n; };
+    $i = 0;
+    $img = $walk($nested, static function (array $d) use (&$i) { $i++; $d['ImageURL'] = ['https://cdn.example.com/a b.jpg', 'javascript:alert(1)', '//cdn.example.com/c.jpg'][$i % 3]; return $d; });
+    $urls = array_values(array_unique(array_filter(array_column(\App\Soft1\OrderFormat::flatten($img), 'IMAGE_URL'))));
+    sort($urls);
+    check('Εικόνα γραμμής από το πεδίο ImageURL του DETAILS (μόνο http/https)', $i > 0 && $urls === ['https://cdn.example.com/a%20b.jpg', 'https://cdn.example.com/c.jpg'], json_encode([$i, $urls]));
     $fake = new class($nested) implements \App\Soft1\Client {
         public function __construct(private array $n) {}
         public function pendingOrders(): array { return \App\Soft1\OrderFormat::flatten($this->n); }
