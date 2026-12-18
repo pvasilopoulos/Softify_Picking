@@ -673,6 +673,33 @@ try {
     check('Ίδιος FINDOC σε δύο εταιρείες χωρίς σύγκρουση· η καθεμία βλέπει τη δική της', $mine['fincode'] !== 'T2-1' && $theirs['fincode'] === 'T2-1'
         && (int) $d->value('SELECT COUNT(*) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.findoc = ?', [$f1]) >= 1
         && \App\Core\Settings::get('app.company_name') !== 'Δεύτερο Κατάστημα');
+    // Διαγραφή παραγγελίας: σβήνουν γραμμές, vouchers, ουρά SoftOne και picking της (μόνο της ίδιας εταιρείας)
+    $casc = $T::as($t2, static function () use ($d, $f1) {
+        $line = (int) $d->value('SELECT id FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$f1]);
+        $bid = $d->insert('batches', ['code' => 'PK-CASC', 'status' => 'open', 'created_at' => now()]);
+        $d->update('orders', ['batch_id' => $bid], 'findoc = ?', [$f1]);
+        $d->insert('vouchers', ['findoc' => $f1, 'carrier' => 'acs', 'number' => 'V1', 'created_at' => now()]);
+        $d->insert('outbox', ['kind' => 'execute', 'findoc' => $f1, 'payload' => '{}', 'created_at' => now()]);
+        $d->insert('pick_events', ['at' => now(), 'batch_id' => $bid, 'line_id' => $line, 'result' => 'ok', 'qty' => 1]);
+        $d->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc = ?', [$f1]);
+        $left = [];
+        foreach (['order_lines', 'vouchers', 'outbox'] as $t) {
+            $left[$t] = (int) $d->value("SELECT COUNT(*) FROM $t WHERE tenant_id = {T} AND findoc = ?", [$f1]);
+        }
+        $left['pick'] = (int) $d->value('SELECT COUNT(*) FROM pick_events WHERE tenant_id = {T} AND line_id = ?', [$line]);
+        $d->run('DELETE FROM batches WHERE tenant_id = {T} AND id = ?', [$bid]);
+        return $left;
+    });
+    $mineLines = (int) $d->value('SELECT COUNT(*) FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$f1]);
+    check('Διαγραφή παραγγελίας σε cascade (γραμμές, vouchers, ουρά, picking)· η ίδια FINDOC άλλης εταιρείας μένει', array_sum($casc) === 0 && $mineLines > 0, json_encode($casc));
+    $ix = $d->driver === 'mysql'
+        ? (int) $d->value("SELECT COUNT(DISTINCT index_name) FROM information_schema.statistics WHERE table_schema = DATABASE() AND index_name LIKE 'ix\\_%'")
+        : (int) $d->value("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name LIKE 'ix\\_%' ESCAPE '\\'");
+    check('Ευρετήρια μεγάλου όγκου (migration 18)', $ix >= count(\App\Core\Schema::INDEXES), (string) $ix);
+    $T::as($t2, static function () use ($d, $f1) {
+        $d->insert('orders', ['findoc' => $f1, 'fincode' => 'T2-1', 'customer_name' => 'Πελάτης εταιρείας 2', 'status' => 'open', 'synced_at' => now(), 'seen_at' => now()]);
+        $d->insert('order_lines', ['findoc' => $f1, 'mtrlines' => 1, 'linenum' => 1, 'mtrl' => 1, 'item_code' => 'X', 'qty_ordered' => 1, 'qty_open' => 1]);
+    });
     // Σύνδεση με κωδικό εταιρείας: ο admin της κύριας δεν μπαίνει στη shop2 με τον δικό του κωδικό
     $_SESSION = [];
     $T::set($t2);

@@ -120,11 +120,13 @@ final class Db
     /** Συναλλαγή· στο SQLite με εγγυημένο κλείδωμα εγγραφής από την αρχή. */
     public function tx(callable $fn): mixed
     {
+        // Κλείδωμα ανά εταιρεία: οι εγγραφές μιας εταιρείας δεν περιμένουν τις άλλες
+        $lock = 'mys_picking_write_' . Tenant::id();
         if ($this->driver === 'sqlite') {
             $this->pdo->exec('BEGIN IMMEDIATE');
         } else {
             // Όπως το BEGIN IMMEDIATE: μία συναλλαγή εγγραφής τη φορά (κατανομή αποθέματος, batches, picking)
-            if ((int) $this->value("SELECT GET_LOCK('mys_picking_write', 15)") !== 1) {
+            if ((int) $this->value("SELECT GET_LOCK(?, 15)", [$lock]) !== 1) {
                 throw new \RuntimeException('Η βάση είναι απασχολημένη, δοκιμάστε ξανά.');
             }
             $this->pdo->beginTransaction();
@@ -146,9 +148,29 @@ final class Db
             throw $e;
         } finally {
             if ($this->driver === 'mysql') {
-                $this->value("SELECT RELEASE_LOCK('mys_picking_write')");
+                $this->value('SELECT RELEASE_LOCK(?)', [$lock]);
             }
         }
+    }
+
+    /**
+     * Διαγραφή σε κομμάτια (για πίνακες εκατομμυρίων γραμμών): δεν κρατά κλειδώματα για πολύ και δεν γεμίζει το undo log.
+     * Το $where πρέπει να περιέχει φίλτρο tenant ({T}). @return int γραμμές που διαγράφηκαν
+     */
+    public function deleteChunked(string $table, string $where, array $p = [], int $chunk = 5000, int $maxChunks = 200): int
+    {
+        $total = 0;
+        for ($i = 0; $i < $maxChunks; $i++) {
+            $ids = $this->column("SELECT id FROM $table WHERE $where ORDER BY id LIMIT $chunk", $p);
+            if (!$ids) {
+                break;
+            }
+            $total += $this->run("DELETE FROM $table WHERE tenant_id = {T} AND id IN (" . self::in($ids) . ')', $ids)->rowCount();
+            if (count($ids) < $chunk) {
+                break;
+            }
+        }
+        return $total;
     }
 
     /**

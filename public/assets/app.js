@@ -595,3 +595,37 @@ document.addEventListener('click', function (e) {
     (navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { btn.textContent = '✓ Αντιγράφηκε'; }, function () { fields[0].select(); document.execCommand('copy'); btn.textContent = '✓ Αντιγράφηκε'; });
   };
 });
+
+/* Παραγγελίες: ζωντανή αναζήτηση (χωρίς Enter) — ανανεώνει λίστα, καρτέλες και μεταφορείς χωρίς φόρτωμα σελίδας */
+(function () {
+  var input = document.querySelector('.orders-wrap form.toolbar input[name="q"]');
+  if (!input) { return; }
+  var form = input.form, timer = null, ctl = null, last = input.value.trim();
+  var parts = ['.orders-wrap .tabs', '.orders-wrap .tbl-wrap', '.orders-wrap .chips.carriers'];
+  function run() {
+    var q = input.value.trim();
+    if (q === last) { return; }
+    last = q;
+    var ps = new URLSearchParams(); new FormData(form).forEach(function (v, k) { if (v !== '') { ps.append(k, v); } });
+    var url = form.getAttribute('action') + (ps.toString() ? '?' + ps.toString() : '');
+    if (ctl) { ctl.abort(); }
+    ctl = window.AbortController ? new AbortController() : null;
+    form.classList.add('busy');
+    fetch(url, { credentials: 'same-origin', signal: ctl ? ctl.signal : undefined, headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) { if (!r.ok) { throw new Error(r.status); } return r.text(); })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        parts.forEach(function (sel) {
+          var now = document.querySelector(sel), nu = doc.querySelector(sel);
+          if (now && nu) { now.replaceWith(document.importNode(nu, true)); }
+        });
+        history.replaceState(null, '', url);
+        form.classList.remove('busy');
+      })
+      .catch(function (e) { if (!e || e.name !== 'AbortError') { form.classList.remove('busy'); form.submit(); } });
+  }
+  input.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(run, 350); });
+  form.addEventListener('submit', function (e) {
+    if (document.activeElement === input) { e.preventDefault(); clearTimeout(timer); last = null; run(); }
+  });
+})();

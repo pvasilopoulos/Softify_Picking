@@ -1342,3 +1342,4 @@ td.ord{min-width:190px}
 .tn-role.add{border-style:dashed;color:var(--brand)}
 .tn-role-go{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted)}
 .input.sm{padding:4px 8px;font-size:12.5px;height:auto;width:auto}
+.toolbar.busy .search .ic{animation:spin .8s linear infinite}

@@ -96,8 +96,16 @@ final class Audit
             return;
         }
         Settings::setMeta('audit_pruned', date('Y-m-d'));
-        App::db()->run('DELETE FROM events WHERE tenant_id = {T} AND at < ?', [date('Y-m-d H:i:s', strtotime("-$days days"))]);
-        App::db()->run('DELETE FROM user_sessions WHERE tenant_id = {T} AND ended_at IS NOT NULL AND ended_at < ?', [date('Y-m-d H:i:s', strtotime("-$days days"))]);
+        $db = App::db();
+        $cut = date('Y-m-d H:i:s', strtotime("-$days days"));
+        // Σε κομμάτια, ώστε σε εκατομμύρια εγγραφές να μην κλειδώνει ο πίνακας
+        $db->deleteChunked('events', 'tenant_id = {T} AND at < ?', [$cut]);
+        $db->deleteChunked('user_sessions', 'tenant_id = {T} AND ended_at IS NOT NULL AND ended_at < ?', [$cut]);
+        // Log κλήσεων SoftOne (μεγάλα request/response): κρατά λιγότερες ημέρες
+        $s1 = (int) (Settings::get('soft1.log_days') ?? 30);
+        if ($s1 > 0) {
+            $db->deleteChunked('soft1_log', 'tenant_id = {T} AND at < ?', [date('Y-m-d H:i:s', strtotime("-$s1 days"))]);
+        }
     }
 
     public static function ip(): ?string

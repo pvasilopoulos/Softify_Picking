@@ -182,6 +182,10 @@ final class Schema
                     users INTEGER NOT NULL, terminals INTEGER NOT NULL, named INTEGER NOT NULL DEFAULT 0, expires DATE NULL, install VARCHAR(20) NULL,
                     note VARCHAR(200) NULL, lic_key $txt NOT NULL)",
             ],
+            18 => [
+                // Μεγάλος όγκος: ευρετήρια με πρώτο το tenant_id για κάθε συχνή αναζήτηση, και διαγραφές σε cascade
+                [self::class, 'scale'],
+            ],
         ];
     }
 
@@ -296,5 +300,134 @@ final class Schema
         }
         $st = $db->pdo->prepare('INSERT INTO tenants (id, code, name, active, is_super, created_at, created_by) VALUES (1, ?, ?, 1, 1, ?, ?)');
         $st->execute(['main', $name !== '' ? $name : 'Κύρια εταιρεία', date('Y-m-d H:i:s'), 'migration']);
+    }
+    /** Ευρετήρια migration 18: όνομα => [πίνακας, στήλες]. Παλιά ευρετήρια χωρίς tenant_id αντικαθίστανται. */
+    public const INDEXES = [
+        // Παραγγελίες: καρτέλες/μετρητές ανά κατάσταση, FIFO, ιστορικό εκτελέσεων, ομαδοποιήσεις φίλτρων
+        'ix_orders_status'   => ['orders', 'tenant_id, status, fifo_rank'],
+        'ix_orders_st_doc'   => ['orders', 'tenant_id, status, findoc'],
+        'ix_orders_executed' => ['orders', 'tenant_id, status, executed_at'],
+        'ix_orders_courier'  => ['orders', 'tenant_id, status, courier_code'],
+        'ix_orders_avail'    => ['orders', 'tenant_id, status, availability'],
+        'ix_orders_pay'      => ['orders', 'tenant_id, status, payment_name'],
+        'ix_orders_trndate'  => ['orders', 'tenant_id, trndate'],
+        'ix_orders_fincode'  => ['orders', 'tenant_id, fincode'],
+        'ix_orders_batch'    => ['orders', 'tenant_id, batch_id, status'],
+        'ix_orders_seen'     => ['orders', 'tenant_id, seen_at'],
+        // Γραμμές: (tenant_id, findoc, mtrlines) υπάρχει ήδη ως UNIQUE
+        'ix_lines_item'      => ['order_lines', 'tenant_id, item_code'],
+        'ix_lines_mtrl'      => ['order_lines', 'tenant_id, mtrl'],
+        'ix_lines_barcode'   => ['order_lines', 'tenant_id, barcode'],
+        'ix_lines_category'  => ['order_lines', 'tenant_id, category'],
+        // Picking, vouchers, ουρά SoftOne
+        'ix_pick_batch'      => ['pick_events', 'tenant_id, batch_id, user_id'],
+        'ix_pick_user'       => ['pick_events', 'tenant_id, user_id, at'],
+        'ix_pick_line'       => ['pick_events', 'line_id'],
+        'ix_vouchers_findoc' => ['vouchers', 'tenant_id, findoc, status'],
+        'ix_vouchers_status' => ['vouchers', 'tenant_id, status'],
+        'ix_outbox_status'   => ['outbox', 'tenant_id, status, id'],
+        'ix_outbox_findoc'   => ['outbox', 'tenant_id, findoc, kind'],
+        'ix_outbox_kind'     => ['outbox', 'tenant_id, kind, status'],
+        'ix_batches_status'  => ['batches', 'tenant_id, status'],
+        // Logs / audit (μεγαλώνουν συνεχώς)
+        'ix_soft1_at'        => ['soft1_log', 'tenant_id, at'],
+        'ix_soft1_service'   => ['soft1_log', 'tenant_id, service, id'],
+        'ix_events_at'       => ['events', 'tenant_id, at'],
+        'ix_events_mod'      => ['events', 'tenant_id, module, at'],
+        'ix_events_user'     => ['events', 'tenant_id, user_id, at'],
+        'ix_events_ref'      => ['events', 'tenant_id, ref'],
+        // Συνδέσεις
+        'ix_sess_open'       => ['user_sessions', 'tenant_id, ended_at, last_seen'],
+        'ix_sess_user'       => ['user_sessions', 'tenant_id, user_id, ended_at'],
+        'ix_sess_terminal'   => ['user_sessions', 'tenant_id, terminal_id, ended_at'],
+        'ix_users_ws'        => ['users', 'workstation_id'],
+        'ix_terminals_ws'    => ['terminals', 'workstation_id'],
+        'ix_license_tenant'  => ['license_log', 'for_tenant, id'],
+    ];
+
+    /**
+     * Διαγραφές σε cascade: γονέας → παιδιά. [παιδί, στήλες παιδιού, γονέας, στήλες γονέα, CASCADE|SET NULL]
+     * MySQL: πραγματικά FOREIGN KEY· SQLite: triggers (ίδιο αποτέλεσμα, χωρίς ανακατασκευή πινάκων).
+     */
+    public const CASCADES = [
+        'fk_lines_order'    => ['order_lines', 'tenant_id, findoc', 'orders', 'tenant_id, findoc', 'CASCADE'],
+        'fk_vouchers_order' => ['vouchers', 'tenant_id, findoc', 'orders', 'tenant_id, findoc', 'CASCADE'],
+        'fk_outbox_order'   => ['outbox', 'tenant_id, findoc', 'orders', 'tenant_id, findoc', 'CASCADE'],
+        'fk_pick_line'      => ['pick_events', 'line_id', 'order_lines', 'id', 'CASCADE'],
+        'fk_pick_batch'     => ['pick_events', 'batch_id', 'batches', 'id', 'CASCADE'],
+        'fk_orders_batch'   => ['orders', 'batch_id', 'batches', 'id', 'SET NULL'],
+        'fk_sess_user'      => ['user_sessions', 'user_id', 'users', 'id', 'CASCADE'],
+        'fk_sess_terminal'  => ['user_sessions', 'terminal_id', 'terminals', 'id', 'SET NULL'],
+        'fk_users_ws'       => ['users', 'workstation_id', 'workstations', 'id', 'SET NULL'],
+        'fk_terminals_ws'   => ['terminals', 'workstation_id', 'workstations', 'id', 'SET NULL'],
+    ];
+
+    /** Migration 18 (idempotent: ξανατρέχει με ασφάλεια αν διακοπεί στη μέση). */
+    public static function scale(Db $db): void
+    {
+        foreach (self::INDEXES as $name => [$table, $cols]) {
+            self::index($db, $name, $table, $cols);
+        }
+        // Ορφανές εγγραφές (χωρίς γονέα) θα μπλόκαραν τα foreign keys: διαγράφονται / αποσυνδέονται πρώτα
+        foreach (self::CASCADES as [$child, $cc, $parent, $pc, $on]) {
+            $ccs = array_map('trim', explode(',', $cc));
+            $pcs = array_map('trim', explode(',', $pc));
+            $match = implode(' AND ', array_map(static fn($c, $p) => "p.$p = c.$c", $ccs, $pcs));
+            $notNull = implode(' AND ', array_map(static fn($c) => "c.$c IS NOT NULL", $ccs));
+            $orphan = "$notNull AND NOT EXISTS (SELECT 1 FROM $parent p WHERE $match)";
+            $last = end($ccs);
+            $db->pdo->exec($on === 'CASCADE'
+                ? ($db->driver === 'mysql' ? "DELETE c FROM $child c WHERE $orphan" : "DELETE FROM $child AS c WHERE $orphan")
+                : ($db->driver === 'mysql' ? "UPDATE $child c SET c.$last = NULL WHERE $orphan" : "UPDATE $child AS c SET $last = NULL WHERE $orphan"));
+        }
+        $db->driver === 'mysql' ? self::foreignKeys($db) : self::triggers($db);
+    }
+
+    private static function hasIndex(Db $db, string $table, string $name): bool
+    {
+        return $db->driver === 'mysql'
+            ? (int) $db->value('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?', [$table, $name]) > 0
+            : (int) $db->value("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = ?", [$name]) > 0;
+    }
+
+    /** Δημιουργεί (ή ξαναφτιάχνει αν άλλαξαν οι στήλες) ένα ευρετήριο. */
+    public static function index(Db $db, string $name, string $table, string $cols): void
+    {
+        $want = str_replace(' ', '', $cols);
+        if (self::hasIndex($db, $table, $name)) {
+            $have = $db->driver === 'mysql'
+                ? implode(',', $db->column('SELECT column_name FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ? ORDER BY seq_in_index', [$table, $name]))
+                : implode(',', array_column($db->all("PRAGMA index_info($name)"), 'name'));
+            if (strcasecmp($have, $want) === 0) {
+                return;
+            }
+            $db->pdo->exec($db->driver === 'mysql' ? "DROP INDEX $name ON $table" : "DROP INDEX $name");
+        }
+        $db->pdo->exec("CREATE INDEX $name ON $table ($cols)");
+    }
+
+    private static function foreignKeys(Db $db): void
+    {
+        foreach (self::CASCADES as $name => [$child, $cc, $parent, $pc, $on]) {
+            $exists = (int) $db->value("SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema = DATABASE() AND table_name = ? AND constraint_name = ? AND constraint_type = 'FOREIGN KEY'", [$child, $name]);
+            if (!$exists) {
+                $db->pdo->exec("ALTER TABLE $child ADD CONSTRAINT $name FOREIGN KEY ($cc) REFERENCES $parent ($pc) ON DELETE $on");
+            }
+        }
+    }
+
+    private static function triggers(Db $db): void
+    {
+        $by = [];
+        foreach (self::CASCADES as [$child, $cc, $parent, $pc, $on]) {
+            $ccs = array_map('trim', explode(',', $cc));
+            $pcs = array_map('trim', explode(',', $pc));
+            $where = implode(' AND ', array_map(static fn($c, $p) => "$c = OLD.$p", $ccs, $pcs));
+            $by[$parent][] = $on === 'CASCADE' ? "DELETE FROM $child WHERE $where;" : 'UPDATE ' . $child . ' SET ' . end($ccs) . " = NULL WHERE $where;";
+        }
+        foreach ($by as $parent => $stmts) {
+            $db->pdo->exec("DROP TRIGGER IF EXISTS trg_{$parent}_cascade");
+            $db->pdo->exec("CREATE TRIGGER trg_{$parent}_cascade AFTER DELETE ON $parent FOR EACH ROW BEGIN " . implode(' ', $stmts) . ' END');
+        }
     }
 }
