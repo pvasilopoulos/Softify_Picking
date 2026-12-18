@@ -567,7 +567,7 @@ try {
     $bad = false;
     try { \App\Core\License::verify('MYS1.eyJ1c2VycyI6OTl9.AAAA'); } catch (\RuntimeException) { $bad = true; }
     check('Άδεια: πλαστό κλειδί απορρίπτεται', $bad);
-    $issuer = dirname(ROOT) . '/MYS Licensing/issue.php';
+    $issuer = dirname(ROOT) . '/Softify Licensing/issue.php';
     if (is_file($issuer)) {
         $key = trim((string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($issuer) . ' --customer=Test --users=3 --terminals=3'));
         @file_put_contents(dirname($issuer) . '/issued.log', implode("\n", array_filter(explode("\n", (string) @file_get_contents(dirname($issuer) . '/issued.log')), static fn($l) => !str_contains($l, '"customer":"Test"'))) . "\n");

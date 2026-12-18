@@ -1,5 +1,5 @@
 <?php
-/** Έκδοση αδειών — μόνο Διαχειριστής της εταιρείας super admin: φάκελος «MYS Licensing» ή κρυπτογραφημένο κλειδί στον server. */
+/** Έκδοση αδειών — μόνο Διαχειριστής της εταιρείας super admin: φάκελος «Softify Licensing» ή κρυπτογραφημένο κλειδί στον server. */
 $server = ($I['mode'] ?? '') === 'server';
 $old = (array) ($I['old'] ?? []);
 $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
@@ -16,7 +16,7 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
   <?php if (empty($I['available'])): ?>
     <form method="post" action="/license/issuer/vault" class="card-b vault-setup" autocomplete="off">
       <?= csrf_field() ?>
-      <div class="note"><?= icon('shield', 16) ?><div><b>Ενεργοποίηση έκδοσης αδειών σε αυτόν τον server.</b> Επικολλήστε το περιεχόμενο του <code>private.key</code> (φάκελος «MYS Licensing», άνοιγμα με Σημειωματάριο) και ορίστε φράση έκδοσης.
+      <div class="note"><?= icon('shield', 16) ?><div><b>Ενεργοποίηση έκδοσης αδειών σε αυτόν τον server.</b> Επικολλήστε το περιεχόμενο του <code>private.key</code> (φάκελος «Softify Licensing», άνοιγμα με Σημειωματάριο) και ορίστε φράση έκδοσης.
         Το κλειδί αποθηκεύεται <b>μόνο κρυπτογραφημένο</b> με τη φράση (Argon2id)· η φράση δεν αποθηκεύεται πουθενά και χωρίς αυτήν δεν βγαίνει άδεια. Αν τη χάσετε, αφαιρείτε το κλειδί και το ξαναβάζετε.</div></div>
       <label class="f"><span>Περιεχόμενο private.key</span><textarea class="input mono" name="private_key" rows="3" required spellcheck="false" autocomplete="off" placeholder="128 χαρακτήρες base64"></textarea></label>
       <div class="fgrid2">
@@ -47,7 +47,7 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
           <button class="btn danger-o"><?= icon('trash', 15) ?> Αφαίρεση</button>
         </form></details>
     <?php else: ?>
-      <div class="f-hint">Το ιδιωτικό κλειδί βρίσκεται στον φάκελο «MYS Licensing» αυτού του υπολογιστή.</div>
+      <div class="f-hint">Το ιδιωτικό κλειδί βρίσκεται στον φάκελο «Softify Licensing» αυτού του υπολογιστή.</div>
     <?php endif; ?>
   <?php else: ?>
 

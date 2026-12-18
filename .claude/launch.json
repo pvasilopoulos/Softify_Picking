@@ -33,8 +33,8 @@
                 "-S",
                 "127.0.0.1:8095",
                 "-t",
-                "C:/Users/Administrator/Documents/Claude/MYS Licensing/web",
-                "C:/Users/Administrator/Documents/Claude/MYS Licensing/web/index.php"
+                "C:/Users/Administrator/Documents/Claude/Softify Licensing/web",
+                "C:/Users/Administrator/Documents/Claude/Softify Licensing/web/index.php"
             ],
             "port": 8095
         }

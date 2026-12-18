@@ -7,7 +7,7 @@ namespace App\Core;
  * Έκδοση αδειών — μόνο ο Διαχειριστής του super admin tenant (δικαίωμα license.issue).
  *
  * Το ιδιωτικό κλειδί υπογραφής βρίσκεται σε ένα από τα δύο:
- *  1. Φάκελος «MYS Licensing» (private.key) στον υπολογιστή του εκδότη, με κωδικό super admin στο admin.json.
+ *  1. Φάκελος «Softify Licensing» (private.key) στον υπολογιστή του εκδότη, με κωδικό super admin στο admin.json.
  *  2. Θησαυροφυλάκιο στον server (storage/license-vault.json): το κλειδί ΚΡΥΠΤΟΓΡΑΦΗΜΕΝΟ με κλειδί που παράγεται
  *     (Argon2id) από τη φράση έκδοσης. Χωρίς τη φράση, το αρχείο δεν αρκεί για να βγει άδεια· η φράση δεν αποθηκεύεται.
  *     Κατά το ξεκλείδωμα κρατιέται στη συνεδρία μόνο το παραγόμενο κλειδί, για 15′.
@@ -20,7 +20,15 @@ final class LicenseIssuer
 
     public static function dir(): string
     {
-        return rtrim((string) (App::config('app.license_issuer') ?: dirname(ROOT) . '/MYS Licensing'), '/\\');
+        $cfg = (string) App::config('app.license_issuer');
+        if ($cfg === '') {
+            // Νέο όνομα φακέλου· το παλιό «MYS Licensing» αναγνωρίζεται ακόμη
+            $cfg = dirname(ROOT) . '/Softify Licensing';
+            if (!is_dir($cfg) && is_dir(dirname(ROOT) . '/MYS Licensing')) {
+                $cfg = dirname(ROOT) . '/MYS Licensing';
+            }
+        }
+        return rtrim($cfg, '/\\');
     }
 
     public static function vaultFile(): string
