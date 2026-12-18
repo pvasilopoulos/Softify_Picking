@@ -442,19 +442,47 @@ document.addEventListener('change', function (e) {
       .then(function (r) { return r.json(); })
       .then(function (j) { pick.classList.remove('saving'); return j; });
   };
+  var count = function (pick) {
+    var all = pick.querySelectorAll('input[type=checkbox]'), on = pick.querySelectorAll('input[type=checkbox]:checked');
+    var n = pick.querySelector('[data-colpick-count]'); if (n) { n.textContent = on.length + '/' + all.length; }
+  };
+  var status = function (pick, text, cls) {
+    var s = pick.querySelector('[data-colpick-status]'); if (!s) { return; }
+    s.textContent = text; s.className = 'colpick-status ' + (cls || '');
+    clearTimeout(s._t); if (cls === 'ok') { s._t = setTimeout(function () { s.textContent = 'Αποθηκεύεται στον λογαριασμό σας'; s.className = 'colpick-status'; }, 1800); }
+  };
+  var timer = null;
+  var commit = function (pick, reset) {
+    apply(pick); count(pick); status(pick, 'Αποθήκευση…');
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      save(pick, reset).then(function (j) {
+        if (reset) { pick.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = (j.columns || []).indexOf(c.value) >= 0; }); apply(pick); count(pick); }
+        status(pick, j && j.ok ? '✓ Αποθηκεύτηκε' : 'Δεν αποθηκεύτηκε', j && j.ok ? 'ok' : 'bad');
+      }).catch(function () { pick.classList.remove('saving'); status(pick, 'Δεν αποθηκεύτηκε', 'bad'); });
+    }, reset ? 0 : 250);
+  };
   document.addEventListener('change', function (e) {
-    var pick = e.target.closest('[data-colpick]'); if (!pick) { return; }
-    apply(pick); save(pick, false);
+    var pick = e.target.closest('[data-colpick]'); if (!pick || e.target.type !== 'checkbox') { return; }
+    commit(pick, false);
   });
+  document.addEventListener('input', function (e) {
+    if (!e.target.matches('[data-colpick-search]')) { return; }
+    var q = e.target.value.trim().toLowerCase(), pick = e.target.closest('[data-colpick]');
+    pick.querySelectorAll('.colpick-list label[data-label]').forEach(function (l) { l.hidden = q !== '' && l.getAttribute('data-label').indexOf(q) < 0; });
+  });
+  document.addEventListener('toggle', function (e) {
+    var d = e.target; if (!d.matches || !d.matches('details.colpick') || !d.open) { return; }
+    var s = d.querySelector('[data-colpick-search]'); if (s && window.matchMedia('(pointer:fine)').matches) { s.focus(); }
+  }, true);
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-colpick-reset]');
-    if (b) {
-      var pick = b.closest('[data-colpick]');
-      save(pick, true).then(function (j) {
-        pick.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = (j.columns || []).indexOf(c.value) >= 0; });
-        apply(pick);
-      });
-      return;
+    if (b) { commit(b.closest('[data-colpick]'), true); return; }
+    var a = e.target.closest('[data-colpick-all]');
+    if (a) {
+      var p = a.closest('[data-colpick]'), on = a.getAttribute('data-colpick-all') === '1';
+      p.querySelectorAll('.colpick-list input[type=checkbox]').forEach(function (c) { if (!c.closest('label').hidden) { c.checked = on; } });
+      commit(p, false); return;
     }
     // Κλείσιμο του μενού με κλικ έξω
     document.querySelectorAll('details.colpick[open]').forEach(function (d) { if (!d.contains(e.target)) { d.open = false; } });

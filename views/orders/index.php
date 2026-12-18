@@ -60,7 +60,7 @@ $nFilters = count(array_filter($f, static fn($v) => $v !== ''));
           <label class="fsel <?= $f['pcs'] !== '' ? 'on' : '' ?>"><span>Τεμάχια</span><select name="pcs" data-autosubmit><?php foreach (['' => 'Όλα', '1' => 'Μονοτεμάχιες', '2' => '2 τεμάχια', '3+' => '3 και πάνω'] as $k => $l): ?><option value="<?= e($k) ?>" <?= $f['pcs'] === (string) $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
           <label class="fsel <?= $f['cat'] !== '' ? 'on' : '' ?>"><span>Κατηγορία</span><select name="cat" data-autosubmit><option value="">Όλες</option><?php foreach ($categories as $ct): ?><option <?= $f['cat'] === $ct ? 'selected' : '' ?>><?= e($ct) ?></option><?php endforeach; ?></select></label>
           <?php if ($nFilters): ?><a class="btn ghost sm" href="/orders?tab=<?= e($tab) ?>"><?= icon('x', 14) ?> Καθαρισμός</a><?php endif; ?>
-          <?= column_picker('orders', \App\Controllers\OrdersController::COLUMNS, $cols) ?>
+          <?= column_picker('orders', \App\Controllers\OrdersController::COLUMNS, $cols, ['Παραγγελία']) ?>
         </div>
         <div class="chips carriers">
           <a class="chip <?= $f['courier'] === '' ? 'on' : '' ?>" href="<?= e($q(['courier' => null])) ?>">Όλοι οι μεταφορείς</a>

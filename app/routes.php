@@ -35,6 +35,8 @@ $r->post('/pick/{id}/scan', [PickingController::class, 'scan'], 'picking.run');
 $r->post('/pick/{id}/shortage', [PickingController::class, 'shortage'], 'picking.run');
 $r->post('/pick/{id}/undo', [PickingController::class, 'undo'], 'picking.run');
 $r->post('/pick/{id}/finish', [PickingController::class, 'finish'], 'picking.run');
+$r->post('/pick/{id}/delete', [PickingController::class, 'delete'], 'batches.delete');
+$r->post('/pick/{id}/restore', [PickingController::class, 'restore'], 'batches.restore');
 $r->post('/execute/{findoc}/unbatch', [ExecuteController::class, 'unbatch'], 'execute.run');
 $r->post('/execute/{findoc}/check', [ExecuteController::class, 'check'], 'execute.run');
 $r->get('/settings', [SettingsController::class, 'index'], 'settings.manage');

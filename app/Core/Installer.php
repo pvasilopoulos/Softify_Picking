@@ -44,6 +44,17 @@ final class Installer
             }
             Settings::setMeta('defaults_checked', '1');
         }
+        if (Settings::meta('perms_batches_delete') !== '1') {
+            $role = $db->one("SELECT perms FROM roles WHERE code = 'supervisor'");
+            if ($role) {
+                $p = (array) (json_decode((string) $role['perms'], true) ?: []);
+                if (!in_array('*', $p, true)) {
+                    $p = array_values(array_unique([...$p, 'batches.delete', 'batches.restore']));
+                    $db->update('roles', ['perms' => json_encode($p)], "code = 'supervisor'");
+                }
+            }
+            Settings::setMeta('perms_batches_delete', '1');
+        }
         Audit::prune();
     }
 }

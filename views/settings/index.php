@@ -196,8 +196,36 @@ $panes = [
     <div class="card-h"><?= icon('scan') ?> Picking</div>
     <div class="fgrid">
       <label class="f"><span>Μέγιστο παραγγελιών ανά batch</span><input class="input" name="batch_max" value="<?= (int) $app['batch_max'] ?>" inputmode="numeric"></label>
-      <label class="f"><span>Ομαδοποίηση στο Picking list</span><select class="select" name="picklist_group"><?php foreach (\App\Controllers\PickingController::GROUPS as $k => $l): ?><option value="<?= $k ?>" <?= $sel($app['picklist_group'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
     </div>
+  </section>
+  <?php $P = $app['picklist']; $PL = \App\Services\PickList::class; ?>
+  <section class="card" id="picklist">
+    <div class="card-h"><?= icon('printer') ?> Picking list (αναφορά)
+      <?php if ($app['picklist_preview']): ?><a class="btn sm" style="margin-left:auto" target="_blank" href="/pick/<?= (int) $app['picklist_preview'] ?>/print"><?= icon('eye', 15) ?> Προεπισκόπηση</a><?php endif; ?></div>
+    <p class="muted" style="margin:0 0 12px">Τι τυπώνεται στο φύλλο συλλογής. Ομαδοποίηση και ταξινόμηση αλλάζουν και προσωρινά από την ίδια τη σελίδα εκτύπωσης.</p>
+    <div class="fgrid">
+      <label class="f"><span>Τίτλος</span><input class="input" name="pl_title" value="<?= e($P['title']) ?>" maxlength="80"></label>
+      <label class="f"><span>Ομαδοποίηση</span><select class="select" name="pl_group"><?php foreach ($PL::GROUPS as $k => $l): ?><option value="<?= $k ?>" <?= $sel($P['group'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <label class="f"><span>Ταξινόμηση</span><select class="select" name="pl_sort"><?php foreach ($PL::SORTS as $k => $l): ?><option value="<?= $k ?>" <?= $sel($P['sort'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <label class="f"><span>Σελίδα</span><select class="select" name="pl_orientation"><option value="portrait" <?= $sel($P['orientation'] === 'portrait') ?>>A4 κάθετη</option><option value="landscape" <?= $sel($P['orientation'] === 'landscape') ?>>A4 οριζόντια</option></select></label>
+      <label class="f"><span>Μέγεθος γραμμάτων</span><select class="select" name="pl_font"><?php foreach (['s' => 'Μικρά', 'm' => 'Κανονικά', 'l' => 'Μεγάλα'] as $k => $l): ?><option value="<?= $k ?>" <?= $sel($P['font'] === $k) ?>><?= $l ?></option><?php endforeach; ?></select></label>
+    </div>
+    <div class="pl-cfg">
+      <fieldset><legend>Στήλες ειδών</legend>
+        <?php foreach ($PL::COLUMNS as $k => [$l]): ?><label class="chk"><input type="checkbox" name="pl_columns[]" value="<?= $k ?>" <?= $chk(in_array($k, $P['columns'], true)) ?>><span><?= e($l) ?></span></label><?php endforeach; ?>
+      </fieldset>
+      <fieldset><legend>Πίνακας τελάρων</legend>
+        <label class="chk strong"><input type="checkbox" name="pl_totes_table" value="1" <?= $chk($P['totes_table']) ?>><span>Εμφάνιση πίνακα τελάρων</span></label>
+        <?php foreach ($PL::TOTE_COLUMNS as $k => [$l]): ?><label class="chk"><input type="checkbox" name="pl_tote_columns[]" value="<?= $k ?>" <?= $chk(in_array($k, $P['tote_columns'], true)) ?>><span><?= e($l) ?></span></label><?php endforeach; ?>
+      </fieldset>
+      <fieldset><legend>Εμφάνιση</legend>
+        <label class="chk"><input type="checkbox" name="pl_show_company" value="1" <?= $chk($P['show_company']) ?>><span>Στοιχεία εταιρείας</span></label>
+        <label class="chk"><input type="checkbox" name="pl_show_meta" value="1" <?= $chk($P['show_meta']) ?>><span>Picker, πλήθη, ώρα εκτύπωσης</span></label>
+        <label class="chk"><input type="checkbox" name="pl_group_totals" value="1" <?= $chk($P['group_totals']) ?>><span>Σύνολα ανά ομάδα</span></label>
+        <label class="chk"><input type="checkbox" name="pl_signatures" value="1" <?= $chk($P['signatures']) ?>><span>Γραμμές υπογραφής (συλλογή / έλεγχος / συσκευασία)</span></label>
+      </fieldset>
+    </div>
+    <label class="f wide" style="margin-top:12px"><span>Σημείωση στο τέλος</span><textarea class="input" name="pl_footer" rows="2" maxlength="300" placeholder="π.χ. Τα ελλείποντα σημειώνονται με Χ και παραδίδονται στον υπεύθυνο."><?= e($P['footer']) ?></textarea></label>
   </section>
 </div>
 

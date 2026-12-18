@@ -89,6 +89,72 @@ final class Batches
         event('unbatch', (string) $findoc);
     }
 
+    /**
+     * Διαγραφή picking: οι παραγγελίες επιστρέφουν στις εκκρεμείς και κρατιέται στιγμιότυπο για επαναφορά.
+     * Δεν επιτρέπεται αν κάποια παραγγελία έχει ήδη συσκευαστεί (voucher).
+     */
+    public function delete(int $batchId): int
+    {
+        $n = App::db()->tx(function (Db $db) use ($batchId) {
+            $b = $db->one('SELECT * FROM batches WHERE id = ?', [$batchId]);
+            if (!$b || $b['status'] !== 'open') {
+                throw new \RuntimeException('Το picking δεν είναι ενεργό.');
+            }
+            if ((int) $db->value("SELECT COUNT(*) FROM orders WHERE batch_id = ? AND status = 'batched' AND packed_at IS NOT NULL", [$batchId])) {
+                throw new \RuntimeException('Υπάρχουν παραγγελίες με voucher σε αυτό το picking· ακυρώστε πρώτα τα vouchers ή ολοκληρώστε την εκτέλεση.');
+            }
+            $orders = $db->all("SELECT findoc, tote, picked_at FROM orders WHERE batch_id = ? AND status = 'batched'", [$batchId]);
+            $lines = $orders ? $db->all('SELECT id, findoc, qty_picked, qty_short, qty_checked FROM order_lines WHERE findoc IN (' . Db::in(array_column($orders, 'findoc')) . ')', array_column($orders, 'findoc')) : [];
+            $db->run("UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE findoc IN (SELECT findoc FROM orders WHERE batch_id = ? AND status = 'batched')", [$batchId]);
+            $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE batch_id = ? AND status = 'batched'", [$batchId]);
+            $db->update('batches', ['status' => 'deleted', 'deleted_at' => now(), 'deleted_by' => Auth::id(), 'closed_at' => now(),
+                'snapshot' => json_encode(['orders' => $orders, 'lines' => $lines])], 'id = ?', [$batchId]);
+            return count($orders);
+        });
+        event('batch.delete', (string) $batchId, ['orders' => $n]);
+        return $n;
+    }
+
+    /**
+     * Επαναφορά διαγραμμένου picking με τα τελάρα και ό,τι είχε συλλεχθεί.
+     * Επανέρχονται μόνο όσες παραγγελίες είναι ακόμη εκκρεμείς και ελεύθερες.
+     * @return array{restored:int, skipped:list<int>}
+     */
+    public function restore(int $batchId): array
+    {
+        $res = App::db()->tx(function (Db $db) use ($batchId) {
+            $b = $db->one('SELECT * FROM batches WHERE id = ?', [$batchId]);
+            if (!$b || $b['status'] !== 'deleted') {
+                throw new \RuntimeException('Το picking δεν είναι διαγραμμένο.');
+            }
+            $snap = (array) (json_decode((string) $b['snapshot'], true) ?: []);
+            $ok = [];
+            $skipped = [];
+            foreach ((array) ($snap['orders'] ?? []) as $o) {
+                $n = $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ?, picked_at = ? WHERE findoc = ? AND status = 'open' AND batch_id IS NULL",
+                    [$batchId, $o['tote'], $o['picked_at'], (int) $o['findoc']])->rowCount();
+                $n ? $ok[(int) $o['findoc']] = true : $skipped[] = (int) $o['findoc'];
+            }
+            if (!$ok) {
+                throw new \RuntimeException('Καμία παραγγελία δεν μπορεί να επανέλθει (έχουν μπει σε άλλο picking, εκτελέστηκαν ή δεν είναι πια εκκρεμείς).');
+            }
+            foreach ((array) ($snap['lines'] ?? []) as $l) {
+                if (isset($ok[(int) $l['findoc']])) {
+                    // Ποτέ πάνω από την τρέχουσα ανοιχτή ποσότητα (μπορεί να άλλαξε στο SoftOne)
+                    $open = (float) $db->value('SELECT qty_open FROM order_lines WHERE id = ? AND findoc = ?', [(int) $l['id'], (int) $l['findoc']]);
+                    $picked = min((float) $l['qty_picked'], $open);
+                    $short = min((float) $l['qty_short'], $open - $picked);
+                    $db->update('order_lines', ['qty_picked' => $picked, 'qty_short' => $short, 'qty_checked' => min((float) $l['qty_checked'], $picked)],
+                        'id = ? AND findoc = ?', [(int) $l['id'], (int) $l['findoc']]);
+                }
+            }
+            $db->update('batches', ['status' => 'open', 'deleted_at' => null, 'deleted_by' => null, 'closed_at' => null, 'snapshot' => null], 'id = ?', [$batchId]);
+            return ['restored' => count($ok), 'skipped' => $skipped];
+        });
+        event('batch.restore', (string) $batchId, $res);
+        return $res;
+    }
+
     public function closeIfDone(Db $db, int $batchId, bool $force = false): void
     {
         $left = (int) $db->value("SELECT COUNT(*) FROM orders WHERE batch_id = ? AND status = 'batched'", [$batchId]);

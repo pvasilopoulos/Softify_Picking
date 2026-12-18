@@ -8,7 +8,7 @@ use App\Services\Picking;
 
 final class PickingController
 {
-    public const GROUPS = ['model' => 'Ανά είδος (χρώματα / μεγέθη)', 'category' => 'Ανά κατηγορία', 'bin' => 'Ανά θέση ραφιού (διαδρομή)'];
+    public const GROUPS = \App\Services\PickList::GROUPS;
 
     public function index(): string
     {
@@ -22,7 +22,53 @@ final class PickingController
                FROM batches b LEFT JOIN users u ON u.id = b.user_id WHERE b.status = 'open'$mine ORDER BY b.id DESC",
             $p,
         );
-        return view('picking/index', ['title' => 'Picking', 'nav' => 'picking', 'batches' => $batches]);
+        $deleted = can('batches.restore') ? App::db()->all(
+            "SELECT b.id, b.code, b.created_at, b.deleted_at, b.snapshot, u.name AS user_name, d.name AS deleted_name
+               FROM batches b LEFT JOIN users u ON u.id = b.user_id LEFT JOIN users d ON d.id = b.deleted_by
+              WHERE b.status = 'deleted' AND b.deleted_at >= ? ORDER BY b.deleted_at DESC",
+            [date('Y-m-d H:i:s', strtotime('-30 days'))],
+        ) : [];
+        foreach ($deleted as &$d) {
+            $snap = (array) (json_decode((string) $d['snapshot'], true) ?: []);
+            $d['n_orders'] = count((array) ($snap['orders'] ?? []));
+            $d['picked'] = array_sum(array_map(static fn($l) => (float) $l['qty_picked'], (array) ($snap['lines'] ?? [])));
+            unset($d['snapshot']);
+        }
+        unset($d);
+        return view('picking/index', ['title' => 'Picking', 'nav' => 'picking', 'batches' => $batches, 'deleted' => $deleted]);
+    }
+
+    public function delete(string $id): never
+    {
+        $this->guard((int) $id);
+        try {
+            $n = (new \App\Services\Batches())->delete((int) $id);
+            flash('success', "Το picking διαγράφηκε· $n παραγγελίες επέστρεψαν στις εκκρεμείς." . (can('batches.restore') ? ' Μπορείτε να το επαναφέρετε από την ενότητα «Διαγραμμένα».' : ''));
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('/pick');
+    }
+
+    public function restore(string $id): never
+    {
+        try {
+            $r = (new \App\Services\Batches())->restore((int) $id);
+            flash('success', "Το picking επανήλθε με {$r['restored']} παραγγελίες." . ($r['skipped'] ? ' ' . count($r['skipped']) . ' δεν επανήλθαν (έχουν πάρει άλλο δρόμο): ' . implode(', ', $r['skipped']) . '.' : ''));
+            redirect('/pick/' . (int) $id);
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+            redirect('/pick');
+        }
+    }
+
+    /** Χωρίς «προβολή όλων» ο χρήστης χειρίζεται μόνο τα δικά του picking. */
+    private function guard(int $id): void
+    {
+        $owner = App::db()->value('SELECT user_id FROM batches WHERE id = ?', [$id]);
+        if (!can('batches.view_all') && $owner !== null && (int) $owner !== \App\Core\Auth::id()) {
+            abort(403, 'Το picking ανήκει σε άλλο χρήστη.');
+        }
     }
 
     public function show(string $id): string
@@ -65,11 +111,15 @@ final class PickingController
     public function printList(string $id): string
     {
         $s = (new Picking())->state((int) $id);
-        $orders = App::db()->all("SELECT o.tote, o.fincode, o.customer_name, o.courier_name, o.priority, o.comments,
+        $orders = App::db()->all("SELECT o.tote, o.fincode, o.findoc, o.customer_name, o.phone, o.payment_name, o.cod_amount, o.courier_code, o.courier_name, o.shipment_id, o.carrier, o.priority, o.comments,
                                          (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.findoc = o.findoc) AS pieces
                                     FROM orders o WHERE o.batch_id = ? AND o.status = 'batched' AND o.packed_at IS NULL ORDER BY o.tote", [(int) $id]);
-        $group = (string) (input('group') ?: App::config('app.picklist_group', 'model'));
-        $group = array_key_exists($group, self::GROUPS) ? $group : 'model';
-        return view('picking/print', ['title' => 'Picking list ' . $s['batch']['code'], 's' => $s, 'orders' => $orders, 'group' => $group], 'print');
+        $cfg = \App\Services\PickList::config();
+        // Προσωρινή αλλαγή από την ίδια τη σελίδα (?group= / ?sort=) χωρίς αλλαγή ρυθμίσεων
+        $group = (string) (input('group') ?: $cfg['group']);
+        $cfg['group'] = array_key_exists($group, self::GROUPS) ? $group : $cfg['group'];
+        $sort = (string) input('sort', '');
+        $cfg['sort'] = array_key_exists($sort, \App\Services\PickList::SORTS) ? $sort : $cfg['sort'];
+        return view('picking/print', ['title' => $cfg['title'] . ' ' . $s['batch']['code'], 's' => $s, 'orders' => $orders, 'group' => $cfg['group'], 'cfg' => $cfg], 'print');
     }
 }

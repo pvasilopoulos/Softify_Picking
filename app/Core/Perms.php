@@ -14,6 +14,8 @@ final class Perms
             'orders.sync'      => 'Χειροκίνητος συγχρονισμός με SoftOne',
             'batches.create'   => 'Δημιουργία picking (batches)',
             'batches.view_all' => 'Προβολή picking όλων των χρηστών',
+            'batches.delete'   => 'Διαγραφή picking (οι παραγγελίες επιστρέφουν στις εκκρεμείς)',
+            'batches.restore'  => 'Επαναφορά διαγραμμένου picking',
         ]],
         'picking'   => ['Picking', ['picking.run' => 'Συλλογή με scanner']],
         'execute'   => ['Εκτέλεση', ['execute.run' => 'Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις']],
@@ -34,7 +36,7 @@ final class Perms
     /** Προεπιλεγμένοι ρόλοι (δημιουργούνται στην πρώτη εκκίνηση· εκτός του admin, επεξεργάσιμοι). */
     public const DEFAULT_ROLES = [
         'admin'      => ['Διαχειριστής', ['*']],
-        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'orders.sync', 'batches.create', 'batches.view_all', 'picking.run', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view']],
+        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view']],
         'picker'     => ['Picker', ['orders.view', 'batches.create', 'picking.run']],
         'packer'     => ['Packer / εκτέλεση', ['orders.view', 'picking.run', 'execute.run']],
     ];

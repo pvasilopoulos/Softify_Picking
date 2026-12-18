@@ -162,6 +162,12 @@ final class Schema
                 'CREATE INDEX ix_batches_status ON batches (status)',
                 'CREATE INDEX ix_events_ref ON events (ref)',
             ],
+            15 => [
+                // Διαγραφή / επαναφορά picking: στιγμιότυπο παραγγελιών, τελάρων και συλλεγμένων ποσοτήτων
+                'ALTER TABLE batches ADD COLUMN deleted_at DATETIME NULL',
+                'ALTER TABLE batches ADD COLUMN deleted_by INTEGER NULL',
+                "ALTER TABLE batches ADD COLUMN snapshot $txt NULL",
+            ],
         ];
     }
 

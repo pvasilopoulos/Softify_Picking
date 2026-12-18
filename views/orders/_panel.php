@@ -19,7 +19,7 @@ $total = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
   <?php if ($o['comments']): ?><dt>Σχόλια</dt><dd><?= e($o['comments']) ?></dd><?php endif; ?>
 </dl>
 <?php $LC = \App\Controllers\OrdersController::LINE_COLUMNS; $lc = \App\Controllers\OrdersController::visibleColumns('lines'); ?>
-<div class="lines-h"><b>Είδη</b><span class="muted num"><?= count($lines) ?> γραμμές · <?= qty(array_sum(array_map(static fn($l) => (float) $l['qty_open'], $lines))) ?> τεμ.</span><div class="grow"></div><?= column_picker('lines', $LC, $lc) ?></div>
+<div class="lines-h"><b>Είδη</b><span class="muted num"><?= count($lines) ?> γραμμές · <?= qty(array_sum(array_map(static fn($l) => (float) $l['qty_open'], $lines))) ?> τεμ.</span><div class="grow"></div><?= column_picker('lines', $LC, $lc, ['Περιγραφή', 'Ποσότητα']) ?></div>
 <div class="lines <?= hidden_col_classes($LC, $lc) ?>" data-cols-table="lines">
 <?php foreach ($lines as $l): $short = (float) $l['qty_alloc'] < (float) $l['qty_open']; ?>
   <div class="line">

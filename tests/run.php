@@ -331,7 +331,44 @@ try {
         check("Picking list ομαδοποίηση: $g", str_contains($html, 'Picking list') && ($g === 'bin' ? $grp === 0 : $grp > 0));
     }
     unset($_GET['group']);
+    \App\Core\Settings::set('app.picklist', \App\Services\PickList::fromInput(['pl_title' => 'Φύλλο συλλογής', 'pl_group' => 'none', 'pl_sort' => 'code',
+        'pl_columns' => ['item', 'code', 'qty', 'evil'], 'pl_tote_columns' => ['order'], 'pl_signatures' => '1', 'pl_orientation' => 'landscape', 'pl_footer' => '<b>x</b>']));
+    $html = (new \App\Controllers\PickingController())->printList((string) $bl['id']);
+    $cfgPl = \App\Services\PickList::config();
+    check('Picking list από ρυθμίσεις: τίτλος, στήλες, οριζόντια, υπογραφές, χωρίς πίνακα τελάρων', str_contains($html, 'Φύλλο συλλογής') && str_contains($html, 'A4 landscape')
+        && !str_contains($html, '>Barcode<') && str_contains($html, 'class="sig"') && !str_contains($html, '<h3>Τελάρα</h3>') && str_contains($html, '&lt;b&gt;x&lt;/b&gt;')
+        && $cfgPl['columns'] === ['item', 'code', 'qty'] && $cfgPl['totes_table'] === false && substr_count($html, 'class="gh"') === 0);
+    \App\Core\Settings::set('app.picklist', null);
     (new Batches())->release($bl['id']);
+
+    echo "▶ Διαγραφή / επαναφορά picking\n";
+    $three = array_map('intval', $d->column("SELECT findoc FROM orders WHERE status = 'open' ORDER BY findoc LIMIT 3"));
+    $bd = (new Batches())->create($three);
+    $pl = $d->one("SELECT l.id, l.findoc, l.qty_open FROM order_lines l JOIN orders o ON o.findoc = l.findoc WHERE o.batch_id = ? ORDER BY l.id LIMIT 1", [$bd['id']]);
+    $d->update('order_lines', ['qty_picked' => 1], 'id = ?', [$pl['id']]);
+    $tote = (int) $d->value('SELECT tote FROM orders WHERE findoc = ?', [$pl['findoc']]);
+    $n = (new Batches())->delete($bd['id']);
+    $bdr = $d->one('SELECT * FROM batches WHERE id = ?', [$bd['id']]);
+    check('Διαγραφή picking: παραγγελίες στις εκκρεμείς, στιγμιότυπο, μηδενισμένη συλλογή', $n === 3 && $bdr['status'] === 'deleted' && $bdr['deleted_at'] !== null
+        && (int) $d->value("SELECT COUNT(*) FROM orders WHERE findoc IN (" . \App\Core\Db::in($three) . ") AND status = 'open' AND batch_id IS NULL", $three) === 3
+        && (float) $d->value('SELECT qty_picked FROM order_lines WHERE id = ?', [$pl['id']]) == 0.0 && str_contains((string) $bdr['snapshot'], '"tote"'));
+    $other = (new Batches())->create([$three[2]]);   // μία παραγγελία πήρε άλλο δρόμο
+    $rr = (new Batches())->restore($bd['id']);
+    check('Επαναφορά picking: τελάρα και συλλεγμένα πίσω, όσες πήγαν αλλού μένουν εκεί', $rr['restored'] === 2 && $rr['skipped'] === [$three[2]]
+        && $d->value('SELECT status FROM batches WHERE id = ?', [$bd['id']]) === 'open' && (int) $d->value('SELECT tote FROM orders WHERE findoc = ?', [$pl['findoc']]) === $tote
+        && (float) $d->value('SELECT qty_picked FROM order_lines WHERE id = ?', [$pl['id']]) == 1.0 && (int) $d->value('SELECT batch_id FROM orders WHERE findoc = ?', [$three[2]]) === $other['id']);
+    $again = false;
+    try { (new Batches())->restore($bd['id']); } catch (\RuntimeException) { $again = true; }
+    $d->run("UPDATE orders SET packed_at = ? WHERE findoc = ?", [now(), $three[0]]);
+    $packed = false;
+    try { (new Batches())->delete($bd['id']); } catch (\RuntimeException) { $packed = true; }
+    $d->run('UPDATE orders SET packed_at = NULL WHERE findoc = ?', [$three[0]]);
+    check('Διαγραφή: όχι με voucher · επαναφορά μόνο διαγραμμένου', $packed && $again && $d->value('SELECT status FROM batches WHERE id = ?', [$bd['id']]) === 'open');
+    $sup = \App\Core\Auth::roles()['supervisor'][1] ?? [];
+    check('Δικαιώματα διαγραφής / επαναφοράς στους ρόλους (Υπεύθυνος)', isset(\App\Core\Perms::all()['batches.delete'], \App\Core\Perms::all()['batches.restore'])
+        && in_array('batches.delete', $sup, true) && in_array('batches.restore', $sup, true) && !in_array('batches.delete', \App\Core\Auth::roles()['picker'][1] ?? [], true));
+    (new Batches())->release($bd['id']);
+    (new Batches())->release($other['id']);
 
     echo "▶ Ανάλυση αποθέματος, custom SoftOne, σταθμοί εργασίας\n";
     (new \App\Services\Fifo())->run();

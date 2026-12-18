@@ -35,6 +35,8 @@ final class SettingsController
                 'company_address' => (string) App::config('app.company_address', ''), 'company_phone' => (string) App::config('app.company_phone', ''),
                 'convert_mode' => \App\Services\Execute::convertMode(), 'reserve_mode' => \App\Services\Execute::reserveMode(),
                 'picklist_group' => (string) App::config('app.picklist_group', 'model'),
+                'picklist' => \App\Services\PickList::config(),
+                'picklist_preview' => (int) App::db()->value("SELECT MAX(id) FROM batches WHERE status = 'open'"),
                 'print_doc' => (bool) App::config('app.print_doc', false),
             ],
             'rule' => \App\Services\Fifo::rule(), 'print' => (array) App::config('soft1.print', []),
@@ -78,7 +80,9 @@ final class SettingsController
         $pl = (bool) input('print_label');
         $ps = (bool) input('print_slip');
         Settings::set('app.print_after', $pl && $ps ? 'both' : ($pl ? 'label' : ($ps ? 'slip' : 'none')));
-        Settings::set('app.picklist_group', array_key_exists((string) input('picklist_group'), PickingController::GROUPS) ? (string) input('picklist_group') : 'model');
+        $pl = \App\Services\PickList::fromInput($_POST);
+        Settings::set('app.picklist', $pl);
+        Settings::set('app.picklist_group', $pl['group']);
         Settings::set('app.label_paper', in_array(input('label_paper'), ['100x150', '100x100', '105x148'], true) ? input('label_paper') : '100x150');
         foreach (['company_name', 'company_address', 'company_phone'] as $k) {
             Settings::set('app.' . $k, mb_substr(trim((string) input($k, '')), 0, 150));

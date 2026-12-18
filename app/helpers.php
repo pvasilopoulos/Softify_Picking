@@ -169,14 +169,33 @@ function order_ids(array $o, bool $inline = false): string
         . '</span>';
 }
 /** Επιλογή στηλών (αποθηκεύεται ανά χρήστη): $which 'orders' ή 'lines', $all κλειδί → [ετικέτα, προεπιλογή]. */
-function column_picker(string $which, array $all, array $visible): string
+/**
+ * Μενού επιλογής στηλών (αποθήκευση ανά χρήστη).
+ * @param array<string, array{0:string,1:bool}> $all
+ * @param list<string> $locked ετικέτες στηλών που φαίνονται πάντα
+ */
+function column_picker(string $which, array $all, array $visible, array $locked = []): string
 {
-    $h = '<details class="colpick" data-colpick="' . e($which) . '"><summary class="btn sm" title="Επιλογή στηλών">' . icon('columns', 15) . '<span>Στήλες</span></summary><div class="colpick-menu">'
-        . '<div class="colpick-h">Εμφάνιση στηλών</div>';
-    foreach ($all as $k => [$label]) {
-        $h .= '<label><input type="checkbox" value="' . e($k) . '"' . (in_array($k, $visible, true) ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
+    $n = count(array_intersect(array_keys($all), $visible));
+    $many = count($all) > 8;
+    $h = '<details class="colpick" data-colpick="' . e($which) . '"><summary class="btn sm" title="Επιλογή στηλών">' . icon('columns', 15)
+        . '<span>Στήλες</span><span class="colpick-n num" data-colpick-count>' . $n . '/' . count($all) . '</span></summary>'
+        . '<div class="colpick-menu' . ($many ? ' wide' : '') . '" role="dialog" aria-label="Επιλογή στηλών">'
+        . '<div class="colpick-top"><b>Στήλες</b><span class="grow"></span>'
+        . '<button type="button" class="linkish" data-colpick-all="1">Όλες</button><span class="muted">·</span><button type="button" class="linkish" data-colpick-all="0">Καμία</button></div>';
+    if ($many) {
+        $h .= '<div class="colpick-search">' . icon('search', 14) . '<input type="search" placeholder="Αναζήτηση στήλης…" data-colpick-search aria-label="Αναζήτηση στήλης"></div>';
     }
-    return $h . '<div class="colpick-f"><button type="button" class="btn ghost sm" data-colpick-reset>Προεπιλογή</button><small class="muted">Αποθηκεύεται στον λογαριασμό σας</small></div></div></details>';
+    $h .= '<div class="colpick-list">';
+    foreach ($locked as $label) {
+        $h .= '<label class="locked" title="Εμφανίζεται πάντα"><span class="sw on"></span><span>' . e($label) . '</span>' . icon('lock', 13) . '</label>';
+    }
+    foreach ($all as $k => [$label]) {
+        $h .= '<label data-label="' . e(mb_strtolower($label)) . '"><input type="checkbox" value="' . e($k) . '"' . (in_array($k, $visible, true) ? ' checked' : '')
+            . '><span class="sw"></span><span>' . e($label) . '</span></label>';
+    }
+    return $h . '</div><div class="colpick-f"><button type="button" class="btn ghost sm" data-colpick-reset>' . icon('undo', 14) . ' Προεπιλογή</button>'
+        . '<small class="colpick-status" data-colpick-status>Αποθηκεύεται στον λογαριασμό σας</small></div></div></details>';
 }
 
 /** Κλάσεις που κρύβουν τις μη ορατές στήλες ενός πίνακα. */
