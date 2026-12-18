@@ -2,13 +2,15 @@
 use App\Core\Perms;
 
 [$label, $perms, $system] = $role;
+$base = $base ?? '/roles';      // ή /tenants/{id}/roles όταν τον επεξεργάζεται ο super admin
+$back = $back ?? '/roles';
 $all = in_array('*', $perms, true);
 ?>
-<div class="topbar"><a class="btn ghost sm" href="/roles" aria-label="Πίσω">←</a><div><h1><?= $code ? e($label) : 'Νέος ρόλος' ?></h1><?php if ($code): ?><div class="sub mono"><?= e($code) ?></div><?php endif; ?></div><div class="grow"></div>
-  <?php if ($code): ?><a class="btn" href="/roles/new?copy=<?= e(rawurlencode($code)) ?>">Αντιγραφή σε νέο ρόλο</a><?php endif; ?></div>
+<div class="topbar"><a class="btn ghost sm" href="<?= e($back) ?>" aria-label="Πίσω">←</a><div><h1><?= $code ? e($label) : 'Νέος ρόλος' ?></h1><div class="sub"><?php if (!empty($tenantName)): ?><span class="badge brand">Εταιρεία: <?= e($tenantName) ?></span> <?php endif; ?><?php if ($code): ?><span class="mono"><?= e($code) ?></span><?php endif; ?></div></div><div class="grow"></div>
+  <?php if ($code): ?><a class="btn" href="<?= e($base) ?>/new?copy=<?= e(rawurlencode($code)) ?>">Αντιγραφή σε νέο ρόλο</a><?php endif; ?></div>
 <div class="content">
   <?= partial('partials/flashes') ?>
-  <form method="post" action="/roles" class="settings" style="max-width:860px">
+  <form method="post" action="<?= e($base) ?>" class="settings" style="max-width:860px">
     <?= csrf_field() ?><input type="hidden" name="new" value="<?= $code ? '0' : '1' ?>">
     <?php if ($code): ?><input type="hidden" name="code" value="<?= e($code) ?>"><?php endif; ?>
     <section class="card">
@@ -32,7 +34,7 @@ $all = in_array('*', $perms, true);
     <?php if (!$system): ?><div class="save-row"><button class="btn primary lg"><?= icon('check', 17) ?> Αποθήκευση</button></div><?php endif; ?>
   </form>
   <?php if ($code && !$system): ?>
-    <form method="post" action="/roles/<?= e(rawurlencode($code)) ?>/delete" style="max-width:860px;margin-top:12px" onsubmit="return confirm('Διαγραφή του ρόλου «<?= e($label) ?>»;')">
+    <form method="post" action="<?= e($base) ?>/<?= e(rawurlencode($code)) ?>/delete" style="max-width:860px;margin-top:12px" onsubmit="return confirm('Διαγραφή του ρόλου «<?= e($label) ?>»;')">
       <?= csrf_field() ?><button class="btn ghost" style="color:var(--bad)"><?= icon('x', 16) ?> Διαγραφή ρόλου</button>
     </form>
   <?php endif; ?>

@@ -1329,3 +1329,16 @@ td.ord{min-width:190px}
 .vault-paste{padding:0 18px 16px}.vault-paste .vault-setup{padding:10px 0 0}
 .setup-help{margin:-4px 0 16px;font-size:13px;color:var(--text-2)}.setup-help summary{cursor:pointer;font-weight:600;color:var(--brand)}.setup-help ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}.setup-help .mono{word-break:break-all}
 .gen-note{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 8px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--text);font-size:12.5px}
+.tn-ulist{display:grid;gap:6px}
+.tn-u{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface)}
+.tn-u.off{opacity:.65;background:var(--surface-2)}
+.tn-u-t{display:flex;flex-direction:column;min-width:140px}
+.tn-u-t small{color:var(--muted);font-size:11.5px}
+.cav.sm{width:26px;height:26px;font-size:11px}
+.tn-roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.tn-role{position:relative;display:flex;flex-direction:column;gap:2px;padding:10px 34px 10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface);color:var(--text);text-decoration:none}
+.tn-role:hover{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.tn-role small{color:var(--muted);font-size:11.5px}
+.tn-role.add{border-style:dashed;color:var(--brand)}
+.tn-role-go{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.input.sm{padding:4px 8px;font-size:12.5px;height:auto;width:auto}

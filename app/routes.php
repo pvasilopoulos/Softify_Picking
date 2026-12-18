@@ -98,6 +98,12 @@ $r->get('/tenants', [App\Controllers\TenantsController::class, 'index'], 'tenant
 $r->post('/tenants', [App\Controllers\TenantsController::class, 'create'], 'tenants.manage');
 $r->post('/tenants/{id}', [App\Controllers\TenantsController::class, 'update'], 'tenants.manage');
 $r->post('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'license'], 'tenants.manage');
+$r->get('/tenants/{id}/roles/new', [App\Controllers\TenantsController::class, 'roleNew'], 'tenants.manage');
+$r->get('/tenants/{id}/roles/{code}', [App\Controllers\TenantsController::class, 'role'], 'tenants.manage');
+$r->post('/tenants/{id}/roles', [App\Controllers\TenantsController::class, 'roleSave'], 'tenants.manage');
+$r->post('/tenants/{id}/roles/{code}/delete', [App\Controllers\TenantsController::class, 'roleDelete'], 'tenants.manage');
+$r->post('/tenants/{id}/users/{user}/role', [App\Controllers\TenantsController::class, 'userRole'], 'tenants.manage');
+$r->post('/tenants/{id}/users/{user}/active', [App\Controllers\TenantsController::class, 'userActive'], 'tenants.manage');
 $r->post('/tenants/{id}/password', [App\Controllers\TenantsController::class, 'password'], 'tenants.manage');
 $r->post('/tenants/{id}/brand', [App\Controllers\TenantsController::class, 'brand'], 'tenants.manage');
 $r->get('/tenants/{id}/logo', [App\Controllers\TenantsController::class, 'logo'], 'tenants.manage');

@@ -100,7 +100,8 @@ final class Tenants
     public static function users(int $id): array
     {
         return Tenant::as($id, static fn() => App::db()->all(
-            "SELECT id, username, name, role, active, must_change FROM users WHERE tenant_id = {T} ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, active DESC, username",
+            "SELECT u.id, u.username, u.name, u.role, u.active, u.must_change, COALESCE(r.label, u.role) AS role_label FROM users u LEFT JOIN roles r ON r.tenant_id = {T} AND r.code = u.role
+              WHERE u.tenant_id = {T} ORDER BY CASE WHEN u.role = 'admin' THEN 0 ELSE 1 END, u.active DESC, u.username",
         ));
     }
 
@@ -161,6 +162,103 @@ final class Tenants
             Audit::log('tenant.password_reset', (string) $id, ['user' => $userId], 'Αλλαγή κωδικού χρήστη στην εταιρεία «' . $t['name'] . '»', 'security', 'security');
         }
         return $err;
+    }
+
+    /**
+     * Ενεργοποίηση / απενεργοποίηση χρήστη εταιρείας από τον super admin.
+     * Όχι ο εαυτός σας, όχι ο τελευταίος ενεργός διαχειριστής· η ενεργοποίηση τηρεί το όριο λογαριασμών της άδειας.
+     * @return string|null σφάλμα
+     */
+    public static function setUserActive(int $id, int $userId, bool $active): ?string
+    {
+        $t = Tenant::find($id);
+        if (!$t) {
+            return 'Δεν βρέθηκε η εταιρεία.';
+        }
+        $me = Auth::id();
+        $self = Tenant::id() === $id;
+        $err = Tenant::as($id, static function () use ($userId, $active, $me, $self): ?string {
+            $db = App::db();
+            $u = $db->one('SELECT id, username, role, active FROM users WHERE tenant_id = {T} AND id = ?', [$userId]);
+            if (!$u) {
+                return 'Ο χρήστης δεν βρέθηκε.';
+            }
+            if ((bool) (int) $u['active'] === $active) {
+                return null;
+            }
+            if (!$active) {
+                if ($self && (int) $u['id'] === $me) {
+                    return 'Δεν μπορείτε να απενεργοποιήσετε τον δικό σας λογαριασμό.';
+                }
+                if ($u['role'] === 'admin' && (int) $db->value("SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND role = 'admin' AND active = 1 AND id <> ?", [$u['id']]) === 0) {
+                    return 'Είναι ο τελευταίος ενεργός διαχειριστής της εταιρείας· ενεργοποιήστε πρώτα άλλον διαχειριστή.';
+                }
+            } else {
+                $lic = License::info();
+                if ($lic['named'] > 0 && (int) $db->value('SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND active = 1') >= $lic['named']) {
+                    return 'Η άδεια της εταιρείας επιτρέπει ' . $lic['named'] . ' ενεργούς λογαριασμούς· απενεργοποιήστε πρώτα κάποιον.';
+                }
+            }
+            $db->update('users', ['active' => $active ? 1 : 0] + ($active ? ['failed_logins' => 0, 'locked_until' => null] : []), 'id = ?', [$u['id']]);
+            if (!$active) {
+                $db->run("UPDATE user_sessions SET ended_at = ?, end_reason = 'user_disabled' WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL", [now(), $u['id']]);
+            }
+            Audit::log($active ? 'user.enable' : 'user.disable', (string) $u['id'], ['by_tenant' => 1],
+                ($active ? 'Ενεργοποίηση' : 'Απενεργοποίηση') . ' χρήστη «' . $u['username'] . '» από τον super admin', 'security', 'security');
+            return null;
+        });
+        if ($err === null) {
+            Audit::log('tenant.user_active', (string) $id, ['user' => $userId, 'active' => $active], ($active ? 'Ενεργοποίηση' : 'Απενεργοποίηση') . ' χρήστη στην εταιρεία «' . $t['name'] . '»', 'security', 'security');
+        }
+        return $err;
+    }
+
+    /** Ρόλοι εταιρείας με πλήθος χρηστών: [code => [label, perms, system, users]] */
+    public static function roles(int $id): array
+    {
+        return Tenant::as($id, static function (): array {
+            $n = [];
+            foreach (App::db()->all('SELECT role, COUNT(*) c FROM users WHERE tenant_id = {T} GROUP BY role') as $r) {
+                $n[$r['role']] = (int) $r['c'];
+            }
+            $out = [];
+            foreach (Auth::roles() as $code => $r) {
+                $out[$code] = [$r[0], $r[1], $r[2], $n[$code] ?? 0];
+            }
+            return $out;
+        });
+    }
+
+    /** Αλλαγή ρόλου χρήστη εταιρείας. @return string|null σφάλμα */
+    public static function setUserRole(int $id, int $userId, string $role): ?string
+    {
+        if (!Tenant::find($id)) {
+            return 'Δεν βρέθηκε η εταιρεία.';
+        }
+        $me = Auth::id();
+        $self = Tenant::id() === $id;
+        return Tenant::as($id, static function () use ($userId, $role, $me, $self): ?string {
+            $db = App::db();
+            $u = $db->one('SELECT id, username, role, active FROM users WHERE tenant_id = {T} AND id = ?', [$userId]);
+            $roles = Auth::roles();
+            if (!$u || !isset($roles[$role])) {
+                return 'Ο χρήστης ή ο ρόλος δεν βρέθηκε.';
+            }
+            if ($u['role'] === $role) {
+                return null;
+            }
+            if ($self && (int) $u['id'] === $me) {
+                return 'Δεν αλλάζετε τον ρόλο του δικού σας λογαριασμού.';
+            }
+            if ($u['role'] === 'admin' && (int) $u['active']
+                && (int) $db->value("SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND role = 'admin' AND active = 1 AND id <> ?", [$u['id']]) === 0) {
+                return 'Είναι ο τελευταίος ενεργός διαχειριστής της εταιρείας· ορίστε πρώτα άλλον διαχειριστή.';
+            }
+            $db->update('users', ['role' => $role], 'id = ?', [$u['id']]);
+            Audit::log('user.role', (string) $u['id'], ['from' => $u['role'], 'to' => $role, 'by_tenant' => 1],
+                'Ρόλος «' . $u['username'] . '»: ' . ($roles[$u['role']][0] ?? $u['role']) . ' → ' . $roles[$role][0] . ' (super admin)', 'security', 'users');
+            return null;
+        });
     }
 
     /** @return string|null σφάλμα */

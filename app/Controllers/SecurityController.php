@@ -26,18 +26,34 @@ final class SecurityController
         return view('security/roles', ['title' => 'Ρόλοι & δικαιώματα', 'nav' => 'roles', 'roles' => Auth::roles(), 'counts' => $counts]);
     }
 
+    /** Διαδρομές για επεξεργασία ρόλων άλλης εταιρείας από τον super admin (Εταιρείες). */
+    public string $base = '/roles';
+    public string $back = '/roles';
+
     public function role(?string $code = null): string
+    {
+        return view('security/role', $this->roleData($code) + ['nav' => 'roles']);
+    }
+
+    /** Δεδομένα της σελίδας ρόλου για την τρέχουσα εταιρεία. */
+    public function roleData(?string $code = null): array
     {
         $roles = Auth::roles();
         if ($code !== null && !isset($roles[$code])) {
             abort(404);
         }
         $copy = (string) input('copy', '');
-        return view('security/role', ['title' => $code ? $roles[$code][0] : 'Νέος ρόλος', 'nav' => 'roles', 'code' => $code,
-            'role' => $code ? $roles[$code] : ['', $roles[$copy][1] ?? [], false]]);
+        return ['title' => $code ? $roles[$code][0] : 'Νέος ρόλος', 'code' => $code,
+            'role' => $code ? $roles[$code] : ['', $roles[$copy][1] ?? [], false]];
     }
 
     public function saveRole(): never
+    {
+        redirect($this->saveRoleTo());
+    }
+
+    /** Αποθήκευση ρόλου στην τρέχουσα εταιρεία· επιστρέφει πού να γυρίσει. */
+    public function saveRoleTo(): string
     {
         $db = App::db();
         $code = (string) input('code', '');
@@ -47,17 +63,17 @@ final class SecurityController
         if ($isNew) {
             $code = strtolower(trim((string) preg_replace('/[^a-z0-9_]+/i', '_', $code), '_'));
         }
-        $back = $isNew ? '/roles/new' : '/roles/' . rawurlencode($code);
+        $back = $isNew ? $this->base . '/new' : $this->base . '/' . rawurlencode($code);
         if ($label === '' || ($isNew && ($code === '' || isset($roles[$code])))) {
             flash('error', $label === '' ? 'Γράψτε όνομα ρόλου.' : 'Ο κωδικός ρόλου είναι κενός ή υπάρχει ήδη.');
-            redirect($back);
+            return $back;
         }
         if (!$isNew && !isset($roles[$code])) {
             abort(404);
         }
         if (!$isNew && $roles[$code][2]) {
             flash('error', 'Ο ρόλος Διαχειριστή έχει πάντα όλα τα δικαιώματα και δεν αλλάζει.');
-            redirect('/roles');
+            return $this->back;
         }
         $perms = array_values(array_intersect(array_keys(Perms::all()), (array) ($_POST['perms'] ?? [])));
         $old = $isNew ? [] : $roles[$code][1];
@@ -70,10 +86,15 @@ final class SecurityController
         Audit::log($isNew ? 'role.create' : 'role.update', $code, ['label' => $label, 'added' => array_values(array_diff($perms, $old)), 'removed' => array_values(array_diff($old, $perms))],
             ($isNew ? 'Νέος ρόλος ' : 'Αλλαγή ρόλου ') . $label, 'security', 'users');
         flash('success', 'Ο ρόλος αποθηκεύτηκε.');
-        redirect('/roles');
+        return $this->back;
     }
 
     public function deleteRole(string $code): never
+    {
+        redirect($this->deleteRoleTo($code));
+    }
+
+    public function deleteRoleTo(string $code): string
     {
         $roles = Auth::roles();
         if (!isset($roles[$code]) || $roles[$code][2]) {
@@ -82,13 +103,13 @@ final class SecurityController
         $n = (int) App::db()->value('SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND role = ?', [$code]);
         if ($n) {
             flash('error', "Ο ρόλος χρησιμοποιείται από $n χρήστες· αλλάξτε τους ρόλο πρώτα.");
-            redirect('/roles/' . rawurlencode($code));
+            return $this->base . '/' . rawurlencode($code);
         }
         App::db()->run('DELETE FROM roles WHERE tenant_id = {T} AND code = ?', [$code]);
         Auth::resetRoles();
         Audit::log('role.delete', $code, ['label' => $roles[$code][0], 'perms' => $roles[$code][1]], 'Διαγραφή ρόλου ' . $roles[$code][0], 'security', 'users');
         flash('success', 'Ο ρόλος διαγράφηκε.');
-        redirect('/roles');
+        return $this->back;
     }
 
     /* ---------------- Συνδέσεις & τερματικά ---------------- */

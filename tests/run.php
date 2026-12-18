@@ -698,6 +698,29 @@ try {
     $pu2 = $T::as($t2, static fn() => $d->one('SELECT password_hash, pin_hash FROM users WHERE tenant_id = {T} AND id = ?', [$tu[0]['id']]));
     check('Super admin: νέο PIN χωρίς να αλλάξει ο κωδικός· εύκολο ή κενό απορρίπτεται', $pinEasy !== null && $pinNone !== null && $pinOk === null
         && password_verify('4826', (string) $pu2['pin_hash']) && password_verify('Neos-kodikos-77', (string) $pu2['password_hash']), json_encode([$pinEasy, $pinNone, $pinOk]));
+    // Super admin: χρήστες, ρόλοι & δικαιώματα άλλης εταιρείας
+    $T::as($t2, static fn() => $d->insert('users', ['username' => 'picker2', 'name' => 'Picker', 'role' => 'picker', 'active' => 1, 'password_hash' => password_hash('x', PASSWORD_DEFAULT), 'created_at' => now()]));
+    $tu = \App\Services\Tenants::users($t2);
+    $adm = (int) $tu[0]['id']; $pk = 0;
+    foreach ($tu as $x) { if ($x['username'] === 'picker2') { $pk = (int) $x['id']; } }
+    $lastAdm = \App\Services\Tenants::setUserActive($t2, $adm, false);
+    $lastRole = \App\Services\Tenants::setUserRole($t2, $adm, 'picker');
+    $dis = \App\Services\Tenants::setUserActive($t2, $pk, false);
+    $en = \App\Services\Tenants::setUserActive($t2, $pk, true);
+    $ro = \App\Services\Tenants::setUserRole($t2, $pk, 'supervisor');
+    $selfOff = \App\Services\Tenants::setUserActive(1, (int) $_SESSION['uid'], false);
+    $pkRow = $T::as($t2, static fn() => $d->one('SELECT role, active FROM users WHERE tenant_id = {T} AND id = ?', [$pk]));
+    check('Super admin: απενεργοποίηση/ενεργοποίηση & ρόλος χρήστη άλλης εταιρείας (όχι τελευταίος admin, όχι εαυτός)',
+        $lastAdm !== null && $lastRole !== null && $dis === null && $en === null && $ro === null && $selfOff !== null
+        && $pkRow['role'] === 'supervisor' && (int) $pkRow['active'] === 1 && $T::id() === 1, json_encode([$lastAdm, $lastRole, $dis, $en, $ro, $selfOff, $pkRow]));
+    $sc = new \App\Controllers\SecurityController();
+    $sc->base = '/tenants/' . $t2 . '/roles'; $sc->back = '/tenants#t' . $t2;
+    $_POST = ['new' => '0', 'code' => 'picker', 'label' => 'Συλλέκτης Β', 'perms' => ['orders.view']];
+    $to = $T::as($t2, static fn() => $sc->saveRoleTo());
+    $_POST = [];
+    $r2 = \App\Services\Tenants::roles($t2); $r1 = \App\Core\Auth::roles();
+    check('Super admin: αλλάζει τα δικαιώματα ρόλου άλλης εταιρείας χωρίς να αγγίξει τη δική του', $to === '/tenants#t' . $t2
+        && $r2['picker'][0] === 'Συλλέκτης Β' && $r2['picker'][1] === ['orders.view'] && $r1['picker'][0] !== 'Συλλέκτης Β', json_encode([$to, $r2['picker'] ?? null]));
     $off = \App\Services\Tenants::update($t2, ['code' => 'shop2', 'name' => 'Δεύτερο Κατάστημα', 'active' => 0]);
     $offSuper = \App\Services\Tenants::update(1, ['code' => 'main', 'name' => 'Κύρια', 'active' => 0]);
     check('Απενεργοποίηση εταιρείας (όχι της super admin)', $off === null && $offSuper !== null && (int) $T::find($t2)['active'] === 0 && $T::byCode('SHOP2') !== null);

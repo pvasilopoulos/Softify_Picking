@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\LicenseIssuer;
+use App\Core\Tenant;
 use App\Services\Tenants;
 
 /** Εταιρείες (tenants) — μόνο ο super admin. */
@@ -73,6 +74,61 @@ final class TenantsController
         self::guard();
         $err = Tenants::setPassword((int) $id, (int) input('user_id', 0), (string) input('password', ''), (string) input('password2', ''), (bool) input('must_change'), (string) input('pin', ''), (string) input('pin2', ''));
         flash($err ? 'error' : 'success', $err ?? 'Τα στοιχεία σύνδεσης άλλαξαν· οι ανοιχτές συνδέσεις του χρήστη έκλεισαν.');
+        redirect('/tenants#t' . (int) $id);
+    }
+
+    public function userActive(string $id, string $user): never
+    {
+        self::guard();
+        $on = (bool) input('active');
+        $err = Tenants::setUserActive((int) $id, (int) $user, $on);
+        flash($err ? 'error' : 'success', $err ?? ($on ? 'Ο χρήστης ενεργοποιήθηκε.' : 'Ο χρήστης απενεργοποιήθηκε και αποσυνδέθηκε.'));
+        redirect('/tenants#t' . (int) $id);
+    }
+
+    /* ---- Ρόλοι & δικαιώματα άλλης εταιρείας (ίδια σελίδα με /roles, μέσα στο scope της εταιρείας) ---- */
+
+    private static function roleCtrl(int $id): SecurityController
+    {
+        self::guard();
+        if (!Tenant::find($id)) {
+            abort(404);
+        }
+        $c = new SecurityController();
+        $c->base = '/tenants/' . $id . '/roles';
+        $c->back = '/tenants#t' . $id;
+        return $c;
+    }
+
+    public function role(string $id, ?string $code = null): string
+    {
+        $c = self::roleCtrl((int) $id);
+        $data = Tenant::as((int) $id, static fn() => $c->roleData($code));
+        return view('security/role', $data + ['nav' => 'tenants', 'base' => $c->base, 'back' => $c->back, 'tenantName' => Tenant::find((int) $id)['name']]);
+    }
+
+    public function roleNew(string $id): string
+    {
+        return $this->role($id);
+    }
+
+    public function roleSave(string $id): never
+    {
+        $c = self::roleCtrl((int) $id);
+        redirect(Tenant::as((int) $id, static fn() => $c->saveRoleTo()));
+    }
+
+    public function roleDelete(string $id, string $code): never
+    {
+        $c = self::roleCtrl((int) $id);
+        redirect(Tenant::as((int) $id, static fn() => $c->deleteRoleTo($code)));
+    }
+
+    public function userRole(string $id, string $user): never
+    {
+        self::guard();
+        $err = Tenants::setUserRole((int) $id, (int) $user, (string) input('role', ''));
+        flash($err ? 'error' : 'success', $err ?? 'Ο ρόλος του χρήστη άλλαξε.');
         redirect('/tenants#t' . (int) $id);
     }
 

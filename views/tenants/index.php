@@ -73,10 +73,52 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση</button></div>
             </form>
 
+            <div class="tn-form tn-wide tn-users">
+              <?php $tu = \App\Services\Tenants::users($id); $troles = \App\Services\Tenants::roles($id); ?>
+              <h4>Χρήστες εταιρείας <span class="muted" style="font-weight:500"><?= count($tu) ?></span></h4>
+              <div class="tn-ulist">
+                <?php foreach ($tu as $x): $on = (int) $x['active'] === 1; $isMe = $id === \App\Core\Tenant::id() && (int) $x['id'] === \App\Core\Auth::id(); ?>
+                  <div class="tn-u <?= $on ? '' : 'off' ?>">
+                    <span class="cav sm" style="--h:<?= crc32((string) $x['username']) % 360 ?>"><?= e(mb_strtoupper(mb_substr((string) $x['name'], 0, 1))) ?></span>
+                    <div class="tn-u-t"><b><?= e($x['name']) ?></b><small class="mono"><?= e($x['username']) ?></small></div>
+                    <?php if ($isMe): ?><span class="badge brand"><?= e($x['role_label']) ?></span><?php else: ?>
+                    <form method="post" action="/tenants/<?= $id ?>/users/<?= (int) $x['id'] ?>/role" class="inline" title="Ρόλος (δικαιώματα)">
+                      <?= csrf_field() ?><select class="input sm" name="role" onchange="this.form.submit()" aria-label="Ρόλος του <?= e($x['username']) ?>">
+                        <?php foreach ($troles as $rc => $rr): ?><option value="<?= e($rc) ?>" <?= $rc === $x['role'] ? 'selected' : '' ?>><?= e($rr[0]) ?></option><?php endforeach; ?>
+                      </select>
+                    </form><?php endif; ?>
+                    <span class="badge <?= $on ? 'ok' : 'bad' ?>"><span class="dot"></span><?= $on ? 'Ενεργός' : 'Ανενεργός' ?></span>
+                    <?php if ((int) $x['must_change']): ?><span class="badge warn" title="Θα αλλάξει στοιχεία στην επόμενη σύνδεση">αλλαγή κωδικού</span><?php endif; ?>
+                    <div class="grow"></div>
+                    <?php if ($isMe): ?><span class="muted sm-t">εσείς</span><?php else: ?>
+                    <form method="post" action="/tenants/<?= $id ?>/users/<?= (int) $x['id'] ?>/active" class="inline" <?= $on ? 'onsubmit="return confirm(' . e(json_encode('Απενεργοποίηση του χρήστη ' . $x['username'] . '; Θα αποσυνδεθεί αμέσως.')) . ')"' : '' ?>>
+                      <?= csrf_field() ?><input type="hidden" name="active" value="<?= $on ? 0 : 1 ?>">
+                      <button class="btn sm <?= $on ? 'danger-o' : '' ?>"><?= icon($on ? 'x' : 'check', 13) ?> <?= $on ? 'Απενεργοποίηση' : 'Ενεργοποίηση' ?></button>
+                    </form>
+                    <?php endif; ?>
+                  </div>
+                <?php endforeach; ?>
+              </div>
+            </div>
+
+            <div class="tn-form tn-wide">
+              <h4>Ρόλοι &amp; δικαιώματα</h4>
+              <div class="tn-roles">
+                <?php foreach ($troles as $rc => [$rl, $rp, $rs, $rn]): ?>
+                  <a class="tn-role" href="/tenants/<?= $id ?>/roles/<?= e(rawurlencode($rc)) ?>">
+                    <b><?= e($rl) ?></b>
+                    <small><?= $rs ? 'όλα τα δικαιώματα' : count($rp) . ' δικαιώματα' ?> · <?= $rn ?> χρήστ<?= $rn === 1 ? 'ης' : 'ες' ?></small>
+                    <span class="tn-role-go"><?= $rs ? icon('lock', 13) : icon('sliders', 13) ?></span>
+                  </a>
+                <?php endforeach; ?>
+                <a class="tn-role add" href="/tenants/<?= $id ?>/roles/new"><b>+ Νέος ρόλος</b><small>με δικά του δικαιώματα</small></a>
+              </div>
+            </div>
+
             <form method="post" action="/tenants/<?= $id ?>/password" class="tn-form" autocomplete="off">
               <?= csrf_field() ?>
               <h4>Κωδικός &amp; PIN χρήστη</h4>
-              <?php $tu = \App\Services\Tenants::users($id); ?>
+              
               <label class="f"><span>Χρήστης</span><select class="input" name="user_id" required>
                 <?php foreach ($tu as $x): ?><option value="<?= (int) $x['id'] ?>"><?= e($x['username'] . ' · ' . $x['name'] . ($x['role'] === 'admin' ? ' (διαχειριστής)' : '') . ((int) $x['active'] ? '' : ' · ανενεργός')) ?></option><?php endforeach; ?>
               </select></label>
