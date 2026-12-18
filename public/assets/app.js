@@ -699,3 +699,35 @@ document.addEventListener('click', function (e) {
     if (t) { pick(od, t); }
   }).observe(document.body, { childList: true, subtree: true });
 })();
+
+// Mini preview εικόνας είδους: click στη μικρογραφία → μεγάλη εικόνα (κλείνει με click, Esc ή ×)
+(function () {
+  var box = null;
+  function close() {
+    if (box) { box.remove(); box = null; }
+  }
+  function open(img) {
+    close();
+    var line = img.closest('.line, .stop, li, tr');
+    var name = line ? (line.querySelector('.od-name, .name, b, strong') || {}).textContent || '' : '';
+    box = document.createElement('div');
+    box.className = 'imgpv';
+    box.setAttribute('role', 'dialog');
+    box.innerHTML = '<figure><button type="button" class="imgpv-x" aria-label="Κλείσιμο">×</button>' +
+      '<img alt=""><figcaption></figcaption></figure>';
+    box.querySelector('img').src = img.currentSrc || img.src;
+    box.querySelector('figcaption').textContent = name.trim();
+    box.addEventListener('click', close);
+    document.body.appendChild(box);
+  }
+  document.addEventListener('click', function (e) {
+    var img = e.target.closest && e.target.closest('.thumb img, img.stop-img');
+    if (!img || !img.naturalWidth) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    open(img);
+  }, true);
+  document.addEventListener('keydown', function (e) {
+    if (box && e.key === 'Escape') { e.stopPropagation(); close(); }
+  }, true);
+})();
