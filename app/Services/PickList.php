@@ -15,7 +15,7 @@ final class PickList
     /** Στήλες πίνακα ειδών: κλειδί → [ετικέτα, προεπιλογή] */
     public const COLUMNS = [
         'check'   => ['Κουτάκι ☐', true],
-        'image'   => ['Εικόνα', false],
+        'image'   => ['Εικόνα', true],
         'item'    => ['Είδος / χρώμα · μέγεθος', true],
         'bin'     => ['Θέση', true],
         'barcode' => ['Barcode', true],
@@ -52,6 +52,13 @@ final class PickList
     public static function config(): array
     {
         $c = (array) (Settings::get('app.picklist') ?: []);
+        // Η στήλη «Εικόνα» έγινε προεπιλογή: προστίθεται μία φορά και σε ήδη αποθηκευμένες ρυθμίσεις
+        if (isset($c['columns']) && empty($c['image_added']) && !in_array('image', (array) $c['columns'], true)) {
+            $cols = array_values((array) $c['columns']);
+            $at = array_search('check', $cols, true);
+            array_splice($cols, $at === false ? 0 : $at + 1, 0, ['image']);
+            $c['columns'] = $cols;
+        }
         if (!isset($c['group']) && ($g = App::config('app.picklist_group'))) {
             $c['group'] = $g;
         }
@@ -74,6 +81,7 @@ final class PickList
             'orientation' => ($c['orientation'] ?? '') === 'landscape' ? 'landscape' : 'portrait',
             'font' => in_array($c['font'] ?? '', ['s', 'm', 'l'], true) ? $c['font'] : 'm',
             'footer' => mb_substr(trim((string) ($c['footer'] ?? '')), 0, 300),
+            'image_added' => true,
         ];
     }
 

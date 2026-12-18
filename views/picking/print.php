@@ -23,7 +23,8 @@ $q = static fn(array $p) => '?' . http_build_query(array_filter($p + ['group' =>
   .pl-co{font-size:.95em;color:#444;text-align:right}
   .pl-kpi{display:flex;gap:14px;margin-top:6px;flex-wrap:wrap}.pl-kpi b{font-size:1.15em}
   .pl-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
-  .thumb{width:34px;height:34px;object-fit:cover;border-radius:4px;border:1px solid #ddd;display:block}
+  .thumb{width:44px;height:44px;object-fit:cover;border-radius:5px;border:1px solid #ddd;display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td.im{width:46px;padding-top:3px;padding-bottom:3px}
   td.ck{font-size:1.25em;width:16px}
   .sig{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
   .sig div{border-top:1px solid #111;padding-top:4px;font-size:.9em;color:#444}
@@ -67,7 +68,7 @@ $q = static fn(array $p) => '?' . http_build_query(array_filter($p + ['group' =>
         <?php foreach ($cfg['columns'] as $c): ?>
           <?php switch ($c):
             case 'check': ?><td class="ck">☐</td><?php break;
-            case 'image': ?><td><?php if ($st['image']): ?><img class="thumb" src="<?= e($st['image']) ?>" alt=""><?php endif; ?></td><?php break;
+            case 'image': ?><td class="im"><?php if ($st['image']): ?><img class="thumb" src="<?= e($st['image']) ?>" alt="" onerror="this.remove()"><?php endif; ?></td><?php break;
             case 'item': ?><td><?php if ($cfg['group'] === 'model'): ?><b><?= e($var ?: '—') ?></b><?php else: ?><?= e($st['name']) ?><div class="muted"><?= e($var) ?></div><?php endif; ?></td><?php break;
             case 'bin': ?><td><b><?= e($st['bin'] ?: '—') ?></b></td><?php break;
             case 'barcode': ?><td style="font-family:monospace"><?= e($st['barcode'] ?: '—') ?></td><?php break;

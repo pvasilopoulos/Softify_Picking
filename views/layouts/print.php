@@ -23,6 +23,6 @@
 <body>
 <div class="bar"><button onclick="window.print()">🖨️ Εκτύπωση</button><span><?= e($title ?? '') ?></span></div>
 <?= $content ?>
-<script>if (location.search.indexOf('auto=1') >= 0) { window.print(); }</script>
+<script>if (location.search.indexOf('auto=1') >= 0) { addEventListener('load', function () { window.print(); }); }   // μετά τη φόρτωση των εικόνων</script>
 </body>
 </html>
