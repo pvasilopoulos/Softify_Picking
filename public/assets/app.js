@@ -700,6 +700,15 @@ document.addEventListener('click', function (e) {
   }).observe(document.body, { childList: true, subtree: true });
 })();
 
+// Η εικόνα μιας μικρογραφίας (το click/hover μπορεί να πέσει στο εικονίδιο ή στο πλαίσιο)
+function thumbImg(t) {
+  if (!t || !t.closest) { return null; }
+  if (t.matches && t.matches('img.stop-img')) { return t; }
+  var th = t.closest('.thumb');
+  var img = th && th.querySelector('img');
+  return img && img.naturalWidth ? img : null;
+}
+
 // Mini preview εικόνας είδους: click στη μικρογραφία → μεγάλη εικόνα (κλείνει με click, Esc ή ×)
 (function () {
   var box = null;
@@ -721,7 +730,7 @@ document.addEventListener('click', function (e) {
     document.body.appendChild(box);
   }
   document.addEventListener('click', function (e) {
-    var img = e.target.closest && e.target.closest('.thumb img, img.stop-img');
+    var img = thumbImg(e.target);
     if (!img || !img.naturalWidth) { return; }
     e.preventDefault();
     e.stopPropagation();
@@ -730,4 +739,44 @@ document.addEventListener('click', function (e) {
   document.addEventListener('keydown', function (e) {
     if (box && e.key === 'Escape') { e.stopPropagation(); close(); }
   }, true);
+})();
+
+// Preview με το ποντίκι: όσο ο δείκτης είναι πάνω στη μικρογραφία εμφανίζεται μεγάλη εικόνα δίπλα της
+(function () {
+  if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) { return; }
+  var tip = null, timer = null, cur = null;
+  function hide() {
+    clearTimeout(timer); timer = null; cur = null;
+    if (tip) { tip.remove(); tip = null; }
+  }
+  function show(img) {
+    hide();
+    cur = img;
+    tip = document.createElement('div');
+    tip.className = 'imghv';
+    var big = new Image();
+    big.alt = '';
+    big.src = img.currentSrc || img.src;
+    tip.appendChild(big);
+    document.body.appendChild(tip);
+    var r = img.getBoundingClientRect(), W = 300, H = 360, gap = 12;
+    var left = r.left - W - gap;                      // προτίμηση: αριστερά (το drawer είναι δεξιά)
+    if (left < 8) { left = Math.min(r.right + gap, innerWidth - W - 8); }
+    var top = Math.max(8, Math.min(r.top + r.height / 2 - H / 2, innerHeight - H - 8));
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+  document.addEventListener('mouseover', function (e) {
+    var img = thumbImg(e.target);
+    if (!img || img === cur || !img.naturalWidth || document.querySelector('.imgpv')) { return; }
+    clearTimeout(timer);
+    timer = setTimeout(function () { show(img); }, 180);
+  });
+  document.addEventListener('mouseout', function (e) {
+    var img = thumbImg(e.target);
+    var box = img && (img.closest('.thumb') || img);
+    if (box && !box.contains(e.relatedTarget)) { hide(); }
+  });
+  document.addEventListener('click', hide, true);
+  addEventListener('scroll', hide, true);
 })();
