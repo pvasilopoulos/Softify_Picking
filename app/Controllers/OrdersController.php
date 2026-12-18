@@ -20,9 +20,11 @@ final class OrdersController
 
     /** Επιλέξιμες στήλες της λίστας: κλειδί → [ετικέτα, ορατή εξ ορισμού]. Η «Παραγγελία» φαίνεται πάντα. */
     /** Στήλες που προστέθηκαν αργότερα (για χρήστες με παλιές αποθηκευμένες προτιμήσεις). */
-    private const ADDED_COLUMNS = ['items'];
+    private const ADDED_COLUMNS = ['items', 'findoc', 'fifo'];
 
     public const COLUMNS = [
+        'findoc'   => ['FINDOC SoftOne', false],
+        'fifo'     => ['Σειρά FIFO', false],
         'customer' => ['Πελάτης', true],
         'items'    => ['Είδη (εικόνες)', true],
         'phone'    => ['Τηλέφωνο', false],

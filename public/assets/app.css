@@ -2147,3 +2147,4 @@ body.pick-big .rinfo b,body.pick-big .rstop b{font-size:15px}
 .xm-item{display:flex;gap:10px;align-items:flex-start;width:100%;padding:9px 10px;border:0;border-radius:9px;background:transparent;text-align:left;cursor:pointer;color:var(--text)}
 .xm-item:hover{background:var(--surface-2)}.xm-item.bad svg{color:var(--bad)}
 .xm-item b{display:block;font-size:13px}.xm-item small{display:block;font-size:11.5px;color:var(--muted)}
+.hcol-findoc .c-findoc,.hcol-fifo .c-fifo{display:none}
