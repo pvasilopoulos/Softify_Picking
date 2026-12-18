@@ -2,7 +2,7 @@
 $st = ['open' => ['', 'Εκκρεμεί'], 'batched' => !empty($o['packed_at']) ? ['info', 'Συσκευάστηκε · αναμένει SoftOne'] : ['brand', 'Σε picking'], 'executed' => ['ok', 'Εκτελέστηκε'], 'closed' => ['', 'Έκλεισε στο SoftOne']][$o['status']] ?? ['', $o['status']];
 $total = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
 ?>
-<div class="card-h"><span><?= e($o['fincode']) ?></span><span class="badge <?= $st[0] ?>"><?= e($st[1]) ?></span><span class="muted num findoc-h">FINDOC <?= (int) $o['findoc'] ?></span><div class="grow"></div><button type="button" class="icon-btn" data-drawer-close aria-label="Κλείσιμο"><?= icon('x', 18) ?></button></div>
+<div class="card-h"><?= order_ids($o, true) ?><span class="badge <?= $st[0] ?>"><?= e($st[1]) ?></span><div class="grow"></div><button type="button" class="icon-btn" data-drawer-close aria-label="Κλείσιμο"><?= icon('x', 18) ?></button></div>
 <dl class="kv">
   <dt>Πελάτης</dt><dd><b><?= e($o['customer_name']) ?></b><br><span class="muted"><?= e(implode(' · ', array_filter([$o['customer_code'], $o['phone']]))) ?></span></dd>
   <?php if ($o['ship_address'] || $o['ship_city']): ?><dt>Αποστολή</dt><dd><?= e((string) $o['ship_address']) ?><br><?= e(trim($o['ship_zip'] . ' ' . $o['ship_city'])) ?></dd><?php endif; ?>

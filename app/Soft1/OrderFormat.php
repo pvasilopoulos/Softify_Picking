@@ -53,7 +53,7 @@ final class OrderFormat
             $comments = implode(' · ', array_filter(array_map(static fn($v) => trim((string) $v), [$h['Comments'] ?? '', $h['VoucherComments'] ?? ''])));
             $head = [
                 'FINDOC' => $findoc,
-                'FINCODE' => (string) self::pick($h, ['OrderNo', 'ORDERNO', 'FINCODE', 'FinCode', 'DocCode'], (string) $findoc),
+                'FINCODE' => (string) self::pick($h, ['OrderId', 'OrderID', 'ORDERID', 'OrderNo', 'ORDERNO', 'OrderNumber', 'FINCODE', 'FinCode', 'DocCode'], (string) $findoc),
                 'TRNDATE' => $h['TRNDATE'] ?? null,
                 'TRDR' => isset($h['CustomerId']) ? (int) $h['CustomerId'] : null,
                 'CUST_CODE' => $h['CustomerCode'] ?? null, 'CUST_NAME' => $h['CustomerName'] ?? null, 'EMAIL' => $h['CustomerEmail'] ?? null,

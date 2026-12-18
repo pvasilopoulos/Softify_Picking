@@ -156,3 +156,15 @@ function carrier_tag(array $o): string
     return '<span class="ctag' . ($color ? '' : ' none') . '"' . ($raw !== '' && $raw !== $name ? ' title="' . e($raw) . '"' : '') . '>'
         . '<i' . ($color ? ' style="background:' . e($color) . '"' : '') . '></i><span>' . e($name) . '</span></span>';
 }
+
+/** Αριθμός παραγγελίας (OrderId) και FINDOC μαζί· αν το SoftOne δεν στείλει OrderId, φαίνεται «—». */
+function order_ids(array $o, bool $inline = false): string
+{
+    $findoc = (int) $o['findoc'];
+    $no = (string) ($o['fincode'] ?? '');
+    $hasNo = $no !== '' && $no !== (string) $findoc;
+    return '<span class="oids' . ($inline ? ' inline' : '') . '">'
+        . '<span class="oid"><i>Order</i><b class="num">' . ($hasNo ? e($no) : '—') . '</b></span>'
+        . '<span class="fid"><i>FINDOC</i><b class="num">' . $findoc . '</b></span>'
+        . '</span>';
+}
