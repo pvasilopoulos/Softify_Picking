@@ -119,6 +119,13 @@ try {
             return ($p['MTRDOC'][0]['CCCVOUCHER'] ?? null) === 'V123';
         })());
         check('Δεύτερη εκτέλεση δεν εκδίδει νέο voucher', (int) $d->value('SELECT COUNT(*) FROM vouchers WHERE tenant_id = {T} AND findoc = ?', [$acs]) === 1);
+        $acs2 = (int) $d->value("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND courier_code = '101' AND availability = 'full' AND findoc <> ? ORDER BY findoc LIMIT 1", [$acs]);
+        if ($acs2) {
+            (new Batches())->create([$acs2]);
+            $d->run('UPDATE orders SET packed_at = ? WHERE tenant_id = {T} AND findoc = ?', [now(), $acs2]);   // συσκευάστηκε χωρίς voucher (π.χ. αποτυχία μετασχηματισμού)
+            $r2 = (new Execute())->run($acs2);
+            check('Ξανά Εκτέλεση σε συσκευασμένη χωρίς voucher → εκδίδεται το voucher', $r2['ok'] && !empty($r2['voucher']['number']) && (new \App\Services\Vouchers())->active($acs2) !== null);
+        }
         $html = \App\Core\Barcode::svg('7012345678');
         check('Code128 barcode SVG', str_contains($html, '<rect') && str_contains($html, 'viewBox'));
     } else {
@@ -568,6 +575,8 @@ try {
         && \App\Carriers\Carriers::forOrder($st0) === 'STORE' && \App\Carriers\Carriers::forOrder(['courier_code' => 'S:9', 'courier_name' => 'Μεταφορική Χ']) === null);
     check('Μεταφορέας από ShipmentId (προηγείται του CarrierId)', \App\Carriers\Carriers::forOrder(['courier_code' => '102', 'shipment_id' => '101', 'courier_name' => 'X']) === 'ACS'
         && \App\Carriers\Carriers::forOrder(['courier_code' => '99', 'shipment_id' => '102', 'courier_name' => 'X']) === 'BOXNOW' && $st0['shipment_id'] === '7');
+    check('Μεταφορέας από το όνομα όταν δεν ταιριάζει κωδικός (π.χ. «BOX NOW Α Ε» χωρίς ShipmentId)', \App\Carriers\Carriers::forOrder(['courier_code' => '4', 'shipment_id' => null, 'courier_name' => 'BOX NOW Α Ε']) === 'BOXNOW'
+        && \App\Carriers\Carriers::forOrder(['courier_code' => '77', 'courier_name' => 'Άγνωστη μεταφορική']) === null);
     check('Αριθμός παραγγελίας από OrderNo (αλλιώς FINDOC)', $o['fincode'] === '1396870' && $d->value('SELECT fincode FROM orders WHERE tenant_id = {T} AND findoc = 2314049') === '2314049');
     check("SoftOne Windows-1253 → UTF-8", \App\Soft1\HttpClient::fromGreek("\xC1\xE8\xDE\xED\xE1") === "Αθήνα");
     check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));

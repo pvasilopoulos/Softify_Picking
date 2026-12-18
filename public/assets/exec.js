@@ -233,6 +233,7 @@
         o.packed = true; o.error = null; if (r.doc && !batchMode) { o.status = 'executed'; o.doc = r.doc; }
         printAll(r.print, o);
         toast('✓ ' + o.fincode + (batchMode ? ' συσκευάστηκε' : ' → ' + r.doc));
+        if (r.warning) { toast('⚠ ' + r.warning, 'warn'); }
         var nx = firstOpen(cur);
         if (nx >= 0) { select(nx); } else { select(cur, { ok: true, msg: batchMode ? 'Όλες συσκευάστηκαν — μετασχηματισμός στο SoftOne από πάνω.' : 'Το batch ολοκληρώθηκε.' }); }
       } else { if (r.packed) { o.packed = true; } fail(o, r); }

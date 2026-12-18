@@ -1584,3 +1584,4 @@ td.ord{min-width:190px}
 .di-q{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:4px;text-align:right;justify-items:end}
 .di-q>small:last-child{grid-column:1/-1}
 .di-n{font-weight:800;font-size:16px}
+.xtoast.warn{background:#b45309;max-width:min(92vw,560px)}

@@ -96,8 +96,32 @@ final class Carriers
             && preg_match('/κατάστημα|καταστημα|store|shop|παραλαβ|pick\s*-?\s*up/iu', (string) ($o['courier_name'] ?? '') . ' ' . (string) $o['courier_code'])) {
             return 'STORE';
         }
+        // Τελευταία επιλογή: από το όνομα του μεταφορέα του SoftOne (π.χ. «BOX NOW Α Ε» χωρίς τρόπο αποστολής),
+        // μόνο για ενεργούς μεταφορείς
+        $name = mb_strtoupper((string) ($o['courier_name'] ?? ''));
+        if ($name !== '') {
+            foreach (self::NAME_HINTS as $code => $re) {
+                if (($cfg[$code]['mode'] ?? 'off') !== 'off' && preg_match($re, $name)) {
+                    return $code;
+                }
+            }
+        }
         return null;
     }
+
+    /** Αναγνώριση μεταφορέα από το όνομα του SoftOne (όταν δεν ταιριάζει κανένας κωδικός). */
+    private const NAME_HINTS = [
+        'BOXNOW' => '/BOX\s*NOW/u',
+        'ACS' => '/\bACS\b/u',
+        'ELTA' => '/ΕΛΤΑ|ELTA/u',
+        'GENIKI' => '/ΓΕΝΙΚΗ\s*ΤΑΧ|GENIKI|TAXYDROMIKI/u',
+        'SPEEDEX' => '/SPEEDEX/u',
+        'COURIERCENTER' => '/COURIER\s*CENTER/u',
+        'TAXYDEMA' => '/ΤΑΧΥΔΕΜΑ|TAXYDEMA/u',
+        'SKROUTZ' => '/SKROUTZ/u',
+        'DHL' => '/\bDHL\b/u',
+        'UPS' => '/\bUPS\b/u',
+    ];
 
     /** Ενεργοί μεταφορείς για επιλογή στην Εκτέλεση. @return list<array{code:string,name:string,color:string,mode:string}> */
     public static function enabled(): array

@@ -178,6 +178,7 @@ final class Execute
         }
         $c = $this->convert($findoc) + ['packed' => true];
         $c['voucher'] ??= $p['voucher'] ?? null;
+        $c['warning'] ??= $p['warning'] ?? null;
         $c['print'] = array_values(array_unique(array_merge($p['print'] ?? [], $c['print'] ?? [])));
         return $c;
     }
@@ -188,7 +189,12 @@ final class Execute
         $db = App::db();
         $o = $db->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]) ?? throw new \RuntimeException('Η παραγγελία δεν βρέθηκε.');
         if ($o['status'] === 'executed' || !empty($o['packed_at'])) {
-            return ['ok' => true, 'packed' => true, 'doc' => $o['erp_doc'], 'voucher' => (new Vouchers())->active($findoc), 'print' => self::printUrls($findoc, false)];
+            // Ήδη συσκευασμένη (π.χ. απέτυχε ο μετασχηματισμός ή ακυρώθηκε το voucher): εκδίδεται τώρα το voucher που λείπει
+            $v = (new Vouchers())->active($findoc);
+            if (!$v && $o['status'] !== 'executed' && (bool) App::config('app.voucher_on_execute', true) && empty($opts['skip_voucher'])) {
+                $v = (new Vouchers())->issue($findoc, (int) ($opts['parcels'] ?? 1), isset($opts['weight']) ? (float) $opts['weight'] : null, $opts['voucher'] ?? null);
+            }
+            return ['ok' => true, 'packed' => true, 'doc' => $o['erp_doc'], 'voucher' => $v, 'print' => self::printUrls($findoc, false)];
         }
         if (!in_array($o['status'], ['open', 'batched'], true)) {
             throw new \RuntimeException('Η παραγγελία δεν είναι εκκρεμής.');
@@ -224,7 +230,12 @@ final class Execute
             $db->update('orders', ['packed_at' => now(), 'picked_at' => $o['picked_at'] ?: now()], 'findoc = ?', [$findoc]);
         });
         event('pack', (string) $findoc, ['voucher' => $voucher['number'] ?? null]);
-        return ['ok' => true, 'packed' => true, 'voucher' => $voucher, 'print' => self::printUrls($findoc, false)];
+        $warn = null;
+        if (!$voucher && (bool) App::config('app.voucher_on_execute', true) && empty($opts['skip_voucher']) && \App\Carriers\Carriers::forOrder($o) === null
+            && trim((string) ($o['courier_code'] ?? '') . ($o['courier_name'] ?? '')) !== '') {
+            $warn = 'Δεν εκδόθηκε voucher: ο μεταφορέας «' . trim((string) ($o['courier_name'] ?: $o['courier_code'])) . '» δεν αντιστοιχεί σε ενεργό μεταφορέα (Ρυθμίσεις → Μεταφορείς → κωδικοί SoftOne).';
+        }
+        return ['ok' => true, 'packed' => true, 'voucher' => $voucher, 'warning' => $warn, 'print' => self::printUrls($findoc, false)];
     }
 
     /** «Αποστολή στο SoftOne» από την οθόνη: μετασχηματισμός τώρα, ανεξάρτητα από τη ρύθμιση· voucher μόνο αν έχει ήδη εκδοθεί. */
@@ -233,6 +244,7 @@ final class Execute
         $p = $this->pack($findoc, ['skip_voucher' => true]);
         $c = $this->convert($findoc) + ['packed' => true];
         $c['voucher'] ??= $p['voucher'] ?? null;
+        $c['warning'] ??= $p['warning'] ?? null;
         return $c;
     }
 
