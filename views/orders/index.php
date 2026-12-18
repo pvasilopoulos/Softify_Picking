@@ -109,11 +109,11 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
             <tr data-findoc="<?= (int) $o['findoc'] ?>">
               <?php if ($canBatch): ?><td onclick="event.stopPropagation()"><input type="checkbox" name="ids[]" value="<?= (int) $o['findoc'] ?>" form="batchForm" aria-label="Επιλογή <?= e($o['fincode']) ?>"></td><?php endif; ?>
               <?php $hasNo = (string) $o['fincode'] !== '' && (string) $o['fincode'] !== (string) $o['findoc']; ?>
-              <td class="ord"><div class="ord-top"><b class="ord-no num"><?= $hasNo ? e($o['fincode']) : (int) $o['findoc'] ?></b><?php if ($hasNo): ?><span class="fid-chip num" title="FINDOC SoftOne">FINDOC <?= (int) $o['findoc'] ?></span><?php endif; ?><?= $o['priority'] ? '<span class="prio">● Επείγον</span>' : '' ?></div>
+              <td class="ord"><div class="ord-top"><b class="ord-no num"<?= cp_attr($hasNo ? $o['fincode'] : (string) $o['findoc'], 'Αριθμός παραγγελίας') ?>><?= $hasNo ? e($o['fincode']) : (int) $o['findoc'] ?></b><?php if ($hasNo): ?><span class="fid-chip num" title="FINDOC SoftOne">FINDOC <?= (int) $o['findoc'] ?></span><?php endif; ?><?= $o['priority'] ? '<span class="prio">● Επείγον</span>' : '' ?></div>
                 <div class="ord-meta"><span title="<?= e(dt($o['trndate'], 'd/m/Y H:i')) ?>"><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?></span><?= $o['fifo_rank'] ? '<span class="fifo" title="Σειρά κατανομής αποθέματος">FIFO ' . (int) $o['fifo_rank'] . '</span>' : '' ?></div></td>
-              <td class="c-customer"><div class="cust-cell"><span class="cav" style="--h:<?= crc32((string) $o['customer_name']) % 360 ?>"><?= e(mb_strtoupper(mb_substr(trim((string) $o['customer_name']), 0, 1)) ?: '?') ?></span><div class="cust"><b><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([in_array('city', $cols, true) ? null : $o['ship_city'], in_array('payment', $cols, true) ? null : $o['payment_name']]))) ?></small></div></div></td>
-              <td class="c-phone num nowrap"><?= e((string) $o['phone']) ?></td>
-              <td class="c-email muted"><?= e((string) $o['email']) ?></td>
+              <td class="c-customer"><div class="cust-cell"><span class="cav" style="--h:<?= crc32((string) $o['customer_name']) % 360 ?>"><?= e(mb_strtoupper(mb_substr(trim((string) $o['customer_name']), 0, 1)) ?: '?') ?></span><div class="cust"><b<?= cp_attr($o['customer_name'], 'Πελάτης') ?>><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([in_array('city', $cols, true) ? null : $o['ship_city'], in_array('payment', $cols, true) ? null : $o['payment_name']]))) ?></small></div></div></td>
+              <td class="c-phone num nowrap"><span<?= cp_attr($o['phone'], 'Τηλέφωνο') ?>><?= e((string) $o['phone']) ?></span></td>
+              <td class="c-email muted"><span<?= cp_attr($o['email'], 'Email') ?>><?= e((string) $o['email']) ?></span></td>
               <td class="c-address"><?= e((string) $o['ship_address']) ?></td>
               <td class="c-city"><?= e((string) $o['ship_city']) ?></td>
               <td class="c-zip num"><?= e((string) $o['ship_zip']) ?></td>

@@ -158,14 +158,21 @@ function carrier_tag(array $o): string
 }
 
 /** Αριθμός παραγγελίας (OrderId) και FINDOC μαζί· αν το SoftOne δεν στείλει OrderId, φαίνεται «—». */
+/** Γρήγορη αντιγραφή με κλικ: χαρακτηριστικά για στοιχείο με τιμή $v (ετικέτα για το μήνυμα). */
+function cp_attr(?string $v, string $label = ''): string
+{
+    $v = trim((string) $v);
+    return $v === '' ? '' : ' data-cp="' . e($v) . '" data-cp-label="' . e($label) . '" title="Κλικ για αντιγραφή' . ($label !== '' ? ': ' . e($label) : '') . '"';
+}
+
 function order_ids(array $o, bool $inline = false): string
 {
     $findoc = (int) $o['findoc'];
     $no = (string) ($o['fincode'] ?? '');
     $hasNo = $no !== '' && $no !== (string) $findoc;
     return '<span class="oids' . ($inline ? ' inline' : '') . '">'
-        . '<span class="oid"><i>Order</i><b class="num">' . ($hasNo ? e($no) : '—') . '</b></span>'
-        . '<span class="fid"><i>FINDOC</i><b class="num">' . $findoc . '</b></span>'
+        . '<span class="oid"><i>Order</i><b class="num"' . ($hasNo ? cp_attr($no, 'Αριθμός παραγγελίας') : '') . '>' . ($hasNo ? e($no) : '—') . '</b></span>'
+        . '<span class="fid"><i>FINDOC</i><b class="num"' . cp_attr((string) $findoc, 'FINDOC') . '>' . $findoc . '</b></span>'
         . '</span>';
 }
 /** Επιλογή στηλών (αποθηκεύεται ανά χρήστη): $which 'orders' ή 'lines', $all κλειδί → [ετικέτα, προεπιλογή]. */

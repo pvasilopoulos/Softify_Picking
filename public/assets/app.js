@@ -633,3 +633,32 @@ document.addEventListener('click', function (e) {
     if (document.activeElement === input) { e.preventDefault(); clearTimeout(timer); last = null; run(); }
   });
 })();
+
+/* Γρήγορη αντιγραφή: κλικ σε στοιχείο με data-cp (αριθμός παραγγελίας, SKU, barcode, πελάτης, τηλέφωνο…) */
+(function () {
+  var toast;
+  function show(msg) {
+    if (!toast) { toast = document.createElement('div'); toast.className = 'cp-toast'; document.body.appendChild(toast); }
+    toast.textContent = msg; toast.classList.add('on');
+    clearTimeout(toast._t); toast._t = setTimeout(function () { toast.classList.remove('on'); }, 1400);
+  }
+  function copy(text) {
+    if (navigator.clipboard && window.isSecureContext) { return navigator.clipboard.writeText(text); }
+    return new Promise(function (ok, fail) {
+      var t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+      document.body.appendChild(t); t.select();
+      try { document.execCommand('copy') ? ok() : fail(); } catch (e) { fail(e); } finally { t.remove(); }
+    });
+  }
+  // capture: πριν ανοίξει η παραγγελία από το κλικ στη γραμμή
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-cp]'); if (!el) { return; }
+    if (window.getSelection && String(window.getSelection()).length > 0) { return; } // ο χρήστης επιλέγει κείμενο
+    e.preventDefault(); e.stopPropagation();
+    var v = el.getAttribute('data-cp'), label = el.getAttribute('data-cp-label');
+    copy(v).then(function () {
+      el.classList.add('cp-done'); setTimeout(function () { el.classList.remove('cp-done'); }, 900);
+      show('✓ Αντιγράφηκε' + (label ? ' ' + label.toLowerCase() : '') + ': ' + (v.length > 40 ? v.slice(0, 40) + '…' : v));
+    }, function () { show('Η αντιγραφή δεν επιτράπηκε από τον browser'); });
+  }, true);
+})();
