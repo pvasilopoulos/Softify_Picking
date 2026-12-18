@@ -593,34 +593,56 @@ document.addEventListener('change', function (e) {
   });
 })();
 
-/* ---------- Picking: λίστα batches (φίλτρο κατάστασης, αναζήτηση, ταξινόμηση) ---------- */
+/* ---------- Λίστες batches (Picking / Εκτέλεση): κατάσταση, αναζήτηση (και παραγγελίας), φίλτρα, ταξινόμηση ---------- */
 (function () {
   var list = document.querySelector('[data-blist]'); if (!list) { return; }
   var rowsBox = list.querySelector('.bl-rows'), none = list.querySelector('[data-bnone]');
   var search = list.querySelector('[data-bsearch]'), sortSel = list.querySelector('[data-bsort]');
-  var saved = {}; try { saved = JSON.parse(localStorage.getItem('mys.blist') || '{}'); } catch (e) {}
-  var state = { f: saved.f || 'all', s: saved.s || 'new' };
+  var bys = [].slice.call(list.querySelectorAll('[data-bby]'));
+  var skey = 'mys.blist.' + (list.getAttribute('data-blist') || 'pick');
+  var saved = {}; try { saved = JSON.parse(localStorage.getItem(skey) || '{}'); } catch (e) {}
+  var state = { f: saved.f || 'all', s: saved.s || '-bid', by: saved.by || {} };
+  if (sortSel && !sortSel.querySelector('option[value="' + state.s + '"]')) { state.s = sortSel.options[0].value; }
+  bys.forEach(function (s) { var v = state.by[s.dataset.bby]; if (v && s.querySelector('option[value="' + v.replace(/"/g, '') + '"]')) { s.value = v; } });
   function apply() {
     var q = (search && search.value || '').trim().toLowerCase();
     var rows = [].slice.call(rowsBox.querySelectorAll('.batch-row')), shown = 0;
-    var key = { 'new': function (r) { return -+r.dataset.bid; }, old: function (r) { return +r.dataset.bid; }, pct: function (r) { return -+r.dataset.pct; },
-      'pct-asc': function (r) { return +r.dataset.pct; }, size: function (r) { return -+r.dataset.qty; } }[state.s] || function (r) { return -+r.dataset.bid; };
-    rows.sort(function (a, b) { return key(a) - key(b); }).forEach(function (r) {
+    var desc = state.s.charAt(0) === '-', attr = state.s.replace(/^-/, '');
+    rows.sort(function (a, b) { var x = +a.dataset[attr] || 0, y = +b.dataset[attr] || 0; return desc ? y - x : x - y; });
+    rows.forEach(function (r) {
       var ok = (state.f === 'all' || r.dataset.bstate === state.f) && (!q || r.dataset.text.indexOf(q) >= 0);
+      bys.forEach(function (s) { if (ok && s.value) { ok = (' ' + (r.dataset[s.dataset.bby] || '') + ' ').indexOf(' ' + s.value + ' ') >= 0; } });
       r.hidden = !ok; if (ok) { shown++; } rowsBox.appendChild(r);
+      // Ποια παραγγελία / πελάτης ταίριαξε (όταν η αναζήτηση δεν είναι ο κωδικός του batch)
+      var m = r.querySelector('.bm-match');
+      if (m) {
+        var hit = '';
+        if (ok && q.length >= 3) { var code = (r.querySelector('.bm-top b') || {}).textContent || ''; if (code.toLowerCase().indexOf(q) < 0) { hit = q; } }
+        m.hidden = !hit; m.textContent = hit ? '🔎 περιέχει «' + hit + '»' : '';
+      }
     });
     none.hidden = shown > 0 || !rows.length;
     list.querySelectorAll('[data-bfilter]').forEach(function (c) { c.classList.toggle('on', c.dataset.bfilter === state.f); });
+    bys.forEach(function (s) { s.closest('.fsel').classList.toggle('on', !!s.value); state.by[s.dataset.bby] = s.value; });
     if (sortSel) { sortSel.value = state.s; }
-    try { localStorage.setItem('mys.blist', JSON.stringify(state)); } catch (e) {}
+    try { localStorage.setItem(skey, JSON.stringify(state)); } catch (e) {}
   }
-  list.addEventListener('click', function (e) { var c = e.target.closest('[data-bfilter]'); if (c) { state.f = c.dataset.bfilter; apply(); } });
-  if (search) { search.addEventListener('input', apply); }
+  list.addEventListener('click', function (e) { var c = e.target.closest('[data-bfilter]'); if (c && !c.disabled) { state.f = c.dataset.bfilter; apply(); } });
+  if (search) {
+    search.addEventListener('input', apply);
+    search.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { search.value = ''; apply(); search.blur(); }
+      if (e.key === 'Enter') { var first = rowsBox.querySelector('.batch-row:not([hidden]) .batch-head'); if (first) { location.href = first.href; } }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); search.focus(); search.select(); }
+    });
+  }
+  bys.forEach(function (s) { s.addEventListener('change', apply); });
   if (sortSel) { sortSel.addEventListener('change', function () { state.s = sortSel.value; apply(); }); }
   if (!list.querySelector('[data-bfilter="' + state.f + '"]:not([disabled])')) { state.f = 'all'; }
   apply();
 })();
-
 /* Εμφάνιση εταιρείας: ζωντανή προεπισκόπηση + επιλογέας χρώματος */
 document.addEventListener('input', function (e) {
   var t = e.target, box = t.closest('.brand-form'); if (!box) { return; }

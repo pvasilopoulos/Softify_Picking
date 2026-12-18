@@ -37,7 +37,21 @@ final class PickingController
             unset($d['snapshot']);
         }
         unset($d);
-        return view('picking/index', ['title' => 'Picking', 'nav' => 'picking', 'batches' => $batches, 'deleted' => $deleted]);
+        // Αναζήτηση και με αριθμό παραγγελίας / πελάτη: κείμενο ανά batch
+        if ($batches) {
+            $ids = array_map(static fn($b) => (int) $b['id'], $batches);
+            $txt = [];
+            foreach (App::db()->all("SELECT batch_id, fincode, customer_name FROM orders WHERE tenant_id = {T} AND status = 'batched' AND batch_id IN (" . \App\Core\Db::in($ids) . ')', $ids) as $o) {
+                $txt[(int) $o['batch_id']] = ($txt[(int) $o['batch_id']] ?? '') . ' ' . $o['fincode'] . ' ' . $o['customer_name'];
+            }
+            foreach ($batches as &$b) {
+                $b['text'] = $txt[(int) $b['id']] ?? '';
+            }
+            unset($b);
+        }
+        $days = \App\Services\UserStats::days(input('days', 1));
+        return view('picking/index', ['title' => 'Picking', 'nav' => 'picking', 'batches' => $batches, 'deleted' => $deleted, 'days' => $days,
+            'ustats' => can('batches.view_all') ? \App\Services\UserStats::period($days) : []]);
     }
 
     public function delete(string $id): never

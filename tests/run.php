@@ -338,6 +338,11 @@ try {
         check("Picking list ομαδοποίηση: $g", str_contains($html, 'Picking list') && ($g === 'bin' ? $grp === 0 : $grp > 0));
     }
     unset($_GET['group']);
+    $us = \App\Services\UserStats::period(30);
+    $exHtml = (new \App\Controllers\ExecuteController())->index();
+    $pkHtml = (new \App\Controllers\PickingController())->index();
+    check('Εκτέλεση/Picking: λίστες με φίλτρα, αναζήτηση παραγγελίας και απόδοση χρηστών', is_array($us) && str_contains($exHtml, 'data-blist="exec"')
+        && str_contains($pkHtml, 'data-blist="pick"') && preg_match('/data-text="[^"]*\\d{5,}/u', $exHtml . $pkHtml) === 1);
     \App\Core\Settings::set('app.picklist', \App\Services\PickList::fromInput(['pl_title' => 'Φύλλο συλλογής', 'pl_group' => 'none', 'pl_sort' => 'code',
         'pl_columns' => ['item', 'code', 'qty', 'evil'], 'pl_tote_columns' => ['order'], 'pl_signatures' => '1', 'pl_orientation' => 'landscape', 'pl_footer' => '<b>x</b>']));
     $html = (new \App\Controllers\PickingController())->printList((string) $bl['id']);

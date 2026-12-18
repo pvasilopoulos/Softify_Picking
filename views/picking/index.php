@@ -4,15 +4,19 @@
 $tQty = array_sum(array_map(static fn($b) => (float) $b['qty'], $batches));
 $tDone = array_sum(array_map(static fn($b) => (float) $b['done'], $batches));
 $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
+$tShort = array_sum(array_map(static fn($b) => (float) $b['shorts'], $batches));
+$pickers = array_unique(array_filter(array_map(static fn($b) => (string) $b['user_name'], $batches)));
+sort($pickers);
 ?>
 <div class="content">
   <?= partial('partials/flashes') ?>
   <?php if ($batches): ?>
-  <div class="kpis kpis-ic">
+  <div class="kpis kpis-ic kpis-5">
     <div class="kpi"><span class="kpi-ic"><?= icon('scan', 18) ?></span><div><small>Ανοιχτά batches</small><b class="num"><?= count($batches) ?></b></div></div>
     <div class="kpi"><span class="kpi-ic"><?= icon('orders', 18) ?></span><div><small>Παραγγελίες σε picking</small><b class="num"><?= $tOrd ?></b></div></div>
     <div class="kpi"><span class="kpi-ic"><?= icon('box', 18) ?></span><div><small>Τεμάχια συλλεγμένα</small><b class="num"><?= qty($tDone) ?></b> <span class="muted num">/ <?= qty($tQty) ?></span></div></div>
     <div class="kpi ok"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Συνολική πρόοδος</small><b class="num"><?= $tQty > 0 ? round(100 * $tDone / $tQty) : 0 ?>%</b></div></div>
+    <div class="kpi <?= $tShort > 0 ? 'bad' : '' ?>"><span class="kpi-ic"><?= icon('alert', 18) ?></span><div><small>Ελλείψεις</small><b class="num"><?= qty($tShort) ?></b> <span class="muted num">τεμ.</span></div></div>
   </div>
   <?php endif; ?>
   <?php
@@ -22,7 +26,7 @@ $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
   $cnt = ['all' => count($batches), 'new' => 0, 'progress' => 0, 'ready' => 0];
   foreach ($batches as $b) { $cnt[$stOf($b)]++; }
   ?>
-  <div class="card list-card" data-blist>
+  <div class="card list-card" data-blist="pick">
     <?php if ($batches): ?>
       <div class="card-h"><?= icon('batch', 16) ?><div class="h-t"><b>Batches προς συλλογή</b><small>Πατήστε ένα batch για να ξεκινήσετε με τον scanner</small></div></div>
       <div class="bl-tools">
@@ -32,10 +36,11 @@ $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
           <?php endforeach; ?>
         </div>
         <div class="grow"></div>
-        <label class="search sm"><?= icon('search', 15) ?><input class="input" data-bsearch placeholder="Κωδικός ή χρήστης"></label>
+        <label class="search sm"><?= icon('search', 15) ?><input class="input" data-bsearch placeholder="Batch, παραγγελία, πελάτης…  ( / )"></label>
+        <?php if (count($pickers) > 1 || ($pickers && count($batches) > count(array_filter($batches, static fn($b) => $b['user_name'])))): ?><label class="fsel"><span>Picker</span><select data-bby="user"><option value="">Όλοι</option><?php foreach ($pickers as $pn): ?><option value="<?= e(mb_strtolower($pn)) ?>"><?= e($pn) ?></option><?php endforeach; ?><option value="-">Χωρίς picker</option></select></label><?php endif; ?>
         <label class="fsel"><span>Ταξινόμηση</span><select data-bsort>
-          <option value="new">Νεότερα πρώτα</option><option value="old">Παλαιότερα πρώτα</option>
-          <option value="pct">Πρόοδος ↓</option><option value="pct-asc">Πρόοδος ↑</option><option value="size">Περισσότερα τεμάχια</option>
+          <option value="-bid">Νεότερα πρώτα</option><option value="bid">Παλαιότερα πρώτα</option>
+          <option value="-pct">Πρόοδος ↓</option><option value="pct">Πρόοδος ↑</option><option value="-qty">Περισσότερα τεμάχια</option><option value="-left">Περισσότερα που απομένουν</option>
         </select></label>
       </div>
     <?php endif; ?>
@@ -43,11 +48,11 @@ $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
     <div class="bl-rows">
     <?php foreach ($batches as $b): $pct = $b['qty'] > 0 ? (int) floor(100 * $b['done'] / $b['qty']) : 0; $sh = (float) $b['shorts']; $okPct = $b['qty'] > 0 ? 100 * ($b['done'] - $sh) / $b['qty'] : 0; $shPct = $b['qty'] > 0 ? 100 * $sh / $b['qty'] : 0;
       $bs = $stOf($b); [$bl, $bt] = $stMeta[$bs]; ?>
-      <div class="batch-row st-<?= $bs ?>" data-bstate="<?= $bs ?>" data-bid="<?= (int) $b['id'] ?>" data-pct="<?= $pct ?>" data-qty="<?= (float) $b['qty'] ?>" data-text="<?= e(mb_strtolower($b['code'] . ' ' . ($b['user_name'] ?? ''))) ?>">
+      <div class="batch-row st-<?= $bs ?>" data-bstate="<?= $bs ?>" data-bid="<?= (int) $b['id'] ?>" data-pct="<?= $pct ?>" data-qty="<?= (float) $b['qty'] ?>" data-left="<?= (float) $b['qty'] - (float) $b['done'] ?>" data-user="<?= e($b['user_name'] ? mb_strtolower($b['user_name']) : '-') ?>" data-text="<?= e(mb_strtolower($b['code'] . ' ' . ($b['user_name'] ?? '') . ' ' . ($b['text'] ?? ''))) ?>">
         <a class="batch-head" href="/pick/<?= (int) $b['id'] ?>">
           <span class="ring" style="--p:<?= $pct ?>;--c:var(--<?= $bt ?>)"><b class="num"><?= $pct ?>%</b></span>
           <div class="batch-meta">
-            <div class="bm-top"><b class="mono"><?= e($b['code']) ?></b><span class="badge <?= $bt ?>"><span class="dot"></span><?= $bl ?></span><?php if ($sh > 0): ?><span class="badge bad" title="Τεμάχια σε έλλειψη"><?= icon('alert', 12) ?> <?= qty($sh) ?> έλλειψη</span><?php endif; ?></div>
+            <div class="bm-top"><b class="mono"><?= e($b['code']) ?></b><span class="badge <?= $bt ?>"><span class="dot"></span><?= $bl ?></span><?php if ($sh > 0): ?><span class="badge bad" title="Τεμάχια σε έλλειψη"><?= icon('alert', 12) ?> <?= qty($sh) ?> έλλειψη</span><?php endif; ?><?php if ($bs !== 'ready' && strtotime((string) $b['created_at']) < time() - 86400): ?><span class="badge warn" title="Ανοιχτό πάνω από 24 ώρες"><?= icon('clock', 12) ?> παλιό</span><?php endif; ?><span class="bm-match" hidden></span></div>
             <div class="bm-facts">
               <span><?= icon('user', 13) ?> <?= e($b['user_name'] ?: 'Χωρίς picker') ?></span>
               <span><?= icon('orders', 13) ?> <?= (int) $b['n_orders'] ?> παραγγ.</span>
@@ -60,6 +65,7 @@ $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
           <span class="btn <?= $bs === 'ready' ? 'ok-btn' : 'primary' ?> sm bl-go"><?= $bs === 'ready' ? icon('check', 14) . ' Ολοκλήρωση' : ($bs === 'progress' ? 'Συνέχεια' : 'Έναρξη') ?> →</span>
         </a>
         <div class="batch-actions">
+          <?php if ($bs === 'ready' && can('execute.run')): ?><a class="btn ghost sm" href="/execute/batch/<?= (int) $b['id'] ?>" title="Εκτέλεση batch"><?= icon('play', 15) ?></a><?php endif; ?>
           <a class="btn ghost sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank" title="Picking list"><?= icon('printer', 15) ?></a>
           <?php if (can('batches.delete')): ?>
             <form method="post" action="/pick/<?= (int) $b['id'] ?>/delete" onsubmit="return confirm('Διαγραφή του picking <?= e($b['code']) ?>; Οι <?= (int) $b['n_orders'] ?> παραγγελίες επιστρέφουν στις εκκρεμείς.<?= can('batches.restore') ? ' Μπορεί να επανέλθει αργότερα.' : '' ?>')"><?= csrf_field() ?>
@@ -71,6 +77,7 @@ $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
     </div>
     <div class="empty" data-bnone hidden><?= icon('search', 30) ?><div>Κανένα batch με αυτά τα κριτήρια.</div></div>
   </div>
+  <?php if (can('batches.view_all')): ?><div style="margin-top:16px"><?= partial('partials/user_stats', ['ustats' => $ustats, 'days' => $days, 'base' => '/pick']) ?></div><?php endif; ?>
   <?php if ($deleted): ?>
   <div class="card" style="margin-top:16px">
     <div class="card-h"><?= icon('trash', 16) ?> Διαγραμμένα <span class="muted" style="font-weight:400">· τελευταίες 30 ημέρες</span></div>
