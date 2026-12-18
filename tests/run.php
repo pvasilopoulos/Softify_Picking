@@ -484,6 +484,16 @@ try {
     check('Σύνδεσμος εγκατάστασης QZ: έγκυρος / πλαστός', \App\Services\Workstations::setupTokenValid($tok) && !\App\Services\Workstations::setupTokenValid('9999999999.abc') && str_contains(\App\Services\Workstations::setupCmd('http://srv'), '/qz/setup/' . $tok . '.ps1'));
     unset($_COOKIE['ws'], $_SERVER['REMOTE_ADDR']);
     $d->run('DELETE FROM workstations WHERE tenant_id = {T}');
+    echo "▶ Payload μετασχηματισμού\n";
+    $po = ['findoc' => 777, 'fincode' => 'ΠΑΡ7', 'trdr' => 55, 'customer_name' => 'Πελάτης', 'phone' => '690', 'ship_city' => 'Αθήνα', 'picked_at' => null, 'batch_id' => null, 'cod_amount' => 12.5];
+    $pl = [['mtrl' => 9, 'erp_mtrl' => 5, 'mtrlines' => 3, 'linenum' => 1, 'qty_open' => 2, 'qty_alloc' => 2, 'qty_ordered' => 2, 'price' => 19.9, 'item_code' => 'SKU-1', 'barcode' => '5200', 'item_name' => 'Φόρεμα', 'color' => 'Μαύρο', 'size' => 'M'],
+           ['mtrl' => 10, 'erp_mtrl' => 6, 'mtrlines' => 4, 'qty_open' => 0, 'qty_alloc' => 0, 'price' => 5]];
+    $pd = (new \App\Services\Execute())->payload($po, $pl, ['number' => 'V1', 'parcels' => 2, 'weight' => 1.5, 'parcel_list' => ['V1', 'V2']]);
+    $il = $pd['ITELINES'][0] ?? [];
+    $sd = \App\Soft1\HttpClient::standardData($pd);
+    check('ITELINES με PRICE/SKU/BARCODE, ενότητα SOFTIFY· το τυπικό setData μόνο με πεδία SoftOne', count($pd['ITELINES']) === 1 && $il['MTRL'] === 5 && $il['PRICE'] == 19.9 && $il['LINEVAL'] == 39.8 && $il['SKU'] === 'SKU-1' && $il['BARCODE'] === '5200'
+        && $pd['SOFTIFY']['SHIPPING']['VOUCHERS'] === ['V1', 'V2'] && $pd['SOFTIFY']['TOTALS']['VALUE'] == 39.8 && $pd['SOFTIFY']['CUSTOMER']['PHONE'] === '690'
+        && !isset($sd['SOFTIFY']) && array_keys($sd['ITELINES'][0]) === ['MTRL', 'QTY1', 'FINDOCS', 'MTRLINESS']);
     echo "▶ Εικόνες ειδών από binary του SoftOne\n";
     $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
     $raw = base64_decode($png);

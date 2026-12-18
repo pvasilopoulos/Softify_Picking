@@ -57,6 +57,17 @@ final class HttpClient implements Client
         return $r['rows'] ?? [];
     }
 
+    /** Για το τυπικό setData: χωρίς την ενότητα SOFTIFY και, στις γραμμές, μόνο τα πεδία του SoftOne (άγνωστα πεδία το SoftOne τα απορρίπτει). */
+    public static function standardData(array $data): array
+    {
+        unset($data['SOFTIFY']);
+        if (isset($data['ITELINES']) && is_array($data['ITELINES'])) {
+            $keep = array_flip(['MTRL', 'QTY1', 'FINDOCS', 'MTRLINESS']);
+            $data['ITELINES'] = array_map(static fn($l) => array_intersect_key((array) $l, $keep), $data['ITELINES']);
+        }
+        return $data;
+    }
+
     public function setData(string $object, array $data, ?string $key = null): array
     {
         if ($this->api() === 'custom') {
@@ -65,7 +76,7 @@ final class HttpClient implements Client
             $r = $this->custom('convert', ['OBJECT' => $object, 'FINDOC' => $src, 'data' => $data], true);
             return ['id' => (string) ($r['id'] ?? $r['FINDOC'] ?? ''), 'fincode' => (string) ($r['fincode'] ?? $r['FINCODE'] ?? $r['data']['FINCODE'] ?? '')];
         }
-        $req = ['service' => 'setData', 'OBJECT' => $object, 'data' => $data];
+        $req = ['service' => 'setData', 'OBJECT' => $object, 'data' => self::standardData($data)];
         if ($key !== null) {
             $req['KEY'] = $key;
         }

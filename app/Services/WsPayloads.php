@@ -72,7 +72,7 @@ final class WsPayloads
                 'request' => ['service' => 'SqlData', 'SqlName' => (string) $c('pending_sql'), 'param1' => $company] + $sess,
                 'response' => ['success' => true, 'rows' => [['FINDOC' => 12345, 'FINCODE' => 'ΠΑΡ0001', '…' => '…']]], 'note' => '', 'configured' => $c('pending_sql') !== ''];
             $out[] = ['key' => 'setData', 'title' => 'Μετασχηματισμός (setData)', 'when' => 'Στην εκτέλεση παραγγελίας', 'method' => 'POST', 'url' => $base,
-                'request' => ['service' => 'setData', 'OBJECT' => (string) (((array) $c('execute', []))['object'] ?? 'SALDOC'), 'data' => $sample['data']] + $sess,
+                'request' => ['service' => 'setData', 'OBJECT' => (string) (((array) $c('execute', []))['object'] ?? 'SALDOC'), 'data' => \App\Soft1\HttpClient::standardData($sample['data'])] + $sess,
                 'response' => ['success' => true, 'id' => 67890, 'data' => ['FINCODE' => 'ΤΔΑ0001']], 'note' => $sample['real'] ? 'Από την παραγγελία ' . $sample['fincode'] . '.' : 'Ενδεικτικό παράδειγμα.', 'configured' => true];
         }
 

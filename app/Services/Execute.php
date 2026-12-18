@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\App;
+use App\Core\Auth;
 use App\Core\Db;
 use App\Soft1\Soft1Exception;
 
@@ -58,16 +59,86 @@ final class Execute
     {
         $cfg = (array) App::config('soft1.execute');
         $items = [];
+        $tot = ['LINES' => 0, 'QTY' => 0.0, 'VALUE' => 0.0, 'ORDERED' => 0.0, 'SHORT' => 0.0];
         foreach ($lines as $l) {
             $q = self::qty($o, $l);
             if ($q <= 0) {
                 continue;
             }
-            $items[] = ['MTRL' => (int) ($l['erp_mtrl'] ?? 0 ?: $l['mtrl']), 'QTY1' => $q, 'FINDOCS' => (int) $o['findoc'], 'MTRLINESS' => (int) $l['mtrlines']];
+            $price = round((float) ($l['price'] ?? 0), 4);
+            $val = round($price * $q, 2);
+            $short = max(0.0, (float) ($l['qty_open'] ?? 0) - $q);
+            $tot['LINES']++;
+            $tot['QTY'] += $q;
+            $tot['VALUE'] += $val;
+            $tot['ORDERED'] += (float) ($l['qty_ordered'] ?? $l['qty_open'] ?? 0);
+            $tot['SHORT'] += $short;
+            $img = $l['image_url'] ?? null;
+            // Πεδία SoftOne (MTRL, QTY1, FINDOCS, MTRLINESS) και πλήρη στοιχεία της γραμμής για το custom web service
+            $items[] = [
+                'MTRL'       => (int) ($l['erp_mtrl'] ?? 0 ?: $l['mtrl']),
+                'QTY1'       => $q,
+                'FINDOCS'    => (int) $o['findoc'],
+                'MTRLINESS'  => (int) $l['mtrlines'],
+                'LINENUM'    => (int) ($l['linenum'] ?? 0),
+                'PRICE'      => $price,
+                'LINEVAL'    => $val,
+                'SKU'        => (string) ($l['item_code'] ?? ''),
+                'BARCODE'    => (string) ($l['barcode'] ?? ''),
+                'CODE'       => (string) (($l['model_code'] ?? '') ?: ($l['item_code'] ?? '')),
+                'NAME'       => (string) ($l['item_name'] ?? ''),
+                'COLOR'      => (string) ($l['color'] ?? ''),
+                'SIZE'       => (string) ($l['size'] ?? ''),
+                'CATEGORY'   => (string) ($l['category'] ?? ''),
+                'BIN'        => (string) ($l['bin'] ?? ''),
+                'MTRDIM1'    => (int) ($l['dim1'] ?? 0),
+                'MTRDIM2'    => (int) ($l['dim2'] ?? 0),
+                'MTRDIM3'    => (int) ($l['dim3'] ?? 0),
+                'QTY_ORDERED' => (float) ($l['qty_ordered'] ?? 0),
+                'QTY_OPEN'   => (float) ($l['qty_open'] ?? 0),
+                'QTY_PICKED' => (float) ($l['qty_picked'] ?? 0),
+                'QTY_CHECKED' => (float) ($l['qty_checked'] ?? 0),
+                'QTY_SHORT'  => $short,
+                'IMAGE_URL'  => is_string($img) && $img !== '' ? $img : null,
+            ];
         }
+        $batch = !empty($o['batch_id'])
+            ? App::db()->one('SELECT b.code, u.name AS picker FROM batches b LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id WHERE b.tenant_id = {T} AND b.id = ?', [(int) $o['batch_id']])
+            : null;
+        $user = Auth::user();
         $data = [
             'SALDOC'   => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => (int) $o['trdr'], 'COMMENTS' => 'Softify Picking · ' . $o['fincode']], (array) ($cfg['header'] ?? []))],
             'ITELINES' => $items,
+            // Πλήρη στοιχεία παραγγελίας / αποστολής / picking (για το custom web service· δεν στέλνονται στο τυπικό setData)
+            'SOFTIFY'  => [
+                'ORDER'    => [
+                    'FINDOC' => (int) $o['findoc'], 'FINCODE' => (string) $o['fincode'], 'SERIES' => (int) ($o['series'] ?? 0),
+                    'TRNDATE' => (string) ($o['trndate'] ?? ''), 'PRIORITY' => (bool) ($o['priority'] ?? false),
+                    'PAYMENT' => (string) ($o['payment_name'] ?? ''), 'COMMENTS' => (string) ($o['comments'] ?? ''),
+                    'TOTAL' => round((float) ($o['total'] ?? 0), 2),
+                ],
+                'CUSTOMER' => [
+                    'TRDR' => (int) $o['trdr'], 'CODE' => (string) ($o['customer_code'] ?? ''), 'NAME' => (string) ($o['customer_name'] ?? ''),
+                    'PHONE' => (string) ($o['phone'] ?? ''), 'EMAIL' => (string) ($o['email'] ?? ''),
+                ],
+                'SHIPPING' => [
+                    'ADDRESS' => (string) ($o['ship_address'] ?? ''), 'CITY' => (string) ($o['ship_city'] ?? ''), 'ZIP' => (string) ($o['ship_zip'] ?? ''),
+                    'CARRIER' => (string) (($o['carrier'] ?? '') ?: ($voucher['carrier'] ?? '')), 'COURIER_CODE' => (string) ($o['courier_code'] ?? ''),
+                    'COURIER_NAME' => (string) ($o['courier_name'] ?? ''), 'SHIPMENT_ID' => (string) ($o['shipment_id'] ?? ''),
+                    'LOCKER_ID' => (string) ($o['locker_id'] ?? ''), 'COD_AMOUNT' => round((float) ($o['cod_amount'] ?? 0), 2),
+                    'PARCELS' => (int) ($voucher['parcels'] ?? $o['parcels'] ?? 1),
+                    'WEIGHT' => isset($voucher['weight']) ? (float) $voucher['weight'] : null,
+                    'VOUCHER' => (string) (($voucher['number'] ?? '') ?: ($o['voucher'] ?? '')),
+                    'VOUCHERS' => array_values((array) ($voucher['parcel_list'] ?? [])),
+                ],
+                'PICKING'  => [
+                    'BATCH' => (string) ($batch['code'] ?? ''), 'TOTE' => isset($o['tote']) ? (int) $o['tote'] : null,
+                    'PICKER' => (string) ($batch['picker'] ?? ''), 'PICKED_AT' => $o['picked_at'] ?? null, 'PACKED_AT' => $o['packed_at'] ?? null,
+                    'EXECUTED_BY' => (string) ($user['name'] ?? ''), 'EXECUTED_AT' => now(),
+                ],
+                'TOTALS'   => ['LINES' => $tot['LINES'], 'QTY' => $tot['QTY'], 'VALUE' => round($tot['VALUE'], 2), 'QTY_ORDERED' => $tot['ORDERED'], 'QTY_SHORT' => $tot['SHORT']],
+                'SOURCE'   => 'Softify Picking',
+            ],
         ];
         // Αριθμός voucher στο παραστατικό: πεδίο «ΠΙΝΑΚΑΣ.ΠΕΔΙΟ» ή «ΠΕΔΙΟ» (κεφαλίδα), π.χ. MTRDOC.CCCVOUCHER
         $field = trim((string) ($cfg['voucher_field'] ?? ''));
