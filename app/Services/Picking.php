@@ -28,7 +28,7 @@ final class Picking
         foreach ($lines as $l) {
             $k = (string) $l['mtrl'];
             $stops[$k] ??= ['mtrl' => (int) $l['mtrl'], 'bin' => $l['bin'], 'code' => $l['item_code'], 'barcode' => $l['barcode'], 'name' => $l['item_name'],
-                'color' => $l['color'], 'size' => $l['size'], 'size_sort' => (int) $l['size_sort'], 'model' => $l['model_code'] ?: $l['item_code'], 'category' => $l['category'], 'image' => $l['image_url'], 'qty' => 0.0, 'picked' => 0.0, 'short' => 0.0, 'targets' => []];
+                'color' => $l['color'], 'size' => $l['size'], 'size_sort' => (int) $l['size_sort'], 'model' => $l['model_code'] ?: $l['item_code'], 'category' => $l['category'], 'image' => ItemImages::url($l), 'qty' => 0.0, 'picked' => 0.0, 'short' => 0.0, 'targets' => []];
             $s = &$stops[$k];
             $s['qty'] += (float) $l['qty_open'];
             $s['picked'] += (float) $l['qty_picked'];

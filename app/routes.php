@@ -18,6 +18,7 @@ $r->get('/dashboard', [App\Controllers\DashboardController::class, 'index'], 'da
 
 $r->get('/orders', [OrdersController::class, 'index'], 'orders.view');
 $r->get('/orders/{findoc}', [OrdersController::class, 'show'], 'orders.view');
+$r->get('/img/item/{mtrl}', [App\Controllers\ItemImageController::class, 'show']);
 $r->post('/orders/sync', [OrdersController::class, 'sync'], 'orders.sync');
 $r->post('/orders/sync/status', [OrdersController::class, 'syncStatus'], 'orders.view');
 $r->post('/orders/columns', [OrdersController::class, 'saveColumns'], 'orders.view');

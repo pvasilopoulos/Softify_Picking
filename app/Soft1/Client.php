@@ -36,6 +36,15 @@ interface Client
      */
     public function stock(): ?array;
 
+    /**
+     * Εικόνα είδους από το SoftOne (αποθηκευμένη ως binary): custom υπηρεσία «image» που επιστρέφει base64.
+     * @return string|null τα bytes της εικόνας· null αν δεν υπάρχει υπηρεσία ή εικόνα
+     */
+    public function itemImage(int $mtrl): ?string;
+
+    /** Υπάρχει υπηρεσία εικόνων; */
+    public function hasImages(): bool;
+
     /** @return array{ok:bool, message:string, companies?:array} */
     public function test(): array;
 

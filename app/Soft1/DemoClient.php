@@ -160,6 +160,16 @@ final class DemoClient implements Client
         return null;
     }
 
+    public function itemImage(int $mtrl): ?string
+    {
+        return null;
+    }
+
+    public function hasImages(): bool
+    {
+        return false;
+    }
+
     public function test(): array
     {
         return ['ok' => true, 'message' => 'Δοκιμαστική λειτουργία: δεν γίνεται σύνδεση σε SoftOne.'];

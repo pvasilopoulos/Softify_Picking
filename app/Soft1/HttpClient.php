@@ -109,6 +109,57 @@ final class HttpClient implements Client
         return $pdf;
     }
 
+    public function hasImages(): bool
+    {
+        return $this->api() === 'custom' && $this->endpoint('image') !== '';
+    }
+
+    public function itemImage(int $mtrl): ?string
+    {
+        if (!$this->hasImages()) {
+            return null;
+        }
+        $r = $this->custom('image', ['MTRL' => $mtrl, 'COMPANY' => (string) $this->c('company')]);
+        return self::decodeImage($r);
+    }
+
+    /**
+     * Εικόνα από απάντηση SoftOne: base64 (ή data: URI ή hex 0x…) σε πεδίο image/data/base64/SODATA/…,
+     * στο πρώτο επίπεδο ή στην πρώτη γραμμή (rows/data). @return string|null bytes
+     */
+    public static function decodeImage(array $r): ?string
+    {
+        $cands = [$r];
+        foreach (['rows', 'data', 'result'] as $k) {
+            if (isset($r[$k]) && is_array($r[$k])) {
+                $cands[] = $r[$k];
+                if (isset($r[$k][0]) && is_array($r[$k][0])) {
+                    $cands[] = $r[$k][0];
+                }
+            }
+        }
+        foreach ($cands as $c) {
+            foreach ($c as $k => $v) {
+                if (!is_string($v) || strlen($v) < 40 || !preg_match('/^(image|img|data|base64|file|sodata|picture|photo|imagedata|content)$/i', (string) $k)) {
+                    continue;
+                }
+                $v = trim($v);
+                if (preg_match('#^data:[^;,]*;base64,#i', $v, $m)) {
+                    $v = substr($v, strlen($m[0]));
+                }
+                if (preg_match('/^0x[0-9a-f]+$/i', $v)) {
+                    $bin = hex2bin(substr($v, 2));
+                } else {
+                    $bin = base64_decode(preg_replace('/\s+/', '', $v), true);
+                }
+                if (is_string($bin) && $bin !== '') {
+                    return $bin;
+                }
+            }
+        }
+        return null;
+    }
+
     public function stock(): ?array
     {
         if ($this->api() !== 'custom' || $this->endpoint('stock') === '') {
@@ -149,7 +200,7 @@ final class HttpClient implements Client
         ], 'login');
     }
 
-    private const ENDPOINT_NAMES = ['orders' => 'λήψης παραγγελιών', 'convert' => 'μετασχηματισμού', 'print' => 'εκτύπωσης παραστατικού', 'stock' => 'αποθέματος'];
+    private const ENDPOINT_NAMES = ['orders' => 'λήψης παραγγελιών', 'convert' => 'μετασχηματισμού', 'print' => 'εκτύπωσης παραστατικού', 'stock' => 'αποθέματος', 'image' => 'εικόνων ειδών'];
 
     /**
      * Κλήση custom υπηρεσίας: POST {URL}/{διαδρομή} με clientID + appId και τις παραμέτρους.
@@ -313,6 +364,12 @@ final class HttpClient implements Client
         unset($req['password'], $req['clientID']);
         if (is_array($res)) {
             unset($res['clientID']);
+            // Μεγάλα κείμενα (π.χ. εικόνες base64) δεν μπαίνουν ολόκληρα στο log
+            array_walk_recursive($res, static function (&$v) {
+                if (is_string($v) && strlen($v) > 2000) {
+                    $v = '[' . strlen($v) . ' χαρακτήρες· παραλείφθηκαν]';
+                }
+            });
             if (isset($res['rows']) && count($res['rows']) > 20) {
                 $res['rows'] = array_slice($res['rows'], 0, 20);
                 $res['_truncated'] = true;

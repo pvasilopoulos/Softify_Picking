@@ -127,6 +127,7 @@ $panes = [
     <div class="fgrid" data-api="custom">
       <label class="f"><span>Λήψη εκκρεμών παραγγελιών</span><input class="input mono" name="ep_orders" value="<?= e($v['endpoints']['orders'] ?? '') ?>" placeholder="JS/MysPicking/pendingOrders"></label>
       <label class="f"><span>Απόθεμα ειδών (προαιρετικό)</span><input class="input mono" name="ep_stock" value="<?= e($v['endpoints']['stock'] ?? '') ?>" placeholder="JS/MysPicking/stock"></label>
+      <label class="f"><span>Εικόνες ειδών (προαιρετικό)</span><input class="input mono" name="ep_image" value="<?= e($v['endpoints']['image'] ?? '') ?>" placeholder="JS/Softify.API/GetItemImage"><small class="muted">Για εικόνες αποθηκευμένες ως αρχείο (binary) στο SoftOne: παίρνει <span class="mono">MTRL</span>, επιστρέφει <span class="mono">{"success":true,"image":"&lt;base64&gt;"}</span>. Κάθε εικόνα ζητείται μία φορά και αποθηκεύεται.</small></label>
       <label class="f"><span>Μετασχηματισμός παραγγελίας</span><input class="input mono" name="ep_convert" value="<?= e($v['endpoints']['convert'] ?? '') ?>" placeholder="JS/MysPicking/convert"></label>
       <label class="f"><span>Εκτύπωση παραστατικού (PDF)</span><input class="input mono" name="ep_print" value="<?= e($v['endpoints']['print'] ?: ($print['endpoint'] ?? '')) ?>" placeholder="JS/MysPicking/printDoc"></label>
     </div>

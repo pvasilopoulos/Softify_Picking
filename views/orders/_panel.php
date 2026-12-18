@@ -52,7 +52,7 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
   <div class="lines od-lines <?= hidden_col_classes($LC, $lc) ?>" data-cols-table="lines">
   <?php foreach ($lines as $l): $short = (float) $l['qty_alloc'] < (float) $l['qty_open']; $stock = (float) ($l['stock'] ?? 0); ?>
     <div class="line <?= $short && $o['status'] === 'open' ? 'is-short' : '' ?>">
-      <span class="thumb c-image"><?php if ($l['image_url']): ?><img src="<?= e($l['image_url']) ?>" alt="" loading="lazy"><?php else: ?><?= icon('box', 18) ?><?php endif; ?></span>
+      <span class="thumb c-image"><?php if ($iu = \App\Services\ItemImages::url($l)): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?><?= icon('box', 18) ?></span>
       <div class="line-main">
         <b<?= cp_attr($l['item_name'], 'Περιγραφή') ?>><?= e($l['item_name']) ?></b>
         <span class="line-meta">

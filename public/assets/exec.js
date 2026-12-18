@@ -91,7 +91,7 @@
       var chk = l.qty > 0 && !locked ? '<small class="chk' + (l.checked >= l.qty ? ' full' : '') + '">' + (l.checked >= l.qty ? '✓ ελέγχθηκε' : 'έλεγχος ' + l.checked + '/' + l.qty) + '</small>' : '';
       var warn = l.short > 0 ? '<small class="w">έλλειψη ' + l.short + '</small>' : (short && !locked ? '<small class="b">' + (B.strict ? '🔒 δεσμευμένο σε άλλη' : 'λείπει απόθεμα') + '</small>' : '');
       return '<div class="xline' + (l.qty > 0 && l.checked >= l.qty ? ' ok' : '') + (l.qty <= 0 ? ' zero' : '') + '">' +
-        '<span class="thumb">' + (l.img ? '<img src="' + esc(l.img) + '" alt="">' : esc((l.size || '•').slice(0, 3))) + '</span>' +
+        '<span class="thumb">' + esc((l.size || '•').slice(0, 3)) + (l.img ? '<img src="' + esc(l.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
         '<div class="xl"><b>' + esc(l.name) + '</b><small>' + esc(l['var']) + ' · <span class="mono">' + esc(l.code) + '</span></small>' +
           (l.bin ? '<span class="bin">' + esc(l.bin) + '</span>' : '') + '</div>' +
         '<div class="xq"><b>×' + l.qty + '</b>' + chk + warn + '</div></div>';

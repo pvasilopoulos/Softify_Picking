@@ -484,6 +484,36 @@ try {
     check('Σύνδεσμος εγκατάστασης QZ: έγκυρος / πλαστός', \App\Services\Workstations::setupTokenValid($tok) && !\App\Services\Workstations::setupTokenValid('9999999999.abc') && str_contains(\App\Services\Workstations::setupCmd('http://srv'), '/qz/setup/' . $tok . '.ps1'));
     unset($_COOKIE['ws'], $_SERVER['REMOTE_ADDR']);
     $d->run('DELETE FROM workstations WHERE tenant_id = {T}');
+    echo "▶ Εικόνες ειδών από binary του SoftOne\n";
+    $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    $raw = base64_decode($png);
+    $dec = [\App\Soft1\HttpClient::decodeImage(['success' => true, 'image' => $png]), \App\Soft1\HttpClient::decodeImage(['rows' => [['SODATA' => '0x' . bin2hex($raw)]]]), \App\Soft1\HttpClient::decodeImage(['data' => 'data:image/png;base64,' . chunk_split($png, 20)]), \App\Soft1\HttpClient::decodeImage(['success' => true])];
+    check('Μετατροπή εικόνας: base64 / hex (0x…) / data: URI', $dec[0] === $raw && $dec[1] === $raw && $dec[2] === $raw && $dec[3] === null);
+    $prevS1 = (new \ReflectionProperty(App::class, 'soft1'))->getValue();
+    $imgFake = new class($raw) implements \App\Soft1\Client {
+        public int $calls = 0;
+        public function __construct(private string $img) {}
+        public function pendingOrders(): array { return []; }
+        public function setData(string $object, array $data, ?string $key = null): array { return []; }
+        public function printDoc(string $object, string $key): string { return ''; }
+        public function stock(): ?array { return null; }
+        public function itemImage(int $mtrl): ?string { $this->calls++; return $mtrl === 501 ? $this->img : ($mtrl === 502 ? '<?php echo 1; ?>' : null); }
+        public function hasImages(): bool { return true; }
+        public function test(): array { return ['ok' => true]; }
+        public function mode(): string { return 'live'; }
+    };
+    (new \ReflectionProperty(App::class, 'soft1'))->setValue(null, $imgFake);
+    \App\Services\ItemImages::clear();
+    $g1 = \App\Services\ItemImages::get(501);
+    $g2 = \App\Services\ItemImages::get(501);
+    $bad = \App\Services\ItemImages::get(502);
+    $none1 = \App\Services\ItemImages::get(503);
+    $none2 = \App\Services\ItemImages::get(503);
+    $u = \App\Services\ItemImages::url(['mtrl' => 9, 'erp_mtrl' => 501]);
+    check('Εικόνα: αποθηκεύεται μία φορά, όχι μη-εικόνες, θυμάται τις ελλείψεις', $g1 && $g1[1] === 'image/png' && is_file($g1[0]) && $g2[0] === $g1[0] && $bad === null && $none1 === null && $none2 === null
+        && $imgFake->calls === 3 && str_starts_with((string) $u, '/img/item/501?v=') && \App\Services\ItemImages::url(['image_url' => 'https://x/y.jpg', 'mtrl' => 1]) === 'https://x/y.jpg', (string) $imgFake->calls);
+    \App\Services\ItemImages::clear();
+    (new \ReflectionProperty(App::class, 'soft1'))->setValue(null, $prevS1);
     echo "▶ Μορφή παραγγελιών SoftOne (HEADER / DETAILS)\n";
     $nested = json_decode((string) file_get_contents(ROOT . '/tests/fixtures/soft1_orders.json'), true);
     $flat = \App\Soft1\OrderFormat::flatten($nested);
@@ -510,6 +540,8 @@ try {
         public function setData(string $object, array $data, ?string $key = null): array { return ['id' => '1', 'fincode' => 'X']; }
         public function printDoc(string $object, string $key): string { return '%PDF'; }
         public function stock(): ?array { return null; }
+        public function itemImage(int $mtrl): ?string { return null; }
+        public function hasImages(): bool { return false; }
         public function test(): array { return ['ok' => true]; }
         public function mode(): string { return 'live'; }
     };

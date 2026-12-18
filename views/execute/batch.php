@@ -26,7 +26,7 @@ foreach ($orders as $o) {
             $q = Execute::qty($o, $l);
             $pieces += $q;
             return ['name' => $l['item_name'], 'code' => $l['item_code'], 'barcode' => $l['barcode'], 'color' => $l['color'], 'size' => $l['size'],
-                'var' => trim(($l['color'] ?? '') . ' · ' . ($l['size'] ?? ''), ' ·'), 'img' => $l['image_url'], 'price' => (float) $l['price'],
+                'var' => trim(($l['color'] ?? '') . ' · ' . ($l['size'] ?? ''), ' ·'), 'img' => \App\Services\ItemImages::url($l), 'price' => (float) $l['price'],
                 'bin' => $l['bin'], 'qty' => $q, 'alloc' => (float) $l['qty_alloc'], 'checked' => (float) $l['qty_checked'], 'short' => (float) $l['qty_short']];
         }, $ls),
     ];

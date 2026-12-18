@@ -20,7 +20,7 @@ final class SettingsController
         foreach (self::SOFT1 as $k) {
             $v[$k] = App::config('soft1.' . $k);
         }
-        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => ''];
+        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => '', 'image' => ''];
         $plan = (new \App\Services\Fifo())->plan()['orders'];
         $cnt = static fn(string $av) => count(array_filter($plan, static fn($o) => $o['av'] === $av));
         $user = user();
@@ -59,7 +59,7 @@ final class SettingsController
         Settings::set('soft1.custom_session', in_array(input('custom_session'), ['auto', 'client', 'none'], true) ? input('custom_session') : 'auto');
         Settings::set('soft1.auth', input('auth') === 'authenticate' ? 'authenticate' : 'login');
         $ep = [];
-        foreach (['orders', 'convert', 'print', 'stock'] as $k) {
+        foreach (['orders', 'convert', 'print', 'stock', 'image'] as $k) {
             $ep[$k] = mb_substr(trim((string) input('ep_' . $k, ''), " /"), 0, 150);
         }
         Settings::set('soft1.endpoints', $ep);
