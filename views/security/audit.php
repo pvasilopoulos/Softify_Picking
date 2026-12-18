@@ -30,13 +30,13 @@ $pages = max(1, (int) ceil($total / $per));
   <div class="card" style="margin-top:12px"><div class="tbl-wrap"><table class="tbl audit-tbl">
     <thead><tr><th>Πότε</th><th>Module</th><th>Συμβάν</th><th>Χρήστης</th><th class="hide-m">Τερματικό / IP</th></tr></thead>
     <tbody>
-    <?php if (!$rows): ?><tr><td colspan="5" class="muted">Δεν βρέθηκαν εγγραφές.</td></tr><?php endif; ?>
+    <?php if (!$rows): ?><tr><td colspan="5"><div class="empty sm"><?= icon('search', 28) ?><div>Δεν βρέθηκαν εγγραφές με αυτά τα φίλτρα.</div></div></td></tr><?php endif; ?>
     <?php foreach ($rows as $r): [$tone] = $levels[$r['level'] ?? 'info'] ?? ['']; ?>
-      <tr class="audit-row" data-toggle-next>
-        <td style="white-space:nowrap"><?= e(dt($r['at'], 'd/m H:i:s')) ?></td>
+      <tr class="audit-row lvl-<?= e((string) ($r['level'] ?? 'info')) ?><?= in_array($r['type'], ['sync', 'page'], true) ? ' quiet' : '' ?>" data-toggle-next>
+        <td class="a-when"><b><?= e(dt($r['at'], 'H:i:s')) ?></b><small><?= e(dt($r['at'], 'd/m')) ?></small></td>
         <td><span class="badge"><?= e($mods[$r['module'] ?? 'system'] ?? (string) $r['module']) ?></span></td>
         <td><?php if ($tone): ?><span class="badge <?= $tone ?>"><?= e($levels[$r['level']][1]) ?></span> <?php endif; ?><b><?= e($r['summary'] ?: $r['type']) ?></b><br><small class="muted mono"><?= e($r['type']) ?><?= $r['ref'] !== null ? ' · ' . e($r['ref']) : '' ?></small></td>
-        <td><?= e($r['user_name'] ?? '—') ?></td>
+        <td><?php if (!empty($r['user_name'])): ?><span class="a-user"><span class="avatar"><?= e(mb_strtoupper(mb_substr((string) $r['user_name'], 0, 1))) ?></span><?= e($r['user_name']) ?></span><?php else: ?><span class="muted">σύστημα</span><?php endif; ?></td>
         <td class="hide-m"><?= e($r['terminal_name'] ?? '—') ?><br><small class="muted mono"><?= e((string) $r['ip']) ?></small></td>
       </tr>
       <?php if ($r['data']): ?><tr class="audit-data" hidden><td colspan="5"><pre class="test-out"><?= e((string) json_encode(json_decode((string) $r['data'], true), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)) ?></pre></td></tr><?php endif; ?>

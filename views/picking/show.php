@@ -14,7 +14,7 @@
   <div id="toast" class="pick-toast" hidden></div>
   <div class="pick-grid">
     <div class="card" id="currentStop"></div>
-    <div class="card"><div class="card-h">Διαδρομή <span class="muted" style="font-weight:500" data-left></span></div><div id="route"></div></div>
+    <div class="card"><div class="card-h"><?= icon('pin', 16) ?> Διαδρομή <span class="muted" style="font-weight:500" data-left></span></div><div id="route"></div></div>
   </div>
   <form method="post" action="/pick/<?= (int) $b['id'] ?>/finish" id="finishForm" class="selbar" hidden><?= csrf_field() ?>
     <span><b>Όλα μαζεύτηκαν</b> <span style="opacity:.7" data-short-note></span></span><div class="grow"></div>

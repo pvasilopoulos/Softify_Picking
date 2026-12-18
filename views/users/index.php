@@ -4,7 +4,18 @@
   <a class="btn primary" href="/users/new"><?= icon('user', 16) ?> Νέος χρήστης</a></div>
 <div class="content">
   <?= partial('partials/flashes') ?>
-  <div class="card"><div class="tbl-wrap"><table class="tbl">
+  <?php
+  $nOn = count(array_filter($users, static fn($u) => $u['online']));
+  $nAct = count(array_filter($users, static fn($u) => $u['active']));
+  $nAttn = count(array_filter($users, static fn($u) => $u['active'] && ($u['must_change'] || ($u['locked_until'] && strtotime((string) $u['locked_until']) > time()))));
+  ?>
+  <div class="kpis kpis-ic">
+    <div class="kpi"><span class="kpi-ic"><?= icon('users', 18) ?></span><div><small>Ενεργοί λογαριασμοί</small><b class="num"><?= $nAct ?></b><?= $license['named'] ? ' <span class="muted num">/ ' . (int) $license['named'] . '</span>' : '' ?></div></div>
+    <div class="kpi ok"><span class="kpi-ic"><?= icon('monitor', 18) ?></span><div><small>Συνδεδεμένοι τώρα</small><b class="num"><?= $nOn ?></b> <span class="muted num">/ <?= (int) $license['users'] ?></span></div></div>
+    <div class="kpi <?= $nAttn ? 'warn' : '' ?>"><span class="kpi-ic"><?= icon('alert', 18) ?></span><div><small>Θέλουν προσοχή</small><b class="num"><?= $nAttn ?></b></div></div>
+    <div class="kpi"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Εκτελέσεις σήμερα</small><b class="num"><?= array_sum(array_map(static fn($u) => (int) $u['today'], $users)) ?></b></div></div>
+  </div>
+  <div class="card list-card"><div class="card-h"><?= icon('user', 16) ?><div class="h-t"><b>Λογαριασμοί</b><small>Κλικ σε έναν χρήστη για στοιχεία, ρόλο και δικαιώματα</small></div></div><div class="tbl-wrap"><table class="tbl users-tbl">
     <thead><tr><th>Χρήστης</th><th>Ρόλος</th><th>Σύνδεση</th><th class="r hide-m">Εκτελέσεις σήμερα</th><th>Κατάσταση</th></tr></thead>
     <tbody>
     <?php foreach ($users as $u): $locked = $u['locked_until'] && strtotime((string) $u['locked_until']) > time(); ?>

@@ -1,8 +1,22 @@
 <div class="topbar"><div><h1>Picking</h1><div class="sub">Batches προς συλλογή με scanner</div></div><div class="grow"></div>
   <?php if (can('batches.create')): ?><a class="btn primary" href="/orders"><?= icon('batch', 16) ?> Νέο batch</a><?php endif; ?></div>
+<?php
+$tQty = array_sum(array_map(static fn($b) => (float) $b['qty'], $batches));
+$tDone = array_sum(array_map(static fn($b) => (float) $b['done'], $batches));
+$tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
+?>
 <div class="content">
   <?= partial('partials/flashes') ?>
-  <div class="card">
+  <?php if ($batches): ?>
+  <div class="kpis kpis-ic">
+    <div class="kpi"><span class="kpi-ic"><?= icon('scan', 18) ?></span><div><small>Ανοιχτά batches</small><b class="num"><?= count($batches) ?></b></div></div>
+    <div class="kpi"><span class="kpi-ic"><?= icon('orders', 18) ?></span><div><small>Παραγγελίες σε picking</small><b class="num"><?= $tOrd ?></b></div></div>
+    <div class="kpi"><span class="kpi-ic"><?= icon('box', 18) ?></span><div><small>Τεμάχια συλλεγμένα</small><b class="num"><?= qty($tDone) ?></b> <span class="muted num">/ <?= qty($tQty) ?></span></div></div>
+    <div class="kpi ok"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Συνολική πρόοδος</small><b class="num"><?= $tQty > 0 ? round(100 * $tDone / $tQty) : 0 ?>%</b></div></div>
+  </div>
+  <?php endif; ?>
+  <div class="card list-card">
+    <?php if ($batches): ?><div class="card-h"><?= icon('batch', 16) ?><div class="h-t"><b>Batches προς συλλογή</b><small>Πατήστε ένα batch για να ξεκινήσετε με τον scanner</small></div></div><?php endif; ?>
     <?php if (!$batches): ?><div class="empty"><?= icon('scan', 34) ?><div>Δεν υπάρχουν batches για picking.</div><?php if (can('batches.create')): ?><a class="btn primary" style="margin-top:12px" href="/orders">Νέο batch από τις Παραγγελίες</a><?php endif; ?></div><?php endif; ?>
     <?php foreach ($batches as $b): $pct = $b['qty'] > 0 ? round(100 * $b['done'] / $b['qty']) : 0; ?>
       <div class="batch-row">
