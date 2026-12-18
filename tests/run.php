@@ -692,6 +692,12 @@ try {
     $open = $T::as($t2, static fn() => (int) $d->value('SELECT COUNT(*) FROM user_sessions WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL', [$tu[0]['id']]));
     check('Super admin: νέος κωδικός για τον admin άλλης εταιρείας (κλείνει συνδέσεις, ζητά αλλαγή)', $tu[0]['role'] === 'admin' && $pe !== null && $pw === null
         && password_verify('Neos-kodikos-77', (string) $pu['password_hash']) && (int) $pu['must_change'] === 1 && $open === 0 && $T::id() === 1 && Auth::user() !== null, json_encode([$pe, $pw, $open]));
+    $pinEasy = \App\Services\Tenants::setPassword($t2, (int) $tu[0]['id'], '', '', true, '1234', '1234');
+    $pinNone = \App\Services\Tenants::setPassword($t2, (int) $tu[0]['id'], '', '', true);
+    $pinOk = \App\Services\Tenants::setPassword($t2, (int) $tu[0]['id'], '', '', true, '4826', '4826');
+    $pu2 = $T::as($t2, static fn() => $d->one('SELECT password_hash, pin_hash FROM users WHERE tenant_id = {T} AND id = ?', [$tu[0]['id']]));
+    check('Super admin: νέο PIN χωρίς να αλλάξει ο κωδικός· εύκολο ή κενό απορρίπτεται', $pinEasy !== null && $pinNone !== null && $pinOk === null
+        && password_verify('4826', (string) $pu2['pin_hash']) && password_verify('Neos-kodikos-77', (string) $pu2['password_hash']), json_encode([$pinEasy, $pinNone, $pinOk]));
     $off = \App\Services\Tenants::update($t2, ['code' => 'shop2', 'name' => 'Δεύτερο Κατάστημα', 'active' => 0]);
     $offSuper = \App\Services\Tenants::update(1, ['code' => 'main', 'name' => 'Κύρια', 'active' => 0]);
     check('Απενεργοποίηση εταιρείας (όχι της super admin)', $off === null && $offSuper !== null && (int) $T::find($t2)['active'] === 0 && $T::byCode('SHOP2') !== null);

@@ -71,8 +71,8 @@ final class TenantsController
     public function password(string $id): never
     {
         self::guard();
-        $err = Tenants::setPassword((int) $id, (int) input('user_id', 0), (string) input('password', ''), (string) input('password2', ''), (bool) input('must_change'));
-        flash($err ? 'error' : 'success', $err ?? 'Ο κωδικός άλλαξε· οι ανοιχτές συνδέσεις του χρήστη έκλεισαν.');
+        $err = Tenants::setPassword((int) $id, (int) input('user_id', 0), (string) input('password', ''), (string) input('password2', ''), (bool) input('must_change'), (string) input('pin', ''), (string) input('pin2', ''));
+        flash($err ? 'error' : 'success', $err ?? 'Τα στοιχεία σύνδεσης άλλαξαν· οι ανοιχτές συνδέσεις του χρήστη έκλεισαν.');
         redirect('/tenants#t' . (int) $id);
     }
 
