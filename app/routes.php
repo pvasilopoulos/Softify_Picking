@@ -13,6 +13,7 @@ $r->get('/brand/logo', static fn() => \App\Core\Brand::serveLogo(), public: true
 $r->get('/login', [AuthController::class, 'form'], public: true);
 $r->post('/login', [AuthController::class, 'login'], public: true);
 $r->post('/logout', [AuthController::class, 'logout']);
+$r->post('/switch-tenant', [AuthController::class, 'switchTenant']);
 $r->get('/', static fn() => redirect(can('dashboard.view') ? '/dashboard' : (can('orders.view') ? '/orders' : '/pick')));
 $r->get('/dashboard', [App\Controllers\DashboardController::class, 'index'], 'dashboard.view');
 
@@ -102,6 +103,8 @@ $r->get('/audit', [SecurityController::class, 'audit'], 'audit.view');
 $r->get('/audit/export', [SecurityController::class, 'auditCsv'], 'audit.view');
 $r->get('/tenants', [App\Controllers\TenantsController::class, 'index'], 'tenants.manage');
 $r->post('/tenants', [App\Controllers\TenantsController::class, 'create'], 'tenants.manage');
+$r->post('/tenants/access', [App\Controllers\TenantsController::class, 'accessSave'], 'tenants.manage');
+$r->post('/tenants/access/{id}/delete', [App\Controllers\TenantsController::class, 'accessDelete'], 'tenants.manage');
 $r->post('/tenants/{id}', [App\Controllers\TenantsController::class, 'update'], 'tenants.manage');
 $r->post('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'license'], 'tenants.manage');
 $r->get('/tenants/{id}/roles/new', [App\Controllers\TenantsController::class, 'roleNew'], 'tenants.manage');

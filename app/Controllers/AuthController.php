@@ -49,11 +49,24 @@ final class AuthController
             redirect('/login');
         }
         $_SESSION['tid'] = (int) $tenant['id'];
+        $_SESSION['home'] = ['tid' => (int) $tenant['id'], 'uid' => (int) $_SESSION['uid']];
         // Η συσκευή θυμάται την εταιρεία (PDA / σταθμοί)
         setcookie('mys_co', (string) $tenant['code'], ['expires' => time() + 86400 * 365, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off']);
         $to = $_SESSION['intended'] ?? '/';
         unset($_SESSION['intended'], $_SESSION['login_opts'], $_SESSION['login_company']);
         redirect(!empty(Auth::user()['must_change']) ? '/account/password' : $to);
+    }
+
+    /** Αλλαγή εταιρείας για χρήστη με πρόσβαση σε πολλές (ορίζεται από τον super admin). */
+    public function switchTenant(): never
+    {
+        $err = \App\Services\TenantAccess::switchTo((int) input('tenant', 0));
+        if ($err !== null) {
+            flash('error', $err);
+            redirect($_SERVER['HTTP_REFERER'] ?? '/');
+        }
+        flash('success', 'Εργάζεστε τώρα στην εταιρεία «' . \App\Core\Tenant::name() . '».');
+        redirect('/');
     }
 
     public function logout(): never

@@ -64,6 +64,14 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
         <button class="icon-btn" data-theme-toggle title="Φωτεινό / σκούρο" aria-label="Αλλαγή θέματος"><?= icon('moon', 17) ?></button>
         <form method="post" action="/logout"><?= csrf_field() ?><button class="icon-btn" title="Αποσύνδεση" aria-label="Αποσύνδεση"><?= icon('logout', 17) ?></button></form>
       </div>
+      <?php $tAcc = \App\Services\TenantAccess::available(); if (count($tAcc) > 1): ?>
+        <form method="post" action="/switch-tenant" class="tsw" title="Αλλαγή εταιρείας">
+          <?= csrf_field() ?><?= icon('link', 14) ?>
+          <select name="tenant" onchange="this.form.submit()" aria-label="Εταιρεία">
+            <?php foreach ($tAcc as $ta): ?><option value="<?= $ta['id'] ?>" <?= $ta['current'] ? 'selected' : '' ?>><?= e($ta['name']) ?><?= $ta['home'] ? ' (κύρια)' : '' ?></option><?php endforeach; ?>
+          </select>
+        </form>
+      <?php endif; ?>
       <?php $ws = \App\Services\Workstations::current(); ?>
       <a class="ws-pill" href="/settings#printing" title="Σταθμός εργασίας και εκτυπωτές"><?= icon('printer', 14) ?><span><?= $ws ? e($ws['name']) : 'Χωρίς σταθμό εργασίας' ?></span></a>
     </div>

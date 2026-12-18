@@ -82,6 +82,17 @@ final class Auth
             usleep(random_int(200000, 400000));   // επιβράδυνση brute force
             return ['ok' => false, 'code' => 'bad', 'error' => $mode === 'pin' ? 'Λάθος χρήστης ή PIN.' : 'Λάθος όνομα χρήστη ή κωδικός.'];
         }
+        return self::open($u, $mode, $opt);
+    }
+
+    /**
+     * Άνοιγμα συνεδρίας για χρήστη που ταυτοποιήθηκε (κωδικός/PIN ή αλλαγή εταιρείας):
+     * έλεγχοι τερματικού, μίας συνεδρίας ανά χρήστη και ορίων άδειας του τρέχοντος tenant.
+     * @return array{ok:bool, error?:string, code?:string, options?:array<string,string>}
+     */
+    public static function open(array $u, string $mode, array $opt = []): array
+    {
+        $db = App::db();
         $uid = (int) $u['id'];
         $isManager = self::permsAllow(self::permsFor($u), 'sessions.manage');
 
@@ -146,7 +157,7 @@ final class Auth
         self::$user = null;
         self::$checked = true;
         $db->update('users', ['last_login_at' => now(), 'failed_logins' => 0, 'locked_until' => null], 'id = ?', [$uid]);
-        Audit::log('login', (string) $uid, ['mode' => $mode, 'session' => $sid, 'terminal' => $term['id'] ?? null, 'takeover' => (bool) $elsewhere], 'Σύνδεση (' . ($mode === 'pin' ? 'PIN' : 'κωδικός') . ')', 'security', 'security', $uid);
+        Audit::log('login', (string) $uid, ['mode' => $mode, 'session' => $sid, 'terminal' => $term['id'] ?? null, 'takeover' => (bool) $elsewhere], 'Σύνδεση (' . ($mode === 'pin' ? 'PIN' : ($mode === 'switch' ? 'αλλαγή εταιρείας' : 'κωδικός')) . ')', 'security', 'security', $uid);
         return ['ok' => true];
     }
 

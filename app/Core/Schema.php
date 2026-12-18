@@ -186,6 +186,13 @@ final class Schema
                 // Μεγάλος όγκος: ευρετήρια με πρώτο το tenant_id για κάθε συχνή αναζήτηση, και διαγραφές σε cascade
                 [self::class, 'scale'],
             ],
+            19 => [
+                // Πρόσβαση χρήστη σε πολλές εταιρείες (κοινός πίνακας, μόνο ο super admin τον διαχειρίζεται)
+                "CREATE TABLE tenant_access (
+                    id $pk, home_tenant INTEGER NOT NULL, home_user INTEGER NOT NULL, target_tenant INTEGER NOT NULL, role VARCHAR(30) NOT NULL,
+                    created_at DATETIME NOT NULL, created_by VARCHAR(80) NULL, last_used_at DATETIME NULL, UNIQUE (home_tenant, home_user, target_tenant))",
+                'ALTER TABLE users ADD COLUMN linked_from VARCHAR(40) NULL',
+            ],
         ];
     }
 

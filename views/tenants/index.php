@@ -80,7 +80,7 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
                 <?php foreach ($tu as $x): $on = (int) $x['active'] === 1; $isMe = $id === \App\Core\Tenant::id() && (int) $x['id'] === \App\Core\Auth::id(); ?>
                   <div class="tn-u <?= $on ? '' : 'off' ?>">
                     <span class="cav sm" style="--h:<?= crc32((string) $x['username']) % 360 ?>"><?= e(mb_strtoupper(mb_substr((string) $x['name'], 0, 1))) ?></span>
-                    <div class="tn-u-t"><b><?= e($x['name']) ?></b><small class="mono"><?= e($x['username']) ?></small></div>
+                    <div class="tn-u-t"><b><?= e($x['name']) ?></b><small class="mono"><?= e($x['username']) ?></small></div><?php if (!empty($x['linked_from'])): ?><span class="badge info" title="Συνδέεται από άλλη εταιρεία (Πρόσβαση σε πολλές εταιρείες)">από άλλη εταιρεία</span><?php endif; ?>
                     <?php if ($isMe): ?><span class="badge brand"><?= e($x['role_label']) ?></span><?php else: ?>
                     <form method="post" action="/tenants/<?= $id ?>/users/<?= (int) $x['id'] ?>/role" class="inline" title="Ρόλος (δικαιώματα)">
                       <?= csrf_field() ?><select class="input sm" name="role" onchange="this.form.submit()" aria-label="Ρόλος του <?= e($x['username']) ?>">
@@ -164,6 +164,71 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
     <?php endforeach; ?>
   </div>
 
+  <section class="card" id="access">
+    <div class="card-h"><span class="h-ic"><?= icon('link', 17) ?></span><span class="h-t"><b>Πρόσβαση σε πολλές εταιρείες</b><small>Ένας χρήστης συνδέεται με τα στοιχεία της εταιρείας του και αλλάζει εταιρεία από το μενού του, με τον ρόλο που ορίζετε εδώ</small></span>
+      <div class="grow"></div><span class="badge"><?= count($access) ?></span></div>
+    <?php if (count($tenants) < 2): ?><div class="flash info" style="margin:14px 18px 0">
+      <?= icon('info', 16) ?><span>Χρειάζονται τουλάχιστον δύο εταιρείες· δημιουργήστε πρώτα μια <a href="#new">νέα εταιρεία</a>.</span></div><?php endif; ?>
+    <form method="post" action="/tenants/access" class="card-b ta-form" data-ta-form>
+      <?= csrf_field() ?>
+      <label class="f"><span>Χρήστης</span>
+        <select class="input" name="user" required data-ta-user>
+          <option value="">— Επιλέξτε χρήστη —</option>
+          <?php foreach ($tenants as $t): $tu = array_filter(\App\Services\Tenants::users((int) $t['id']), static fn($x) => (int) $x['active'] === 1); if (!$tu) { continue; } ?>
+            <optgroup label="<?= e($t['name'] . ' (' . $t['code'] . ')') ?>">
+              <?php foreach ($tu as $x): if (!empty($x['linked_from'])) { continue; } ?><option value="<?= (int) $t['id'] ?>:<?= (int) $x['id'] ?>" data-tid="<?= (int) $t['id'] ?>"><?= e($x['name'] . ' · ' . $x['username']) ?></option><?php endforeach; ?>
+            </optgroup>
+          <?php endforeach; ?>
+        </select></label>
+      <label class="f"><span>Να ανοίγει και την εταιρεία</span>
+        <select class="input" name="target" required data-ta-target>
+          <option value="">— Εταιρεία —</option>
+          <?php foreach ($tenants as $t): ?><option value="<?= (int) $t['id'] ?>"<?= (int) $t['active'] ? '' : ' disabled' ?>><?= e($t['name'] . ' (' . $t['code'] . ')') ?><?= (int) $t['active'] ? '' : ' — ανενεργή' ?></option><?php endforeach; ?>
+        </select></label>
+      <label class="f"><span>Με ρόλο</span>
+        <select class="input" name="role" required data-ta-role>
+          <option value="">— Επιλέξτε πρώτα εταιρεία —</option>
+          <?php foreach ($tenants as $t): foreach (\App\Services\Tenants::roles((int) $t['id']) as $rc => $rr): ?><option value="<?= e($rc) ?>" data-tid="<?= (int) $t['id'] ?>" hidden><?= e($rr[0]) ?></option><?php endforeach; endforeach; ?>
+        </select></label>
+      <div class="ta-go"><button class="btn primary"><?= icon('plus', 16) ?> Δώσε πρόσβαση</button></div>
+    </form>
+    <?php if ($access): ?>
+    <div class="tbl-wrap"><table class="tbl ta-tbl">
+      <thead><tr><th>Χρήστης</th><th>Εταιρεία χρήστη</th><th></th><th>Ανοίγει την εταιρεία</th><th>Ρόλος</th><th>Τελευταία χρήση</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($access as $a): ?>
+        <tr class="<?= $a['user_active'] && $a['target_active'] ? '' : 'off' ?>">
+          <td><b><?= e($a['user_name']) ?></b><small class="muted mono" style="display:block"><?= e($a['username']) ?></small></td>
+          <td><span class="badge"><?= e($a['home_code']) ?></span> <?= e($a['home_name']) ?></td>
+          <td class="muted">→</td>
+          <td><span class="badge brand"><?= e($a['target_code']) ?></span> <?= e($a['target_name']) ?><?= $a['target_active'] ? '' : ' <span class="badge bad">ανενεργή</span>' ?></td>
+          <td><?= e($a['role_label']) ?></td>
+          <td class="muted"><?= $a['last_used_at'] ? e(ago($a['last_used_at'])) : 'ποτέ' ?></td>
+          <td class="r"><form method="post" action="/tenants/access/<?= (int) $a['id'] ?>/delete" class="inline" onsubmit="return confirm(<?= e(json_encode('Αφαίρεση της πρόσβασης του ' . $a['username'] . ' στην εταιρεία ' . $a['target_code'] . '; Αν είναι συνδεδεμένος εκεί, θα αποσυνδεθεί.')) ?>)">
+            <?= csrf_field() ?><button class="btn sm danger-o"><?= icon('x', 13) ?> Αφαίρεση</button></form></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+    <?php else: ?><div class="empty sm">Κανένας χρήστης δεν έχει πρόσβαση σε άλλη εταιρεία.</div><?php endif; ?>
+    <div class="f-hint">Στην εταιρεία-στόχο δημιουργείται αυτόματα χρήστης «όνομα@εταιρεία» χωρίς δικό του κωδικό· μετρά στα όρια άδειας εκείνης της εταιρείας μόνο όσο είναι συνδεδεμένος εκεί. Για αλλαγή ρόλου, δώστε ξανά πρόσβαση με τον νέο ρόλο.</div>
+  </section>
+  <script>
+  (function () {
+    var f = document.querySelector('[data-ta-form]'); if (!f) { return; }
+    var u = f.querySelector('[data-ta-user]'), t = f.querySelector('[data-ta-target]'), r = f.querySelector('[data-ta-role]');
+    function sync() {
+      var home = (u.selectedOptions[0] || {}).dataset ? u.selectedOptions[0].dataset.tid : '';
+      Array.prototype.forEach.call(t.options, function (o) { if (o.value) { o.hidden = o.value === home; } });
+      if (t.value && t.value === home) { t.value = ''; }
+      var any = false;
+      Array.prototype.forEach.call(r.options, function (o) { if (o.dataset.tid) { o.hidden = o.dataset.tid !== t.value; any = any || !o.hidden; } });
+      if (r.selectedOptions[0] && r.selectedOptions[0].hidden) { r.value = ''; }
+      r.options[0].textContent = t.value ? (any ? '— Ρόλος —' : 'Η εταιρεία δεν έχει ρόλους') : '— Επιλέξτε πρώτα εταιρεία —';
+    }
+    u.addEventListener('change', sync); t.addEventListener('change', sync); sync();
+  })();
+  </script>
   <section class="card" id="new">
     <div class="card-h"><span class="h-ic"><?= icon('plus', 17) ?></span><span class="h-t"><b>Νέα εταιρεία</b><small>Δημιουργείται με τους προεπιλεγμένους ρόλους και έναν διαχειριστή</small></span></div>
     <form method="post" action="/tenants" class="card-b" autocomplete="off">

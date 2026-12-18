@@ -24,7 +24,7 @@ final class TenantsController
         unset($_SESSION['tenant_old']);
         $issued = $_SESSION['tenant_issued'] ?? null;
         unset($_SESSION['tenant_issued']);
-        return view('tenants/index', ['title' => 'Εταιρείες', 'nav' => 'tenants', 'tenants' => Tenants::overview(), 'old' => $old, 'issued' => $issued,
+        return view('tenants/index', ['title' => 'Εταιρείες', 'nav' => 'tenants', 'tenants' => Tenants::overview(), 'access' => \App\Services\TenantAccess::all(), 'old' => $old, 'issued' => $issued,
             'issuer' => ['available' => LicenseIssuer::available(), 'unlocked' => LicenseIssuer::unlocked(), 'minutes' => LicenseIssuer::minutesLeft()]]);
     }
 
@@ -122,6 +122,25 @@ final class TenantsController
     {
         $c = self::roleCtrl((int) $id);
         redirect(Tenant::as((int) $id, static fn() => $c->deleteRoleTo($code)));
+    }
+
+    /* ---- Πρόσβαση χρήστη σε πολλές εταιρείες ---- */
+
+    public function accessSave(): never
+    {
+        self::guard();
+        [$ht, $hu] = array_map('intval', explode(':', (string) input('user', '0:0')) + [0, 0]);
+        $err = \App\Services\TenantAccess::grant($ht, $hu, (int) input('target', 0), (string) input('role', ''));
+        flash($err ? 'error' : 'success', $err ?? 'Η πρόσβαση αποθηκεύτηκε· ο χρήστης αλλάζει εταιρεία από το μενού του (κάτω αριστερά).');
+        redirect('/tenants#access');
+    }
+
+    public function accessDelete(string $id): never
+    {
+        self::guard();
+        $err = \App\Services\TenantAccess::revoke((int) $id);
+        flash($err ? 'error' : 'success', $err ?? 'Η πρόσβαση αφαιρέθηκε και ο χρήστης αποσυνδέθηκε από εκείνη την εταιρεία.');
+        redirect('/tenants#access');
     }
 
     public function userRole(string $id, string $user): never

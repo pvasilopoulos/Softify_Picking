@@ -100,7 +100,7 @@ final class Tenants
     public static function users(int $id): array
     {
         return Tenant::as($id, static fn() => App::db()->all(
-            "SELECT u.id, u.username, u.name, u.role, u.active, u.must_change, COALESCE(r.label, u.role) AS role_label FROM users u LEFT JOIN roles r ON r.tenant_id = {T} AND r.code = u.role
+            "SELECT u.id, u.username, u.name, u.role, u.active, u.must_change, u.linked_from, COALESCE(r.label, u.role) AS role_label FROM users u LEFT JOIN roles r ON r.tenant_id = {T} AND r.code = u.role
               WHERE u.tenant_id = {T} ORDER BY CASE WHEN u.role = 'admin' THEN 0 ELSE 1 END, u.active DESC, u.username",
         ));
     }

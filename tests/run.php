@@ -868,6 +868,39 @@ try {
     $r2 = \App\Services\Tenants::roles($t2); $r1 = \App\Core\Auth::roles();
     check('Super admin: αλλάζει τα δικαιώματα ρόλου άλλης εταιρείας χωρίς να αγγίξει τη δική του', $to === '/tenants#t' . $t2
         && $r2['picker'][0] === 'Συλλέκτης Β' && $r2['picker'][1] === ['orders.view'] && $r1['picker'][0] !== 'Συλλέκτης Β', json_encode([$to, $r2['picker'] ?? null]));
+    // Πρόσβαση χρήστη σε πολλές εταιρείες
+    $TA = \App\Services\TenantAccess::class;
+    $me = (int) $_SESSION['uid'];
+    $_SESSION['home'] = ['tid' => 1, 'uid' => $me];
+    $gSame = $TA::grant(1, $me, 1, 'admin');
+    $gBad = $TA::grant(1, $me, $t2, 'den-yparxei');
+    $gOk = $TA::grant(1, $me, $t2, 'supervisor');
+    $av = $TA::available();
+    $sw = $TA::switchTo($t2);
+    $lu = Auth::user();
+    $there = [$T::id(), $lu['linked_from'] ?? null, $lu['role'] ?? null, array_key_exists('password_hash', (array) $lu) ? $lu['password_hash'] : 'x', \App\Core\Settings::get('app.company_name')];
+    $noPw = Auth::attempt((string) ($lu['username'] ?? ''), '', 'password');
+    // το τερματικό των tests έχει αποκλειστεί στην κύρια από προηγούμενο test: προσωρινά ενεργό
+    $blk = $T::as(1, static fn() => $d->column("SELECT id FROM terminals WHERE tenant_id = {T} AND status = 'blocked'"));
+    $T::as(1, static fn() => $d->run("UPDATE terminals SET status = 'active' WHERE tenant_id = {T} AND status = 'blocked'"));
+    $back = $TA::switchTo(1);
+    foreach ($blk as $bid) { $d->run("UPDATE terminals SET status = 'blocked' WHERE tenant_id = {T} AND id = ?", [$bid]); }
+    $home = [$T::id(), Auth::id()];
+    $gRole = $TA::grant(1, $me, $t2, 'picker');
+    $lu2 = $T::as($t2, static fn() => $d->one('SELECT role, active FROM users WHERE tenant_id = {T} AND linked_from = ?', ['1:' . $me]));
+    $acc = $TA::all();
+    $rv = $TA::revoke((int) $acc[0]['id']);
+    $lu3 = $T::as($t2, static fn() => $d->one('SELECT active FROM users WHERE tenant_id = {T} AND linked_from = ?', ['1:' . $me]));
+    $deny = $TA::switchTo($t2);
+    check('Πρόσβαση σε πολλές εταιρείες: ο super admin δίνει ρόλο, ο χρήστης αλλάζει εταιρεία και επιστρέφει, αφαίρεση = αποσύνδεση',
+        $gSame !== null && $gBad !== null && $gOk === null && count($av) === 2 && $av[0]['home'] && $av[0]['current'] && $av[1]['id'] === $t2
+        && $sw === null && $there[0] === $t2 && $there[1] === '1:' . $me && $there[2] === 'supervisor' && $there[3] === null && $there[4] === 'Δεύτερο Κατάστημα'
+        && !$noPw['ok'] && $back === null && $home === [1, $me] && $gRole === null && $lu2['role'] === 'picker' && count($acc) === 1 && $acc[0]['role_label'] !== ''
+        && $rv === null && (int) $lu3['active'] === 0 && $deny !== null && $TA::available() === [] && $T::id() === 1,
+        json_encode([$gSame, $gBad, $gOk, $sw, $there, $back, $home, $lu2, $rv, $deny], JSON_UNESCAPED_UNICODE));
+    $T::set(1);
+    $_SESSION['uid'] = $me;
+    unset($_SESSION['home']);
     $off = \App\Services\Tenants::update($t2, ['code' => 'shop2', 'name' => 'Δεύτερο Κατάστημα', 'active' => 0]);
     $offSuper = \App\Services\Tenants::update(1, ['code' => 'main', 'name' => 'Κύρια', 'active' => 0]);
     check('Απενεργοποίηση εταιρείας (όχι της super admin)', $off === null && $offSuper !== null && (int) $T::find($t2)['active'] === 0 && $T::byCode('SHOP2') !== null);

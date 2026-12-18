@@ -2080,3 +2080,13 @@ body.pick-big .rinfo b,body.pick-big .rstop b{font-size:15px}
 @media (max-width:1200px){.stk-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:760px){.stk-hero{grid-template-columns:1fr}.stk-hero .pk-ring{display:none}.stk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .stk-hero .pk-ring{grid-area:auto}.stk-tools select.input{width:auto;flex:none}.stk-item{min-width:280px}
+/* ===== Πρόσβαση σε πολλές εταιρείες ===== */
+.ta-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end}
+.ta-form .f{margin:0}
+.ta-go{padding-bottom:1px}
+.ta-tbl tr.off td{opacity:.55}
+@media (max-width:900px){.ta-form{grid-template-columns:1fr}}
+.tsw{display:flex;align-items:center;gap:8px;margin-top:8px;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:rgba(255,255,255,.75)}
+.tsw select{flex:1;min-width:0;background:transparent;border:0;color:#fff;font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;outline:none}
+.tsw select option{color:#111;background:#fff}
+#access .f-hint{padding:0 18px 16px}
