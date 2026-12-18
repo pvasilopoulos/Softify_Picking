@@ -18,7 +18,9 @@ final class PickingController
             "SELECT b.*, u.name AS user_name,
                     (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS n_orders,
                     (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS qty,
-                    (SELECT COALESCE(SUM(l.qty_picked + l.qty_short), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS done
+                    (SELECT COALESCE(SUM(l.qty_picked + l.qty_short), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS done,
+                    (SELECT COALESCE(SUM(l.qty_short), 0) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS shorts,
+                    (SELECT COUNT(DISTINCT l.mtrl) FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS n_items
                FROM batches b LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id WHERE b.tenant_id = {T} AND b.status = 'open'$mine ORDER BY b.id DESC",
             $p,
         );

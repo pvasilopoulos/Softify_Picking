@@ -1243,3 +1243,49 @@ td.ord{min-width:190px}
 .vault-remove>summary{cursor:pointer;color:var(--muted);font-size:12.5px}
 @media (max-width:860px){.tn-stats{grid-template-columns:1fr 1fr}.tn-grid{grid-template-columns:1fr}.tn-form+.tn-form{border-left:0;border-top:1px solid var(--line-2)}}
 .kpi b.kpi-txt{font-size:15px;letter-spacing:0}
+/* ===== Picking v2 ===== */
+.bl-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line-2)}
+.bl-tools .chip[disabled]{opacity:.45;cursor:default}
+.search.sm{max-width:240px}
+.search.sm .input{height:34px}
+.batch-row .batch-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center}
+.ring{--p:0;--c:var(--brand);width:54px;height:54px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:radial-gradient(closest-side,var(--surface) 76%,transparent 78% 100%),conic-gradient(var(--c) calc(var(--p)*1%),var(--line-2) 0)}
+.ring b{font-size:12.5px;font-weight:750}
+.bm-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bm-top b{font-size:15px}
+.bm-facts{display:flex;gap:4px 14px;flex-wrap:wrap;color:var(--text-2);font-size:12.5px;margin:5px 0 8px}
+.bm-facts span{display:inline-flex;gap:5px;align-items:center}
+.bm-facts .ic{color:var(--muted)}
+.bar2{display:flex;height:6px;border-radius:6px;background:var(--line-2);overflow:hidden;max-width:520px}
+.bar2 i{display:block;height:100%}
+.bar2 i.ok{background:var(--ok)}
+.bar2 i.bad{background:var(--bad)}
+.batch-row.st-ready{background:color-mix(in srgb,var(--ok) 5%,transparent)}
+.batch-row.st-ready .bl-go,.ok-btn{background:var(--ok);border-color:var(--ok);color:#fff}
+.pick-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.pick-kpis>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.pick-kpis small{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:650}
+.pick-kpis b{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick-side{display:grid;gap:16px}
+.route-list{max-height:52vh;overflow:auto}
+.rstop.on{box-shadow:inset 4px 0 0 var(--brand)}
+.rstop.on .rbin{background:var(--brand);color:#fff}
+.chip[data-hide-done].on{background:var(--brand);border-color:var(--brand);color:#fff}
+.stop-img{width:96px;height:96px;object-fit:cover;border-radius:14px;border:1px solid var(--line);background:var(--surface-2);flex:none}
+.next-stop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 22px 18px;padding:10px 14px;border-radius:12px;background:var(--surface-2);border:1px dashed var(--line);font-size:13px}
+.next-stop small{font-size:10.5px;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.next-stop b{flex:1;min-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#currentStop.flash-ok{animation:flashOk .7s ease}
+#currentStop.flash-err{animation:flashErr .7s ease}
+@keyframes flashOk{0%{box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 60%,transparent)}100%{box-shadow:var(--sh-sm,none)}}
+@keyframes flashErr{0%,40%{box-shadow:0 0 0 4px color-mix(in srgb,var(--bad) 70%,transparent);transform:translateX(-3px)}20%,60%{transform:translateX(3px)}100%{transform:none}}
+.slog{display:flex;gap:10px;align-items:center;padding:8px 16px;border-top:1px solid var(--line-2);font-size:12.5px}
+.slog div{flex:1;min-width:0}
+.slog b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slog small{color:var(--muted)}
+.slog-ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;color:#fff;flex:none}
+.slog.ok .slog-ic{background:var(--ok)}
+.slog.err .slog-ic{background:var(--bad)}
+.slog-empty{padding:14px 16px;font-size:12.5px}
+@media (max-width:860px){.pick-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.pick-kpis>div:nth-child(n+4){display:none}.batch-row .batch-head{grid-template-columns:auto minmax(0,1fr)}.bl-go{grid-column:1/-1}.stop-img{width:64px;height:64px}}

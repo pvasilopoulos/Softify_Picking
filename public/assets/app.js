@@ -62,7 +62,7 @@
 (function () {
   'use strict';
   if (!window.PICK) { return; }
-  var P = window.PICK, st = P.state, sel = null, busy = false;
+  var P = window.PICK, st = P.state, sel = null, busy = false, hist = [], hideDone = localStorage.getItem('mys.pick.hideDone') === '1', t0 = Date.now();
   var $ = function (s) { return document.querySelector(s); };
   var csrf = ($('meta[name=csrf]') || {}).content || '';
   var input = $('#scanInput');
@@ -98,8 +98,13 @@
     $('[data-total]').textContent = q(st.total.qty);
     $('[data-bar]').style.width = (st.total.qty ? Math.round(100 * (st.total.picked + st.total.short) / st.total.qty) : 0) + '%';
     var left = st.stops.filter(function (x) { return !x.done; }).length;
-    $('[data-left]').textContent = left + ' στάσεις απομένουν';
+    $('[data-left]').textContent = left + ' / ' + st.stops.length + ' στάσεις απομένουν';
+    $('[data-stops-left]').textContent = left;
+    $('[data-short-total]').textContent = q(st.total.short);
+    $('[data-pct]').textContent = (st.total.qty ? Math.floor(100 * (st.total.picked + st.total.short) / st.total.qty) : 0) + '%';
+    var hd = $('[data-hide-done]'); if (hd) { hd.classList.toggle('on', hideDone); }
     $('#route').innerHTML = st.stops.map(function (x, i) {
+      if (hideDone && x.done && i !== c) { return ''; }
       return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + '" data-i="' + i + '"><span class="rbin mono">' + esc(x.bin || '—') + '</span>' +
         '<div style="min-width:0;flex:1"><b>' + esc(x.name) + '</b><small>' + esc([x.color, x.size].filter(Boolean).join(' · ')) + '</small></div>' +
         '<span class="num">' + (x.done ? (x.short > 0 ? '<span class="badge warn">−' + q(x.short) + '</span>' : '✓') : q(x.picked) + '/' + q(x.qty)) + '</span></div>';
@@ -111,6 +116,7 @@
       var need = s.qty - s.picked - s.short;
       $('#currentStop').innerHTML =
         '<div class="stop-top"><div class="stop-bin"><small>ΘΕΣΗ</small><b class="mono">' + esc(s.bin || '—') + '</b></div>' +
+        (s.image ? '<img class="stop-img" src="' + esc(s.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
         '<div style="flex:1;min-width:0"><h2>' + esc(s.name) + '</h2><div class="t2">' + esc([s.color, s.size].filter(Boolean).join(' · ')) + '</div>' +
         '<div class="muted mono" style="margin-top:4px">' + esc(s.code) + (s.barcode ? ' · ' + esc(s.barcode) : '') + '</div></div>' +
         '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small></div></div>' +
@@ -121,18 +127,36 @@
         '<div class="exec-actions">' +
           (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan</button>' : '') +
           '<button class="btn danger" data-short>Έλλειψη (' + q(need) + ')</button><div class="grow"></div>' +
-          '<button class="btn" data-skip>Παράλειψη →</button></div>';
+          '<button class="btn" data-skip>Παράλειψη →</button></div>' + nextHtml(c);
     }
+    $('#scanLog').innerHTML = hist.length ? hist.map(function (h) {
+      return '<div class="slog ' + (h.ok ? 'ok' : 'err') + '"><span class="slog-ic">' + (h.ok ? '✓' : '✕') + '</span><div><b>' + esc(h.big) + '</b><small>' + esc(h.small || '') + '</small></div><span class="muted num">' + h.at + '</span></div>';
+    }).join('') : '<div class="muted slog-empty">Οι σαρώσεις εμφανίζονται εδώ.</div>';
     $('#finishForm').hidden = !(st.total.qty > 0 && st.total.picked + st.total.short >= st.total.qty);
     $('[data-short-note]').textContent = st.total.short > 0 ? '· ' + q(st.total.short) + ' τεμ. σε έλλειψη' : '';
   }
+  function nextHtml(c) {
+    for (var i = 1; i < st.stops.length; i++) {
+      var n = st.stops[(c + i) % st.stops.length];
+      if (!n.done) { return '<div class="next-stop"><small>ΕΠΟΜΕΝΗ ΣΤΑΣΗ</small><span class="rbin mono">' + esc(n.bin || '—') + '</span><b>' + esc(n.name) + '</b><span class="muted">' + esc([n.color, n.size].filter(Boolean).join(' · ')) + '</span><span class="num">' + q(n.qty - n.picked - n.short) + ' τεμ.</span></div>'; }
+    }
+    return '';
+  }
+  function log(ok, big, small) {
+    var d = new Date(); hist.unshift({ ok: ok, big: big, small: small, at: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2) });
+    hist = hist.slice(0, 8);
+  }
+  function flash(ok) { var el = $('#currentStop'); el.classList.remove('flash-ok', 'flash-err'); void el.offsetWidth; el.classList.add(ok ? 'flash-ok' : 'flash-err'); }
+  setInterval(function () { var m = Math.floor((Date.now() - t0) / 60000), el = $('[data-elapsed]'); if (el) { el.textContent = m < 60 ? m + '′' : Math.floor(m / 60) + 'ω ' + (m % 60) + '′'; } }, 15000);
   function apply(r) { if (r && r.state) { st = r.state; } render(); }
   function scan(code) {
     if (!code || busy) { return; }
     busy = true;
     post('/pick/' + P.id + '/scan', { code: code }).then(function (r) {
       busy = false; beep(r.ok);
-      if (r.ok) { toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode); sel = null; } else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); }
+      if (r.ok) { toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode); log(true, 'Τελάρο ' + r.tote + ' · ' + r.item, r.fincode); sel = null; }
+      else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); log(false, (r.result === 'extra' ? 'Ήδη μαζεμένο: ' : 'Λάθος είδος: ') + code, r.message); }
+      flash(r.ok);
       apply(r);
     }).catch(function () { busy = false; beep(false); toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); });
   }
@@ -140,6 +164,7 @@
   document.addEventListener('click', function (e) {
     var t;
     if ((t = e.target.closest('.rstop'))) { sel = +t.dataset.i; render(); }
+    if (e.target.closest('[data-hide-done]')) { hideDone = !hideDone; localStorage.setItem('mys.pick.hideDone', hideDone ? '1' : '0'); render(); }
     if (e.target.closest('[data-skip]')) {
       var c = current(); for (var i = 1; i <= st.stops.length; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done) { sel = j; break; } } render();
     }
@@ -493,4 +518,32 @@ document.addEventListener('change', function (e) {
     // Κλείσιμο του μενού με κλικ έξω
     document.querySelectorAll('details.colpick[open]').forEach(function (d) { if (!d.contains(e.target)) { d.open = false; } });
   });
+})();
+
+/* ---------- Picking: λίστα batches (φίλτρο κατάστασης, αναζήτηση, ταξινόμηση) ---------- */
+(function () {
+  var list = document.querySelector('[data-blist]'); if (!list) { return; }
+  var rowsBox = list.querySelector('.bl-rows'), none = list.querySelector('[data-bnone]');
+  var search = list.querySelector('[data-bsearch]'), sortSel = list.querySelector('[data-bsort]');
+  var saved = {}; try { saved = JSON.parse(localStorage.getItem('mys.blist') || '{}'); } catch (e) {}
+  var state = { f: saved.f || 'all', s: saved.s || 'new' };
+  function apply() {
+    var q = (search && search.value || '').trim().toLowerCase();
+    var rows = [].slice.call(rowsBox.querySelectorAll('.batch-row')), shown = 0;
+    var key = { 'new': function (r) { return -+r.dataset.bid; }, old: function (r) { return +r.dataset.bid; }, pct: function (r) { return -+r.dataset.pct; },
+      'pct-asc': function (r) { return +r.dataset.pct; }, size: function (r) { return -+r.dataset.qty; } }[state.s] || function (r) { return -+r.dataset.bid; };
+    rows.sort(function (a, b) { return key(a) - key(b); }).forEach(function (r) {
+      var ok = (state.f === 'all' || r.dataset.bstate === state.f) && (!q || r.dataset.text.indexOf(q) >= 0);
+      r.hidden = !ok; if (ok) { shown++; } rowsBox.appendChild(r);
+    });
+    none.hidden = shown > 0 || !rows.length;
+    list.querySelectorAll('[data-bfilter]').forEach(function (c) { c.classList.toggle('on', c.dataset.bfilter === state.f); });
+    if (sortSel) { sortSel.value = state.s; }
+    try { localStorage.setItem('mys.blist', JSON.stringify(state)); } catch (e) {}
+  }
+  list.addEventListener('click', function (e) { var c = e.target.closest('[data-bfilter]'); if (c) { state.f = c.dataset.bfilter; apply(); } });
+  if (search) { search.addEventListener('input', apply); }
+  if (sortSel) { sortSel.addEventListener('change', function () { state.s = sortSel.value; apply(); }); }
+  if (!list.querySelector('[data-bfilter="' + state.f + '"]:not([disabled])')) { state.f = 'all'; }
+  apply();
 })();

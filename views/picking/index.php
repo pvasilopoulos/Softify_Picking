@@ -15,17 +15,49 @@ $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
     <div class="kpi ok"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Συνολική πρόοδος</small><b class="num"><?= $tQty > 0 ? round(100 * $tDone / $tQty) : 0 ?>%</b></div></div>
   </div>
   <?php endif; ?>
-  <div class="card list-card">
-    <?php if ($batches): ?><div class="card-h"><?= icon('batch', 16) ?><div class="h-t"><b>Batches προς συλλογή</b><small>Πατήστε ένα batch για να ξεκινήσετε με τον scanner</small></div></div><?php endif; ?>
+  <?php
+  // Κατάσταση batch: νέο / σε εξέλιξη / έτοιμο για εκτέλεση
+  $stOf = static fn(array $b): string => $b['qty'] > 0 && $b['done'] >= $b['qty'] ? 'ready' : ((float) $b['done'] > 0 ? 'progress' : 'new');
+  $stMeta = ['new' => ['Νέο', 'brand'], 'progress' => ['Σε εξέλιξη', 'warn'], 'ready' => ['Έτοιμο για εκτέλεση', 'ok']];
+  $cnt = ['all' => count($batches), 'new' => 0, 'progress' => 0, 'ready' => 0];
+  foreach ($batches as $b) { $cnt[$stOf($b)]++; }
+  ?>
+  <div class="card list-card" data-blist>
+    <?php if ($batches): ?>
+      <div class="card-h"><?= icon('batch', 16) ?><div class="h-t"><b>Batches προς συλλογή</b><small>Πατήστε ένα batch για να ξεκινήσετε με τον scanner</small></div></div>
+      <div class="bl-tools">
+        <div class="chips" role="tablist">
+          <?php foreach (['all' => 'Όλα', 'new' => 'Νέα', 'progress' => 'Σε εξέλιξη', 'ready' => 'Έτοιμα'] as $k => $l): ?>
+            <button type="button" class="chip <?= $k === 'all' ? 'on' : '' ?>" data-bfilter="<?= $k ?>" <?= $cnt[$k] || $k === 'all' ? '' : 'disabled' ?>><?= $l ?> <span class="n num"><?= $cnt[$k] ?></span></button>
+          <?php endforeach; ?>
+        </div>
+        <div class="grow"></div>
+        <label class="search sm"><?= icon('search', 15) ?><input class="input" data-bsearch placeholder="Κωδικός ή χρήστης"></label>
+        <label class="fsel"><span>Ταξινόμηση</span><select data-bsort>
+          <option value="new">Νεότερα πρώτα</option><option value="old">Παλαιότερα πρώτα</option>
+          <option value="pct">Πρόοδος ↓</option><option value="pct-asc">Πρόοδος ↑</option><option value="size">Περισσότερα τεμάχια</option>
+        </select></label>
+      </div>
+    <?php endif; ?>
     <?php if (!$batches): ?><div class="empty"><?= icon('scan', 34) ?><div>Δεν υπάρχουν batches για picking.</div><?php if (can('batches.create')): ?><a class="btn primary" style="margin-top:12px" href="/orders">Νέο batch από τις Παραγγελίες</a><?php endif; ?></div><?php endif; ?>
-    <?php foreach ($batches as $b): $pct = $b['qty'] > 0 ? round(100 * $b['done'] / $b['qty']) : 0; ?>
-      <div class="batch-row">
+    <div class="bl-rows">
+    <?php foreach ($batches as $b): $pct = $b['qty'] > 0 ? (int) floor(100 * $b['done'] / $b['qty']) : 0; $sh = (float) $b['shorts']; $okPct = $b['qty'] > 0 ? 100 * ($b['done'] - $sh) / $b['qty'] : 0; $shPct = $b['qty'] > 0 ? 100 * $sh / $b['qty'] : 0;
+      $bs = $stOf($b); [$bl, $bt] = $stMeta[$bs]; ?>
+      <div class="batch-row st-<?= $bs ?>" data-bstate="<?= $bs ?>" data-bid="<?= (int) $b['id'] ?>" data-pct="<?= $pct ?>" data-qty="<?= (float) $b['qty'] ?>" data-text="<?= e(mb_strtolower($b['code'] . ' ' . ($b['user_name'] ?? ''))) ?>">
         <a class="batch-head" href="/pick/<?= (int) $b['id'] ?>">
-          <span class="stat-ic" style="background:var(--brand-soft);color:var(--brand)"><?= icon('scan', 20) ?></span>
-          <div class="batch-meta"><b class="mono"><?= e($b['code']) ?></b><div class="muted"><?= e($b['user_name'] ?: '—') ?> · <?= (int) $b['n_orders'] ?> παραγγελίες · <?= qty($b['qty']) ?> τεμ. · <?= e(date('d/m H:i', strtotime((string) $b['created_at']))) ?></div></div>
-          <div class="progress"><i style="width:<?= $pct ?>%"></i></div>
-          <span class="num batch-pct"><b><?= $pct ?>%</b></span>
-          <span class="btn primary sm"><?= $b['done'] > 0 ? 'Συνέχεια' : 'Έναρξη' ?> →</span>
+          <span class="ring" style="--p:<?= $pct ?>;--c:var(--<?= $bt ?>)"><b class="num"><?= $pct ?>%</b></span>
+          <div class="batch-meta">
+            <div class="bm-top"><b class="mono"><?= e($b['code']) ?></b><span class="badge <?= $bt ?>"><span class="dot"></span><?= $bl ?></span><?php if ($sh > 0): ?><span class="badge bad" title="Τεμάχια σε έλλειψη"><?= icon('alert', 12) ?> <?= qty($sh) ?> έλλειψη</span><?php endif; ?></div>
+            <div class="bm-facts">
+              <span><?= icon('user', 13) ?> <?= e($b['user_name'] ?: 'Χωρίς picker') ?></span>
+              <span><?= icon('orders', 13) ?> <?= (int) $b['n_orders'] ?> παραγγ.</span>
+              <span><?= icon('box', 13) ?> <?= qty($b['done']) ?>/<?= qty($b['qty']) ?> τεμ.</span>
+              <span><?= icon('pin', 13) ?> <?= (int) $b['n_items'] ?> είδη</span>
+              <span title="<?= e(date('d/m/Y H:i', strtotime((string) $b['created_at']))) ?>"><?= icon('clock', 13) ?> <?= e(ago($b['created_at'])) ?></span>
+            </div>
+            <div class="bar2" title="<?= qty($b['done'] - $sh) ?> συλλέχθηκαν · <?= qty($sh) ?> σε έλλειψη"><i class="ok" style="width:<?= round($okPct, 1) ?>%"></i><i class="bad" style="width:<?= round($shPct, 1) ?>%"></i></div>
+          </div>
+          <span class="btn <?= $bs === 'ready' ? 'ok-btn' : 'primary' ?> sm bl-go"><?= $bs === 'ready' ? icon('check', 14) . ' Ολοκλήρωση' : ($bs === 'progress' ? 'Συνέχεια' : 'Έναρξη') ?> →</span>
         </a>
         <div class="batch-actions">
           <a class="btn ghost sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank" title="Picking list"><?= icon('printer', 15) ?></a>
@@ -36,8 +68,9 @@ $tOrd = array_sum(array_map(static fn($b) => (int) $b['n_orders'], $batches));
         </div>
       </div>
     <?php endforeach; ?>
+    </div>
+    <div class="empty" data-bnone hidden><?= icon('search', 30) ?><div>Κανένα batch με αυτά τα κριτήρια.</div></div>
   </div>
-
   <?php if ($deleted): ?>
   <div class="card" style="margin-top:16px">
     <div class="card-h"><?= icon('trash', 16) ?> Διαγραμμένα <span class="muted" style="font-weight:400">· τελευταίες 30 ημέρες</span></div>
