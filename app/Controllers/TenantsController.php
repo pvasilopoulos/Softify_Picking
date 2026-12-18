@@ -57,6 +57,23 @@ final class TenantsController
         redirect('/tenants#t' . (int) $id);
     }
 
+    public function brand(string $id): never
+    {
+        self::guard();
+        if (!\App\Core\Tenant::find((int) $id)) {
+            abort(404);
+        }
+        $err = \App\Core\Tenant::as((int) $id, static fn() => \App\Core\Brand::save($_POST, $_FILES['brand_logo'] ?? null));
+        flash($err ? 'error' : 'success', $err ?? 'Η εμφάνιση της εταιρείας αποθηκεύτηκε.');
+        redirect('/tenants#t' . (int) $id);
+    }
+
+    public function logo(string $id): never
+    {
+        self::guard();
+        \App\Core\Tenant::as((int) $id, static fn() => \App\Core\Brand::serveLogo());
+    }
+
     public function license(string $id): never
     {
         self::guard();

@@ -35,18 +35,20 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title><?= e($title ?? '') ?> · MYS Picking</title>
+<title><?= e($title ?? '') ?> · <?= e(\App\Core\Brand::title()) ?></title>
 <meta name="csrf" content="<?= e(csrf_token()) ?>">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= asset('app.css') ?>">
+<?php if (\App\Core\Brand::logoUrl()): ?><link rel="icon" href="<?= e(\App\Core\Brand::logoUrl()) ?>"><?php endif; ?>
+<?= \App\Core\Brand::styleTag() ?>
 <script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body <?= can('orders.view') ? 'data-sync-auto' : '' ?>>
 <div class="mobile-bar"><button class="icon-btn" data-side-toggle aria-label="Μενού"><?= icon('menu') ?></button><b><?= e($title ?? '') ?></b></div>
 <div class="shell">
   <aside class="side" id="side">
-    <div class="brand"><span class="brand-mark"><?= icon('box', 18) ?></span><span>MYS Picking<small><?= App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα' ?></small></span></div>
+    <div class="brand"><?= \App\Core\Brand::markHtml() ?><span><?= e(\App\Core\Brand::name()) ?><small><?= e(\App\Core\Brand::subtitle() ?: (App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα')) ?></small></span></div>
     <nav class="nav">
       <?php foreach ($items as [$label, $links]): ?>
         <?php if ($label !== '' && array_filter($links, static fn($x) => $x[4])): ?><div class="nav-l"><?= e($label) ?></div><?php endif; ?>

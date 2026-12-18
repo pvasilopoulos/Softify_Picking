@@ -9,6 +9,7 @@ use App\Controllers\SettingsController;
 use App\Controllers\UsersController;
 
 /** @var App\Core\Router $r */
+$r->get('/brand/logo', static fn() => \App\Core\Brand::serveLogo(), public: true);
 $r->get('/login', [AuthController::class, 'form'], public: true);
 $r->post('/login', [AuthController::class, 'login'], public: true);
 $r->post('/logout', [AuthController::class, 'logout']);
@@ -97,6 +98,8 @@ $r->get('/tenants', [App\Controllers\TenantsController::class, 'index'], 'tenant
 $r->post('/tenants', [App\Controllers\TenantsController::class, 'create'], 'tenants.manage');
 $r->post('/tenants/{id}', [App\Controllers\TenantsController::class, 'update'], 'tenants.manage');
 $r->post('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'license'], 'tenants.manage');
+$r->post('/tenants/{id}/brand', [App\Controllers\TenantsController::class, 'brand'], 'tenants.manage');
+$r->get('/tenants/{id}/logo', [App\Controllers\TenantsController::class, 'logo'], 'tenants.manage');
 $r->post('/license/issuer/vault', [SecurityController::class, 'issuerVault'], 'license.issue');
 $r->post('/license/issuer/vault/remove', [SecurityController::class, 'issuerVaultRemove'], 'license.issue');
 $r->get('/license', [SecurityController::class, 'license']);   // license.manage ή license.issue (έλεγχος στον controller)

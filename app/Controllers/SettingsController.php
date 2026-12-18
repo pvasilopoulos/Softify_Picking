@@ -12,7 +12,7 @@ use App\Soft1\HttpClient;
 final class SettingsController
 {
     private const SOFT1 = ['url', 'username', 'appId', 'company', 'branch', 'module', 'refid', 'timeout', 'pending_sql', 'api', 'auth'];
-    private const PANES = ['soft1', 'docs', 'stock', 'exec', 'carriers', 'printing', 'general'];
+    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'general'];
 
     public function index(): string
     {
@@ -125,6 +125,9 @@ final class SettingsController
         Settings::setMeta('soft1_client', '');   // νέα σύνδεση με τα νέα στοιχεία
         App::resetSoft1();
         event('settings_save');
+        if ($berr = \App\Core\Brand::save($_POST, $_FILES['brand_logo'] ?? null)) {
+            flash('error', $berr);
+        }
         flash('success', 'Οι ρυθμίσεις αποθηκεύτηκαν.');
         redirect('/settings?pane=' . $pane . '#' . $pane);
     }

@@ -58,7 +58,7 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
         <?php endif; ?>
 
         <details class="tn-more">
-          <summary><?= icon('chevron', 14) ?> Στοιχεία &amp; άδεια</summary>
+          <summary><?= icon('chevron', 14) ?> Στοιχεία, εμφάνιση &amp; άδεια</summary>
           <div class="tn-grid">
             <form method="post" action="/tenants/<?= $id ?>" class="tn-form">
               <?= csrf_field() ?>
@@ -70,6 +70,13 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               <label class="f toggle"><input type="checkbox" name="active" value="1" <?= (int) $t['active'] ? 'checked' : '' ?>><span><b>Ενεργή</b><small>Ανενεργή = κανείς δεν συνδέεται, ο συγχρονισμός σταματά.</small></span></label><?php endif; ?>
               <div class="muted sm-t">Install ID <span class="mono"><?= e($t['install_id']) ?></span> · δημιουργήθηκε <?= e(dt($t['created_at'], 'd/m/Y')) ?></div>
               <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση</button></div>
+            </form>
+
+            <form method="post" action="/tenants/<?= $id ?>/brand" class="tn-form tn-wide" enctype="multipart/form-data">
+              <?= csrf_field() ?>
+              <h4>Εμφάνιση εφαρμογής</h4>
+              <?= partial('partials/brand_form', \App\Core\Tenant::as($id, static fn() => ['bv' => \App\Core\Brand::values(), 'logoSrc' => \App\Core\Brand::logoFile() ? '/tenants/' . $id . '/logo?v=' . substr(basename((string) \App\Core\Brand::logoFile()), 5, 8) : null, 'soft1Sub' => \App\Core\App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα'])) ?>
+              <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση εμφάνισης</button></div>
             </form>
 
             <form method="post" action="/tenants/<?= $id ?>/license" class="tn-form">

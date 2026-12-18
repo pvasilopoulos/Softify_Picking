@@ -1,0 +1,128 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Core\App;
+
+/**
+ * Τα αιτήματα (payloads) που στέλνει η εφαρμογή στα Web Services του SoftOne, φτιαγμένα από τις τρέχουσες
+ * ρυθμίσεις της εταιρείας, μαζί με την αναμενόμενη απάντηση και την τελευταία πραγματική κλήση (soft1_log).
+ * Κωδικός και clientID δεν εμφανίζονται ποτέ.
+ */
+final class WsPayloads
+{
+    private const PW = '••••••';
+    private const CID = '‹clientID από το Login›';
+
+    /** @return list<array{key:string,title:string,when:string,method:string,url:string,request:array,response:array,note:string,configured:bool,log:?array}> */
+    public static function all(): array
+    {
+        $c = static fn(string $k, mixed $d = '') => App::config('soft1.' . $k, $d);
+        $url = rtrim((string) $c('url'), '/');
+        $base = $url !== '' ? $url : 'https://‹εταιρεία›.oncloud.gr/s1services';
+        $appId = (string) $c('appId');
+        $company = (string) $c('company');
+        $branch = (string) $c('branch');
+        $custom = $c('api') !== 'standard';
+        $auth = $c('auth') === 'authenticate';
+        $ep = static function (string $k) use ($c): string {
+            $e = (array) $c('endpoints', []);
+            if ($k === 'print' && empty($e['print'])) {
+                $e['print'] = ((array) $c('print', []))['endpoint'] ?? '';
+            }
+            return trim((string) ($e[$k] ?? ''), ' /');
+        };
+        $epUrl = static fn(string $k) => $base . '/' . ($ep($k) !== '' ? $ep($k) : '‹διαδρομή υπηρεσίας›');
+        $sess = ['clientID' => self::CID, 'appId' => $appId];
+        $out = [];
+
+        $out[] = ['key' => 'login', 'title' => 'Login', 'when' => 'Πρώτη κλήση και όταν λήξει η σύνδεση', 'method' => 'POST', 'url' => $base,
+            'request' => ['service' => 'login', 'username' => (string) $c('username'), 'password' => self::PW, 'appId' => $appId],
+            'response' => ['success' => true, 'clientID' => '…', 'objs' => [['COMPANY' => $company ?: '1000', 'BRANCH' => $branch ?: '1000', 'MODULE' => '0', 'REFID' => '1']]],
+            'note' => 'Ο κωδικός δεν εμφανίζεται εδώ· στέλνεται κρυπτογραφημένα μέσω HTTPS.', 'configured' => $url !== '' && $c('username') !== ''];
+
+        if ($auth) {
+            $out[] = ['key' => 'authenticate', 'title' => 'Authenticate', 'when' => 'Αμέσως μετά το Login', 'method' => 'POST', 'url' => $base,
+                'request' => ['service' => 'authenticate', 'clientID' => self::CID, 'COMPANY' => $company, 'BRANCH' => $branch, 'MODULE' => (string) $c('module'), 'REFID' => (string) $c('refid')],
+                'response' => ['success' => true, 'clientID' => '…'], 'note' => '', 'configured' => true];
+        }
+
+        $sample = self::sampleOrder();
+        if ($custom) {
+            $out[] = ['key' => 'custom:orders', 'title' => 'Λήψη παραγγελιών', 'when' => 'Σε κάθε συγχρονισμό', 'method' => 'POST', 'url' => $epUrl('orders'),
+                'request' => ['COMPANY' => $company, 'BRANCH' => $branch] + $sess,
+                'response' => ['success' => true, 'rows' => [['FINDOC' => 12345, 'HEADER' => ['FINCODE' => 'ΠΑΡ0001', 'TRDR' => 501, 'TRNDATE' => date('Y-m-d'), '…' => '…'],
+                    'DETAILS' => [['MTRLINES' => 1, 'MTRL' => 9001, 'CODE' => '10471', 'QTY1' => 1, '…' => '…']]]]],
+                'note' => 'Γίνεται δεκτή και επίπεδη μορφή γραμμών (rows / data / orders).', 'configured' => $ep('orders') !== ''];
+            $out[] = ['key' => 'custom:convert', 'title' => 'Μετασχηματισμός (εκτέλεση)', 'when' => 'Στην εκτέλεση παραγγελίας', 'method' => 'POST', 'url' => $epUrl('convert'),
+                'request' => ['OBJECT' => (string) (((array) $c('execute', []))['object'] ?? 'SALDOC'), 'FINDOC' => $sample['findoc'], 'data' => $sample['data']] + $sess,
+                'response' => ['success' => true, 'id' => 67890, 'fincode' => 'ΤΔΑ0001'],
+                'note' => $sample['real'] ? 'Παράδειγμα από την ανοιχτή παραγγελία ' . $sample['fincode'] . ' με τις τρέχουσες ρυθμίσεις εκτέλεσης.' : 'Ενδεικτικό παράδειγμα (δεν υπάρχει ανοιχτή παραγγελία).',
+                'configured' => $ep('convert') !== ''];
+            $p = (array) $c('print', []);
+            $out[] = ['key' => 'custom:print', 'title' => 'Εκτύπωση παραστατικού', 'when' => 'Μετά την εκτέλεση, αν είναι ενεργή η εκτύπωση', 'method' => 'POST', 'url' => $epUrl('print'),
+                'request' => ['OBJECT' => 'SALDOC', 'KEY' => '67890', 'FORM' => (string) ($p['form'] ?? ''), 'TEMPLATE' => (string) ($p['template'] ?? '')] + $sess,
+                'response' => ['success' => true, 'url' => '/s1services/getFile?…'], 'note' => 'Εναλλακτικά { success, pdf: base64 }.', 'configured' => $ep('print') !== ''];
+            $out[] = ['key' => 'custom:stock', 'title' => 'Απόθεμα', 'when' => 'Σε κάθε συγχρονισμό (προαιρετικό)', 'method' => 'POST', 'url' => $epUrl('stock'),
+                'request' => ['COMPANY' => $company] + $sess,
+                'response' => ['success' => true, 'rows' => [['MTRL' => 9001, 'MtrDim1' => 0, 'MtrDim2' => 0, 'STOCK' => 12]]], 'note' => '', 'configured' => $ep('stock') !== ''];
+        } else {
+            $out[] = ['key' => 'SqlData', 'title' => 'Λήψη παραγγελιών (SqlData)', 'when' => 'Σε κάθε συγχρονισμό', 'method' => 'POST', 'url' => $base,
+                'request' => ['service' => 'SqlData', 'SqlName' => (string) $c('pending_sql'), 'param1' => $company] + $sess,
+                'response' => ['success' => true, 'rows' => [['FINDOC' => 12345, 'FINCODE' => 'ΠΑΡ0001', '…' => '…']]], 'note' => '', 'configured' => $c('pending_sql') !== ''];
+            $out[] = ['key' => 'setData', 'title' => 'Μετασχηματισμός (setData)', 'when' => 'Στην εκτέλεση παραγγελίας', 'method' => 'POST', 'url' => $base,
+                'request' => ['service' => 'setData', 'OBJECT' => (string) (((array) $c('execute', []))['object'] ?? 'SALDOC'), 'data' => $sample['data']] + $sess,
+                'response' => ['success' => true, 'id' => 67890, 'data' => ['FINCODE' => 'ΤΔΑ0001']], 'note' => $sample['real'] ? 'Από την παραγγελία ' . $sample['fincode'] . '.' : 'Ενδεικτικό παράδειγμα.', 'configured' => true];
+        }
+
+        foreach ($out as &$o) {
+            $o['log'] = self::last($o['key']);
+        }
+        unset($o);
+        return $out;
+    }
+
+    /** @return array{findoc:int, fincode:string, data:array, real:bool} */
+    private static function sampleOrder(): array
+    {
+        $db = App::db();
+        $o = $db->one("SELECT * FROM orders WHERE tenant_id = {T} AND status IN ('open','batched') ORDER BY findoc LIMIT 1");
+        if ($o) {
+            $lines = $db->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? ORDER BY linenum LIMIT 5', [$o['findoc']]);
+            // Για το παράδειγμα: ολόκληρη η ποσότητα κάθε γραμμής θεωρείται συλλεγμένη
+            foreach ($lines as &$l) {
+                $l['qty_picked'] = $l['qty_checked'] = $l['qty_open'];
+                $l['qty_short'] = 0; $l['qty_alloc'] = $l['qty_open'];
+            }
+            unset($l);
+            $data = (new Execute())->payload($o, $lines);
+            if ($data['ITELINES']) {
+                return ['findoc' => (int) $o['findoc'], 'fincode' => (string) $o['fincode'], 'data' => $data, 'real' => true];
+            }
+        }
+        $cfg = (array) App::config('soft1.execute');
+        return ['findoc' => 12345, 'fincode' => '', 'real' => false, 'data' => [
+            'SALDOC' => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => 501, 'COMMENTS' => 'MYS Picking · ΠΑΡ0001'], (array) ($cfg['header'] ?? []))],
+            'ITELINES' => [['MTRL' => 9001, 'QTY1' => 1, 'FINDOCS' => 12345, 'MTRLINESS' => 1]]]];
+    }
+
+    /** Τελευταία πραγματική κλήση της υπηρεσίας (χωρίς κωδικό / clientID, όπως καταγράφεται). */
+    private static function last(string $service): ?array
+    {
+        $r = App::db()->one('SELECT at, ok, ms, request, response, error FROM soft1_log WHERE tenant_id = {T} AND service = ? ORDER BY id DESC LIMIT 1', [$service]);
+        if (!$r) {
+            return null;
+        }
+        $dec = static function ($v) {
+            $j = json_decode((string) $v, true);
+            return is_array($j) ? json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : (string) $v;
+        };
+        return ['at' => $r['at'], 'ok' => (bool) $r['ok'], 'ms' => (int) $r['ms'], 'request' => $dec($r['request']), 'response' => $dec($r['response']), 'error' => (string) $r['error']];
+    }
+
+    public static function json(array $v): string
+    {
+        return (string) json_encode($v, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+}

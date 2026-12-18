@@ -547,3 +547,18 @@ document.addEventListener('change', function (e) {
   if (!list.querySelector('[data-bfilter="' + state.f + '"]:not([disabled])')) { state.f = 'all'; }
   apply();
 })();
+
+/* Εμφάνιση εταιρείας: ζωντανή προεπισκόπηση + επιλογέας χρώματος */
+document.addEventListener('input', function (e) {
+  var t = e.target, box = t.closest('.brand-form'); if (!box) { return; }
+  var prev = box.querySelector('[data-brand-prev]');
+  if (t.matches('[data-color-pick]')) { var tx = document.getElementById(t.getAttribute('data-color-pick')); tx.value = t.value; prev.style.setProperty('--bp', t.value); }
+  if (t.name === 'brand_color' && /^#[0-9a-f]{6}$/i.test(t.value)) { prev.style.setProperty('--bp', t.value); var cp = box.querySelector('[data-color-pick]'); if (cp) { cp.value = t.value; } }
+  if (t.getAttribute('data-bp') === 'name') { prev.querySelector('[data-bp-name]').textContent = t.value || t.placeholder; }
+  if (t.getAttribute('data-bp') === 'sub') { prev.querySelector('[data-bp-sub]').textContent = t.value || t.placeholder; }
+});
+document.addEventListener('change', function (e) {
+  var t = e.target; if (t.name !== 'brand_logo' || !t.files || !t.files[0]) { return; }
+  var m = t.closest('.brand-form').querySelector('.bp-mark'), r = new FileReader();
+  r.onload = function () { m.innerHTML = ''; var i = new Image(); i.src = r.result; m.appendChild(i); }; r.readAsDataURL(t.files[0]);
+});

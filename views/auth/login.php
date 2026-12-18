@@ -1,6 +1,6 @@
 <div class="auth">
   <div class="auth-art">
-    <div class="brand" style="padding:0"><span class="brand-mark"><?= icon('box', 18) ?></span><span>MYS Picking<small>Διεκπεραίωση παραγγελιών</small></span></div>
+    <div class="brand" style="padding:0"><?= \App\Core\Brand::markHtml() ?><span><?= e(\App\Core\Brand::name()) ?><small><?= e(\App\Core\Brand::tagline()) ?></small></span></div>
     <div>
       <h2>Από την παραγγελία στο δέμα, χωρίς χαμένα βήματα.</h2>
       <p>Συνδεδεμένο απευθείας με το SoftOne: παραγγελίες σε πραγματικό χρόνο, FIFO στο απόθεμα, picking με scanner και εκτέλεση με ένα κλικ.</p>

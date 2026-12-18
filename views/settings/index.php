@@ -8,6 +8,7 @@ $sel = static fn(bool $c) => $c ? 'selected' : '';
 $chk = static fn(bool $c) => $c ? 'checked' : '';
 $panes = [
     ['soft1', 'link', 'Σύνδεση SoftOne', 'Web Services · custom υπηρεσίες'],
+    ['payloads', 'database', 'Payloads Web Services', 'Τι στέλνεται στο SoftOne'],
     ['docs', 'orders', 'Παραστατικά', 'Μετασχηματισμός · εκτύπωση'],
     ['stock', 'box', 'Απόθεμα & κανόνας', 'Υπολογισμός διαθεσιμότητας'],
     ['exec', 'play', 'Εκτέλεση', 'Αυτοματισμοί · έλεγχος'],
@@ -19,22 +20,66 @@ $panes = [
 <div class="topbar"><div><h1>Ρυθμίσεις</h1><div class="sub">Σύνδεση με SoftOne και λειτουργία της εφαρμογής</div></div></div>
 <div class="content">
   <?= partial('partials/flashes') ?>
-  <form method="post" action="/settings" class="settings" autocomplete="off">
+  <form method="post" action="/settings" class="settings" autocomplete="off" enctype="multipart/form-data">
     <?= csrf_field() ?>
     <input type="hidden" name="_pane" value="soft1" data-pane-field>
     <div class="set-wrap">
       <nav class="set-nav" aria-label="Ενότητες ρυθμίσεων">
         <?php foreach ($panes as $i => [$k, $ic, $t, $s]): ?>
-          <?php if ($i === 4): ?><div class="sep"></div><?php endif; ?>
+          <?php if ($i === 5): ?><div class="sep"></div><?php endif; ?>
           <a href="#<?= $k ?>" data-pane="<?= $k ?>"><?= icon($ic, 17) ?><span><?= e($t) ?><small><?= e($s) ?></small></span></a>
         <?php endforeach; ?>
       </nav>
       <div>
 
+<!-- ============ Payloads Web Services ============ -->
+<div class="set-pane" id="pane-payloads">
+  <h2>Payloads Web Services</h2>
+  <p class="lead">Ακριβώς τι στέλνει η εφαρμογή στο SoftOne σε κάθε κλήση, με τις <b>τρέχουσες ρυθμίσεις</b> αυτής της εταιρείας, η αναμενόμενη απάντηση και η <b>τελευταία πραγματική κλήση</b>. Ο κωδικός και το clientID δεν εμφανίζονται ποτέ.</p>
+  <?php $wsAll = \App\Services\WsPayloads::all(); $J = [\App\Services\WsPayloads::class, 'json']; ?>
+  <div class="ws-index">
+    <?php foreach ($wsAll as $i => $w): ?>
+      <a href="#ws-<?= $i ?>" class="ws-chip <?= $w['configured'] ? '' : 'off' ?>" data-ws-jump="ws-<?= $i ?>">
+        <span class="ws-dot <?= $w['log'] ? ($w['log']['ok'] ? 'ok' : 'bad') : '' ?>"></span><?= e($w['title']) ?></a>
+    <?php endforeach; ?>
+  </div>
+  <?php foreach ($wsAll as $i => $w): $rid = 'wsq' . $i; $sid = 'wss' . $i; ?>
+    <section class="card ws-card" id="ws-<?= $i ?>">
+      <div class="card-h"><?= icon('link') ?><div class="h-t"><b><?= e($w['title']) ?></b><small><?= e($w['when']) ?></small></div>
+        <div class="grow"></div>
+        <?php if (!$w['configured']): ?><span class="badge warn">Δεν έχει οριστεί</span><?php endif; ?>
+        <?php if ($w['log']): ?><span class="badge <?= $w['log']['ok'] ? 'ok' : 'bad' ?>" title="Τελευταία κλήση"><span class="dot"></span><?= $w['log']['ok'] ? 'OK' : 'Σφάλμα' ?> · <?= e(dt($w['log']['at'], 'd/m H:i')) ?> · <?= (int) $w['log']['ms'] ?> ms</span><?php else: ?><span class="badge">Καμία κλήση ακόμη</span><?php endif; ?>
+      </div>
+      <div class="ws-url"><span class="ws-method"><?= e($w['method']) ?></span><code class="mono"><?= e($w['url']) ?></code><span class="muted">Content-Type: application/json</span></div>
+      <div class="ws-grid">
+        <div class="ws-block">
+          <div class="ws-bh"><b>Αίτημα (request)</b><button type="button" class="btn ghost sm" data-copy="#<?= $rid ?>"><?= icon('copy', 14) ?> Αντιγραφή</button></div>
+          <pre class="ws-pre" id="<?= $rid ?>"><?= e($J($w['request'])) ?></pre>
+        </div>
+        <div class="ws-block">
+          <div class="ws-bh"><b>Αναμενόμενη απάντηση</b><button type="button" class="btn ghost sm" data-copy="#<?= $sid ?>"><?= icon('copy', 14) ?> Αντιγραφή</button></div>
+          <pre class="ws-pre" id="<?= $sid ?>"><?= e($J($w['response'])) ?></pre>
+        </div>
+      </div>
+      <?php if ($w['note']): ?><div class="ws-note"><?= icon('info', 14) ?> <?= e($w['note']) ?></div><?php endif; ?>
+      <?php if ($w['log']): ?>
+        <details class="ws-last">
+          <summary><?= icon('chevron', 14) ?> Τελευταία πραγματική κλήση · <?= e(dt($w['log']['at'], 'd/m/Y H:i:s')) ?></summary>
+          <?php if ($w['log']['error'] !== ''): ?><div class="ws-err"><?= icon('alert', 14) ?> <?= e($w['log']['error']) ?></div><?php endif; ?>
+          <div class="ws-grid">
+            <div class="ws-block"><div class="ws-bh"><b>Στάλθηκε</b></div><pre class="ws-pre"><?= e($w['log']['request']) ?></pre></div>
+            <div class="ws-block"><div class="ws-bh"><b>Απάντηση</b></div><pre class="ws-pre"><?= e($w['log']['response'] ?: '—') ?></pre></div>
+          </div>
+        </details>
+      <?php endif; ?>
+    </section>
+  <?php endforeach; ?>
+</div>
 <!-- ============ 1. Σύνδεση SoftOne ============ -->
 <div class="set-pane" id="pane-soft1">
   <h2>Σύνδεση SoftOne</h2>
   <p class="lead">Η εφαρμογή κάνει <b>Login</b> μία φορά για να πάρει το <code>clientID</code> και μετά καλεί τις <b>custom υπηρεσίες</b> (script Web Services) του SoftOne σας.</p>
+  <a class="ws-banner" href="#payloads" data-pane="payloads"><?= icon('database', 18) ?><span><b>Δείτε τα payloads των Web Services</b><small>Τι ακριβώς στέλνεται σε κάθε κλήση και τι απάντησε το SoftOne την τελευταία φορά</small></span><span class="ws-go">Άνοιγμα →</span></a>
   <section class="card">
     <div class="card-h"><?= icon('link') ?> Λειτουργία & διαπιστευτήρια
       <div class="grow"></div>
@@ -354,7 +399,11 @@ $panes = [
 <!-- ============ 7. Γενικά ============ -->
 <div class="set-pane" id="pane-general">
   <h2>Γενικά</h2>
-  <p class="lead">Στοιχεία αποστολέα για ετικέτες / δελτία και συγχρονισμός.</p>
+  <p class="lead">Εμφάνιση της εφαρμογής, στοιχεία αποστολέα για ετικέτες / δελτία και συγχρονισμός.</p>
+  <section class="card" id="brand">
+    <div class="card-h"><?= icon('settings') ?> Εμφάνιση εφαρμογής <span class="muted" style="font-weight:500">· μόνο για αυτή την εταιρεία</span></div>
+    <div class="card-b"><?= partial('partials/brand_form', ['bv' => \App\Core\Brand::values(), 'logoSrc' => \App\Core\Brand::logoUrl(), 'soft1Sub' => \App\Core\App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα']) ?></div>
+  </section>
   <section class="card">
     <div class="card-h"><?= icon('user') ?> Αποστολέας</div>
     <div class="fgrid">
@@ -399,6 +448,7 @@ document.querySelectorAll('.sum-edit input').forEach(function (i) {
   }
   links.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.pane); show(a.dataset.pane); window.scrollTo(0, 0); }); });
   show((location.hash || '#<?= e($pane) ?>').slice(1));
+  document.addEventListener('click', function (e) { var j = e.target.closest('[data-ws-jump]'); if (j) { e.preventDefault(); document.getElementById(j.dataset.wsJump).scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
   // Custom / Standard
   function api() { var v = (document.querySelector('input[name=api]:checked') || {}).value || 'custom'; document.querySelectorAll('[data-api]').forEach(function (x) { x.hidden = x.dataset.api !== v; }); }
   document.querySelectorAll('input[name=api]').forEach(function (r) { r.addEventListener('change', api); }); api();

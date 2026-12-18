@@ -108,7 +108,11 @@ final class Auth
 
         // --- Χρήστης: μία συνεδρία ανά χρήστη ---
         $mine = $db->all('SELECT * FROM user_sessions WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL', [$uid]);
-        $elsewhere = array_filter($mine, static fn($s) => !$term || (int) $s['terminal_id'] !== (int) $term['id']);
+        // Ίδιο τερματικό = ίδια συσκευή (cookie) ή, αν χάθηκε το cookie, ίδιος browser από την ίδια IP:
+        // τότε η παλιά συνεδρία απλώς αντικαθίσταται, χωρίς μήνυμα «συνδεδεμένος αλλού».
+        $ua = mb_substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255);
+        $sameBrowser = static fn($s) => $ua !== '' && (string) $s['user_agent'] === $ua && (string) $s['ip'] === (string) Audit::ip();
+        $elsewhere = array_filter($mine, static fn($s) => (!$term || (int) $s['terminal_id'] !== (int) $term['id']) && !$sameBrowser($s));
         if ($elsewhere && Sessions::singleSession() && empty($opt['takeover'])) {
             $s = reset($elsewhere);
             $where = $s['terminal_id'] ? (string) $db->value('SELECT name FROM terminals WHERE tenant_id = {T} AND id = ?', [$s['terminal_id']]) : (string) $s['ip'];

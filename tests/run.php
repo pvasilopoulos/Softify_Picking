@@ -597,6 +597,17 @@ try {
     $r6 = Auth::attempt('picker1', '1111', 'pin', ['takeover' => 1]);
     check('Ίδιος χρήστης σε 2ο τερματικό: ζητά ανάληψη, μετά κλείνει την άλλη', !$r5['ok'] && $r5['code'] === 'user_active' && $r6['ok']
         && (int) $d->value("SELECT COUNT(*) FROM user_sessions WHERE tenant_id = {T} AND end_reason = 'takeover'") === 1);
+    // Ο ίδιος browser (ίδιο user agent + IP) χωρίς το cookie συσκευής: η παλιά συνεδρία αντικαθίσταται χωρίς «συνδεδεμένος αλλού»
+    $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Windows NT 10.0) Chrome/130 TestUA'; $_SERVER['REMOTE_ADDR'] = '10.9.9.9';
+    $d->run("UPDATE user_sessions SET user_agent = ?, ip = ? WHERE tenant_id = {T} AND ended_at IS NULL", [$_SERVER['HTTP_USER_AGENT'], '10.9.9.9']);
+    $dev(str_repeat('b', 32));
+    $rs = Auth::attempt('picker1', '1111', 'pin');
+    $_SERVER['HTTP_USER_AGENT'] = 'Other/1.0';
+    $dev(str_repeat('a', 32));
+    $ro = Auth::attempt('picker1', '1111', 'pin');
+    unset($_SERVER['HTTP_USER_AGENT'], $_SERVER['REMOTE_ADDR']);
+    check('Ίδιος browser χωρίς cookie: νέα σύνδεση χωρίς ερώτηση· άλλος browser: ζητά ανάληψη', $rs['ok'] && !$ro['ok'] && $ro['code'] === 'user_active'
+        && (int) $d->value("SELECT COUNT(*) FROM user_sessions WHERE tenant_id = {T} AND user_id = (SELECT id FROM users WHERE tenant_id = {T} AND username = 'picker1') AND ended_at IS NULL") === 1, json_encode([$rs, $ro]));
     $d->update('terminals', ['status' => 'blocked'], 'device = ?', [str_repeat('b', 32)]);
     $dev(str_repeat('b', 32));
     $r7 = Auth::attempt('admin', 'admin123', 'password');
@@ -615,6 +626,10 @@ try {
     check('Audit ρυθμίσεων: τιμές καταγράφονται, μυστικά όχι', str_contains($ch, 'scan.beep') && str_contains($ch, 'soft1.password_enc') && !str_contains($ch, 'xyz'));
     $_SESSION = []; $_SESSION['uid'] = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'admin'");
 
+    $ws = \App\Services\WsPayloads::all(); $wsj = json_encode($ws, JSON_UNESCAPED_UNICODE);
+    check('Payloads Web Services: όλες οι κλήσεις, κωδικός πάντα κρυφός', count($ws) >= 5 && str_contains($wsj, '••••••')
+        && $ws[0]['request']['password'] === '••••••' && isset($ws[2]['request']['data']['ITELINES']), $wsj);
+
     echo "▶ Multi-tenant (εταιρείες)\n";
     $T = \App\Core\Tenant::class;
     check('Τα υπάρχοντα δεδομένα ανήκουν στην εταιρεία 1 (super admin)', $T::id() === 1 && $T::isSuper() && (int) $d->value('SELECT COUNT(*) FROM orders WHERE tenant_id <> 1') === 0);
@@ -627,6 +642,11 @@ try {
     $weak = \App\Services\Tenants::create(['code' => 'shop2', 'name' => 'Shop 2', 'admin_user' => 'admin', 'admin_password' => '123']);
     $c = \App\Services\Tenants::create(['code' => 'shop2', 'name' => 'Δεύτερο Κατάστημα', 'admin_user' => 'admin', 'admin_name' => 'Μαρία', 'admin_password' => 'Kodikos2026x']);
     check('Νέα εταιρεία: μοναδικός κωδικός, πολιτική κωδικού', !$bad['ok'] && !$weak['ok'] && $c['ok']);
+    $B = \App\Core\Brand::class;
+    $be = $T::as($c['id'], static fn() => [$B::save(['brand_name' => 'Shop <b>Two</b>', 'brand_color' => '#E11D48', 'brand_title' => ''], null), $B::name(), $B::title(), $B::color(), $B::styleTag(), $B::save(['brand_color' => 'red'], null)]);
+    check('Εμφάνιση ανά εταιρεία: όνομα/χρώμα/τίτλος μόνο στη δική της, χωρίς HTML, έλεγχος χρώματος',
+        $be[0] === null && $be[1] === 'Shop Two' && $be[2] === 'Shop Two' && $be[3] === '#e11d48' && str_contains($be[4], '#e11d48') && $be[5] !== null
+        && $B::name() === $B::DEFAULT_NAME && $B::styleTag() === '' && $B::logoUrl() === null, json_encode($be, JSON_UNESCAPED_UNICODE));
     $t2 = (int) $c['id'];
     $own = $T::as($t2, static fn() => [(int) $d->value('SELECT COUNT(*) FROM orders WHERE tenant_id = {T}'), (int) $d->value('SELECT COUNT(*) FROM roles WHERE tenant_id = {T}'),
         (string) $d->value("SELECT username FROM users WHERE tenant_id = {T} AND role = 'admin'"), (int) $d->value('SELECT must_change FROM users WHERE tenant_id = {T}'),
