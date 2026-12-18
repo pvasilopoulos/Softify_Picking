@@ -150,14 +150,23 @@ window.KB = (function () {
 (function () {
   'use strict';
   if (!window.PICK) { return; }
-  var P = window.PICK, st = P.state, sel = null, busy = false, hist = [], hideDone = localStorage.getItem('mys.pick.hideDone') === '1', t0 = Date.now();
+  var P = window.PICK, st = P.state, sel = null, busy = false, hist = [], t0 = Date.now();
+  var LS = function (k, d) { try { var v = localStorage.getItem('mys.pick.' + k); return v === null ? d : v; } catch (e) { return d; } };
+  var LSset = function (k, v) { try { localStorage.setItem('mys.pick.' + k, v); } catch (e) {} };
+  var rfilter = LS('rf', 'todo'), rtext = '', sound = LS('sound', '1') === '1', big = LS('big', '0') === '1', tab = LS('tab', 'route');
+  var picks = [];   // χρόνοι επιτυχημένων σαρώσεων (ρυθμός / εκτίμηση)
   var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var csrf = ($('meta[name=csrf]') || {}).content || '';
   var input = $('#scanInput');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function q(n) { return (Math.round(n * 100) / 100).toString().replace('.', ','); }
+  function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function vr(x) { return [x.color, x.size].filter(Boolean).join(' · '); }
+  function left(x) { return Math.max(0, x.qty - x.picked - x.short); }
   var ctx = null;
   function beep(ok) {
+    if (!sound) { if (!ok && navigator.vibrate) { navigator.vibrate([80, 40, 80]); } return; }
     try {
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
       var o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(ctx.destination);
@@ -168,108 +177,200 @@ window.KB = (function () {
   }
   function post(url, data) {
     var b = new URLSearchParams(data || {}); b.append('_csrf', csrf);
-    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, body: b }).then(function (r) { return r.json(); });
+    return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRF-Token': csrf }, body: b }).then(function (r) { return r.json(); });
   }
-  function toast(ok, big, small) {
+  function toast(ok, bigTxt, small, tote) {
     var t = $('#toast'); t.hidden = false; t.className = 'pick-toast ' + (ok ? 'ok' : 'err');
-    t.innerHTML = '<b>' + esc(big) + '</b><span>' + esc(small || '') + '</span>';
+    t.innerHTML = (tote ? '<span class="pt-tote">T' + esc(tote) + '</span>' : '') + '<div><b>' + esc(bigTxt) + '</b><span>' + esc(small || '') + '</span></div>';
     clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, ok ? 2200 : 3500);
   }
+  function scanState(txt, cls) { var s = $('[data-scan-state]'); s.textContent = txt; s.className = 'pk-scan-state ' + (cls || ''); }
   function current() {
     if (sel !== null && st.stops[sel] && !st.stops[sel].done) { return sel; }
     for (var i = 0; i < st.stops.length; i++) { if (!st.stops[i].done) { return i; } }
     return -1;
   }
+  function upcoming(c, n) {
+    var out = [];
+    for (var i = 1; i < st.stops.length && out.length < n; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done && j !== c) { out.push(j); } }
+    return out;
+  }
+  function totes() {
+    var m = {};
+    st.stops.forEach(function (s) {
+      s.targets.forEach(function (t) {
+        var k = t.tote; m[k] = m[k] || { tote: t.tote, fincode: t.fincode, qty: 0, picked: 0, short: 0, items: 0 };
+        m[k].qty += t.qty; m[k].picked += t.picked; m[k].short += t.short; m[k].items++;
+      });
+    });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return a.tote - b.tote; });
+  }
+  function rateInfo() {
+    var now = Date.now(), recent = picks.filter(function (t) { return now - t < 15 * 60000; });
+    if (recent.length < 3) { return null; }
+    var mins = Math.max(0.5, (now - recent[0]) / 60000), r = recent.length / mins;
+    var rem = st.total.qty - st.total.picked - st.total.short;
+    return { rate: r, eta: rem > 0 ? rem / r : 0 };
+  }
+  function img(x, cls) { return '<span class="mini-th ' + (cls || '') + '" title="' + esc(x.name) + '">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>'; }
+  function kb(a) { return window.KB ? KB.kbd(a) : ''; }
+
   function render() {
     var c = current(), s = st.stops[c];
-    $('[data-picked]').textContent = q(st.total.picked + st.total.short);
+    var done = st.total.picked + st.total.short, pct = st.total.qty ? Math.floor(100 * done / st.total.qty) : 0;
+    $('[data-picked]').textContent = q(done);
     $('[data-total]').textContent = q(st.total.qty);
-    $('[data-bar]').style.width = (st.total.qty ? Math.round(100 * (st.total.picked + st.total.short) / st.total.qty) : 0) + '%';
-    var left = st.stops.filter(function (x) { return !x.done; }).length;
-    $('[data-left]').textContent = left + ' / ' + st.stops.length + ' στάσεις απομένουν';
-    $('[data-stops-left]').textContent = left;
+    $('[data-pct]').textContent = pct + '%';
+    $('[data-ring]').style.setProperty('--p', pct);
+    var nLeft = st.stops.filter(function (x) { return !x.done; }).length;
+    $('[data-stops-left]').textContent = nLeft + ' / ' + st.stops.length;
     $('[data-short-total]').textContent = q(st.total.short);
-    $('[data-pct]').textContent = (st.total.qty ? Math.floor(100 * (st.total.picked + st.total.short) / st.total.qty) : 0) + '%';
-    var hd = $('[data-hide-done]'); if (hd) { hd.classList.toggle('on', hideDone); }
+    var ri = rateInfo();
+    $('[data-rate]').textContent = ri ? q(Math.round(ri.rate * 10) / 10) + ' τεμ./λ' : '—';
+    $('[data-eta]').textContent = !ri ? '—' : ri.eta < 1 ? '< 1′' : ri.eta < 60 ? '~' + Math.round(ri.eta) + '′' : '~' + Math.floor(ri.eta / 60) + 'ω ' + Math.round(ri.eta % 60) + '′';
+    $('[data-left-n]').textContent = nLeft;
+    var T = totes();
+    $('[data-totes-n]').textContent = T.filter(function (t) { return t.picked + t.short >= t.qty; }).length + '/' + T.length;
+    $('[data-log-n]').textContent = hist.length || '';
+
+    // Διαδρομή
+    var words = rtext ? rtext.split(/\s+/) : [];
     $('#route').innerHTML = st.stops.map(function (x, i) {
-      if (hideDone && x.done && i !== c) { return ''; }
-      return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + '" data-i="' + i + '"><span class="rbin mono">' + esc(x.bin || '—') + '</span>' +
-        '<span class="mini-th rthumb" title="' + esc(x.name) + '">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
-        '<div style="min-width:0;flex:1"><b>' + esc(x.name) + '</b><small>' + esc([x.color, x.size].filter(Boolean).join(' · ')) + (x.code ? ' · <span class="sku-t">SKU ' + esc(x.code) + '</span>' : '') + '</small></div>' +
-        '<span class="num">' + (x.done ? (x.short > 0 ? '<span class="badge warn">−' + q(x.short) + '</span>' : '✓') : q(x.picked) + '/' + q(x.qty)) + '</span></div>';
+      if (rfilter === 'todo' && x.done && i !== c) { return ''; }
+      if (rfilter === 'short' && !(x.short > 0)) { return ''; }
+      if (words.length) {
+        var hay = norm([x.name, x.code, x.barcode, x.model, x.bin, x.color, x.size].concat(x.targets.map(function (t) { return 'T' + t.tote + ' ' + t.fincode; })).join(' '));
+        if (!words.every(function (w) { return hay.indexOf(w) >= 0; })) { return ''; }
+      }
+      var p = x.qty ? Math.round(100 * (x.picked + x.short) / x.qty) : 0;
+      return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + (x.short > 0 ? ' has-short' : '') + '" data-i="' + i + '"><span class="rbin mono">' + esc(x.bin || '—') + '</span>' +
+        img(x, 'rthumb') +
+        '<div class="rinfo"><b>' + esc(x.name) + '</b><small>' + esc(vr(x)) + (x.code ? ' · <span class="sku-t">SKU ' + esc(x.code) + '</span>' : '') + '</small>' +
+          '<div class="rtotes">' + x.targets.map(function (t) { return '<span class="' + (t.picked + t.short >= t.qty ? 'ok' : '') + '">T' + t.tote + (t.qty > 1 ? '×' + q(t.qty) : '') + '</span>'; }).join('') + '</div></div>' +
+        '<span class="rq">' + (x.done ? (x.short > 0 ? '<span class="badge warn">−' + q(x.short) + '</span>' : '<span class="rok">✓</span>') : '<b class="num">' + q(x.picked) + '/' + q(x.qty) + '</b><i class="rbar"><i style="width:' + p + '%"></i></i>') + '</span></div>';
+    }).join('') || '<div class="muted slog-empty">Καμία στάση σε αυτή την προβολή.</div>';
+    $$('[data-rf]').forEach(function (b) { b.classList.toggle('on', b.dataset.rf === rfilter); });
+
+    // Τελάρα
+    $('#toteGrid').innerHTML = T.map(function (t) {
+      var full = t.picked + t.short >= t.qty, p = t.qty ? Math.round(100 * (t.picked + t.short) / t.qty) : 0;
+      var here = s && s.targets.some(function (x) { return x.tote === t.tote && x.picked + x.short < x.qty; });
+      return '<div class="tg' + (full ? ' full' : '') + (here ? ' here' : '') + (t.short > 0 ? ' short' : '') + '"><b>T' + t.tote + '</b><small>' + esc(t.fincode) + '</small>' +
+        '<span class="num">' + q(t.picked) + '/' + q(t.qty) + (t.short > 0 ? ' · <em>−' + q(t.short) + '</em>' : '') + '</span><i class="rbar"><i style="width:' + p + '%"></i></i></div>';
     }).join('');
+
+    // Τρέχουσα στάση
     if (!s) {
-      $('#currentStop').innerHTML = '<div class="empty" style="padding:60px 20px"><div style="font-size:42px">✅</div><b style="font-size:18px">Όλα τα είδη μαζεύτηκαν</b>' +
-        (st.total.short > 0 ? '<div class="muted">Με ' + q(st.total.short) + ' τεμ. σε έλλειψη</div>' : '') + '</div>';
+      $('#currentStop').innerHTML = '<div class="pk-done"><div class="pk-done-ic">✅</div><b>Όλα τα είδη μαζεύτηκαν</b>' +
+        (st.total.short > 0 ? '<div class="muted">Με ' + q(st.total.short) + ' τεμ. σε έλλειψη</div>' : '<div class="muted">Χωρίς ελλείψεις</div>') +
+        '<button class="btn primary lg" onclick="document.getElementById(\'finishForm\').requestSubmit()">Ολοκλήρωση → Εκτέλεση</button></div>';
+      $('#upNext').innerHTML = '';
+      scanState('ολοκληρώθηκε', 'ok');
     } else {
-      var need = s.qty - s.picked - s.short;
+      var need = left(s), pos = st.stops.filter(function (x, i) { return x.done || i === c; }).length;
       $('#currentStop').innerHTML =
+        '<div class="pk-stop-h"><span>Στάση <b>' + pos + '</b> από ' + st.stops.length + '</span>' + (sel !== null && sel === c ? '<span class="badge info">επιλεγμένη</span>' : '') + '<div class="grow"></div>' +
+          '<span class="muted">' + s.targets.length + ' παραγγελ' + (s.targets.length === 1 ? 'ία' : 'ίες') + '</span></div>' +
         '<div class="stop-top"><div class="stop-bin"><small>ΘΕΣΗ</small><b class="mono">' + esc(s.bin || '—') + '</b></div>' +
         (s.image ? '<img class="stop-img" src="' + esc(s.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
-        '<div style="flex:1;min-width:0"><h2>' + esc(s.name) + '</h2><div class="t2">' + esc([s.color, s.size].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="stop-info"><h2>' + esc(s.name) + '</h2><div class="t2">' + esc(vr(s)) + '</div>' +
         '<div class="stop-ids">' + (s.code ? '<span class="sku-pill" data-copy-sku="' + esc(s.code) + '" title="Κλικ για αντιγραφή"><small>SKU</small><b class="mono">' + esc(s.code) + '</b></span>' : '') +
-          (s.model && s.model !== s.code ? '<span class="sku-pill alt"><small>Κωδ. μοντέλου</small><b class="mono">' + esc(s.model) + '</b></span>' : '') +
+          (s.model && s.model !== s.code ? '<span class="sku-pill alt"><small>Μοντέλο</small><b class="mono">' + esc(s.model) + '</b></span>' : '') +
           (s.barcode ? '<span class="sku-pill alt"><small>Barcode</small><b class="mono">' + esc(s.barcode) + '</b></span>' : '') + '</div></div>' +
-        '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small></div></div>' +
-        '<div class="totes">' + s.targets.map(function (t) {
-          var full = t.picked + t.short >= t.qty;
-          return '<div class="tote-chip' + (full ? ' full' : '') + '"><b>T' + t.tote + '</b><span class="num">' + q(t.picked) + '/' + q(t.qty) + '</span><small>' + esc(t.fincode) + '</small></div>';
-        }).join('') + '</div>' +
-        '<div class="exec-actions">' +
-          (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan</button>' : '') +
-          '<button class="btn danger" data-short>Έλλειψη (' + q(need) + ')</button><div class="grow"></div>' +
-          '<button class="btn" data-skip>Παράλειψη →</button></div>' + nextHtml(c);
+        '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small>' + (s.picked > 0 ? '<em>' + q(s.picked) + ' μαζεύτηκαν</em>' : '') + '</div></div>' +
+        '<div class="pk-put"><small>ΒΑΛΤΕ ΣΤΟ ΤΕΛΑΡΟ</small><div class="totes">' + s.targets.map(function (t, k) {
+          var full = t.picked + t.short >= t.qty, first = !full && s.targets.slice(0, k).every(function (x) { return x.picked + x.short >= x.qty; });
+          return '<div class="tote-chip' + (full ? ' full' : '') + (first ? ' next' : '') + '"><b>T' + t.tote + '</b><span class="num">' + q(t.picked) + '/' + q(t.qty) + '</span><small>' + esc(t.fincode) + '</small></div>';
+        }).join('') + '</div></div>' +
+        '<div class="exec-actions pk-actions">' +
+          (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan ' + kb('pick_manual') + '</button>' : '') +
+          '<button class="btn danger" data-short>Έλλειψη (' + q(need) + ') ' + kb('pick_short') + '</button><div class="grow"></div>' +
+          '<button class="btn" data-skip>Παράλειψη → ' + kb('pick_skip') + '</button></div>';
+      var up = upcoming(c, 4);
+      $('#upNext').innerHTML = up.length ? up.map(function (j, k) {
+        var n = st.stops[j];
+        return '<div class="un-row" data-i="' + j + '"><span class="un-n">' + (k + 1) + '</span><span class="rbin mono">' + esc(n.bin || '—') + '</span>' + img(n, 'rthumb') +
+          '<div class="rinfo"><b>' + esc(n.name) + '</b><small>' + esc(vr(n)) + (n.code ? ' · <span class="sku-t">SKU ' + esc(n.code) + '</span>' : '') + '</small></div><span class="num">' + q(left(n)) + ' τεμ.</span></div>';
+      }).join('') : '<div class="muted slog-empty">Αυτή είναι η τελευταία στάση.</div>';
     }
     $('#scanLog').innerHTML = hist.length ? hist.map(function (h) {
       return '<div class="slog ' + (h.ok ? 'ok' : 'err') + '"><span class="slog-ic">' + (h.ok ? '✓' : '✕') + '</span><div><b>' + esc(h.big) + '</b><small>' + esc(h.small || '') + '</small></div><span class="muted num">' + h.at + '</span></div>';
     }).join('') : '<div class="muted slog-empty">Οι σαρώσεις εμφανίζονται εδώ.</div>';
-    $('#finishForm').hidden = !(st.total.qty > 0 && st.total.picked + st.total.short >= st.total.qty);
+    $('#finishForm').hidden = !(st.total.qty > 0 && done >= st.total.qty);
     $('[data-short-note]').textContent = st.total.short > 0 ? '· ' + q(st.total.short) + ' τεμ. σε έλλειψη' : '';
+    var on = $('#route .rstop.on'); if (on && tab === 'route') { on.scrollIntoView({ block: 'nearest' }); }
   }
-  function nextHtml(c) {
-    for (var i = 1; i < st.stops.length; i++) {
-      var n = st.stops[(c + i) % st.stops.length];
-      if (!n.done) { return '<div class="next-stop"><small>ΕΠΟΜΕΝΗ ΣΤΑΣΗ</small><span class="rbin mono">' + esc(n.bin || '—') + '</span><span class="mini-th" title="' + esc(n.name) + '">' + (n.image ? '<img src="' + esc(n.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span><b>' + esc(n.name) + '</b><span class="muted">' + esc([n.color, n.size].filter(Boolean).join(' · ')) + '</span><span class="num">' + q(n.qty - n.picked - n.short) + ' τεμ.</span></div>'; }
-    }
-    return '';
-  }
-  function log(ok, big, small) {
-    var d = new Date(); hist.unshift({ ok: ok, big: big, small: small, at: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2) });
-    hist = hist.slice(0, 8);
+  function log(ok, bigTxt, small) {
+    var d = new Date(); hist.unshift({ ok: ok, big: bigTxt, small: small, at: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2) });
+    hist = hist.slice(0, 30);
   }
   function flash(ok) { var el = $('#currentStop'); el.classList.remove('flash-ok', 'flash-err'); void el.offsetWidth; el.classList.add(ok ? 'flash-ok' : 'flash-err'); }
-  setInterval(function () { var m = Math.floor((Date.now() - t0) / 60000), el = $('[data-elapsed]'); if (el) { el.textContent = m < 60 ? m + '′' : Math.floor(m / 60) + 'ω ' + (m % 60) + '′'; } }, 15000);
+  setInterval(function () {
+    var m = Math.floor((Date.now() - t0) / 60000), el = $('[data-elapsed]'); if (el) { el.textContent = m < 60 ? m + '′' : Math.floor(m / 60) + 'ω ' + (m % 60) + '′'; }
+  }, 15000);
   function apply(r) { if (r && r.state) { st = r.state; } render(); }
   function scan(code) {
     if (!code || busy) { return; }
-    busy = true;
+    busy = true; scanState('έλεγχος…', 'busy');
     post('/pick/' + P.id + '/scan', { code: code }).then(function (r) {
       busy = false; beep(r.ok);
-      if (r.ok) { toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode); log(true, 'Τελάρο ' + r.tote + ' · ' + r.item, r.fincode); sel = null; }
-      else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); log(false, (r.result === 'extra' ? 'Ήδη μαζεμένο: ' : 'Λάθος είδος: ') + code, r.message); }
+      if (r.ok) { picks.push(Date.now()); toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode, r.tote); log(true, 'T' + r.tote + ' · ' + r.item, r.fincode); sel = null; scanState('✓ T' + r.tote, 'ok'); }
+      else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); log(false, (r.result === 'extra' ? 'Ήδη μαζεμένο: ' : 'Λάθος είδος: ') + code, r.message); scanState('✕ ' + code, 'err'); }
       flash(r.ok);
       apply(r);
-    }).catch(function () { busy = false; beep(false); toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); });
+    }).catch(function () { busy = false; beep(false); toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); scanState('χωρίς σύνδεση', 'err'); });
+  }
+  function skip() { var c = current(); for (var i = 1; i <= st.stops.length; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done) { sel = j; break; } } render(); }
+  function short() {
+    var s2 = st.stops[current()];
+    if (s2 && confirm('Δήλωση έλλειψης ' + q(left(s2)) + ' τεμ. για «' + s2.name + '»' + (s2.code ? ' (SKU ' + s2.code + ')' : '') + ';')) {
+      post('/pick/' + P.id + '/shortage', { mtrl: s2.mtrl }).then(function (r) { sel = null; log(false, 'Έλλειψη: ' + s2.name, s2.code); apply(r); });
+    }
+  }
+  function manual() { var s = st.stops[current()]; if (s) { scan(s.barcode || s.code); } }
+  function undo() { post('/pick/' + P.id + '/undo').then(function (r) { toast(r.ok, r.ok ? 'Αναίρεση' : 'Τίποτα για αναίρεση', r.message); if (r.ok) { picks.pop(); log(true, '↶ Αναίρεση', r.message); } apply(r); }); }
+  function setTab(t) {
+    tab = t; LSset('tab', t);
+    $$('[data-ptab]').forEach(function (b) { b.classList.toggle('on', b.dataset.ptab === t); });
+    $$('[data-ppane]').forEach(function (p) { p.hidden = p.dataset.ppane !== t; });
+  }
+  function applyPrefs() {
+    var sb = $('[data-sound]'); if (sb) { sb.textContent = sound ? '🔊' : '🔇'; sb.classList.toggle('on', sound); }
+    document.body.classList.toggle('pick-big', big); var bb = $('[data-big]'); if (bb) { bb.classList.toggle('on', big); }
   }
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); var v = input.value.trim(); input.value = ''; scan(v); } });
+  // Συντομεύσεις (Ρυθμίσεις → Συντομεύσεις): λειτουργούν και με το focus στο πεδίο scan όταν είναι F-πλήκτρα
+  document.addEventListener('keydown', function (e) {
+    if (!window.KB) { return; }
+    var a = KB.action(e, ['pick_skip', 'pick_short', 'pick_manual', 'pick_undo']);
+    if (!a) { return; }
+    e.preventDefault();
+    ({ pick_skip: skip, pick_short: short, pick_manual: function () { if (P.manual) { manual(); } }, pick_undo: undo })[a]();
+  });
+  var rs = $('[data-rsearch]');
+  rs.addEventListener('input', function () { rtext = norm(rs.value.trim()); render(); });
+  rs.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { rs.value = ''; rtext = ''; render(); input.focus(); }
+    if (e.key === 'Enter') { e.preventDefault(); var f = $('#route .rstop'); if (f) { sel = +f.dataset.i; render(); input.focus(); } }
+  });
   document.addEventListener('click', function (e) {
     var t;
-    if ((t = e.target.closest('.rstop'))) { sel = +t.dataset.i; render(); }
+    if ((t = e.target.closest('.rstop, .un-row'))) { sel = +t.dataset.i; render(); }
     if ((t = e.target.closest('[data-copy-sku]')) && navigator.clipboard) { navigator.clipboard.writeText(t.dataset.copySku); t.classList.add('copied'); setTimeout(function () { t.classList.remove('copied'); }, 900); }
-    if (e.target.closest('[data-hide-done]')) { hideDone = !hideDone; localStorage.setItem('mys.pick.hideDone', hideDone ? '1' : '0'); render(); }
-    if (e.target.closest('[data-skip]')) {
-      var c = current(); for (var i = 1; i <= st.stops.length; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done) { sel = j; break; } } render();
-    }
-    if (e.target.closest('[data-manual]')) { var s = st.stops[current()]; if (s) { scan(s.barcode || s.code); } }
-    if (e.target.closest('[data-short]')) {
-      var s2 = st.stops[current()];
-      if (s2 && confirm('Δήλωση έλλειψης για «' + s2.name + '»;')) { post('/pick/' + P.id + '/shortage', { mtrl: s2.mtrl }).then(function (r) { sel = null; apply(r); }); }
-    }
-    if (e.target.closest('[data-undo]')) { post('/pick/' + P.id + '/undo').then(function (r) { toast(r.ok, r.ok ? 'Αναίρεση' : 'Τίποτα για αναίρεση', r.message); apply(r); }); }
+    if ((t = e.target.closest('[data-rf]'))) { rfilter = t.dataset.rf; LSset('rf', rfilter); render(); }
+    if ((t = e.target.closest('[data-ptab]'))) { setTab(t.dataset.ptab); render(); }
+    if (e.target.closest('[data-skip]')) { skip(); }
+    if (e.target.closest('[data-manual]')) { manual(); }
+    if (e.target.closest('[data-short]')) { short(); }
+    if (e.target.closest('[data-undo]')) { undo(); }
+    if (e.target.closest('[data-sound]')) { sound = !sound; LSset('sound', sound ? '1' : '0'); applyPrefs(); }
+    if (e.target.closest('[data-big]')) { big = !big; LSset('big', big ? '1' : '0'); applyPrefs(); }
+    if (e.target.closest('[data-fullscreen]')) { if (document.fullscreenElement) { document.exitFullscreen(); } else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); } }
     // Το πεδίο scan κρατά πάντα το focus (scanner σαν πληκτρολόγιο)
-    if (!e.target.closest('input,select,textarea,a,form')) { setTimeout(function () { input.focus(); }, 0); }
+    if (!e.target.closest('input,select,textarea,a,form,[data-rsearch]')) { setTimeout(function () { input.focus(); }, 0); }
   });
-  render();
+  $$('[data-kbd]').forEach(function (el) { el.innerHTML = kb(el.dataset.kbd); });
+  applyPrefs(); setTab(tab); render();
 })();
 
 /* Ρυθμίσεις → Μεταφορείς: έλεγχος σύνδεσης με τα αποθηκευμένα στοιχεία */

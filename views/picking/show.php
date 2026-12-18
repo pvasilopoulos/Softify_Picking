@@ -1,33 +1,60 @@
 <?php $b = $s['batch']; ?>
 <div class="topbar">
   <a class="btn ghost sm" href="/pick" aria-label="Πίσω">←</a>
-  <div><h1>Picking <?= e($b['code']) ?></h1><div class="sub">Σκανάρετε το barcode του είδους· η οθόνη λέει σε ποιο τελάρο μπαίνει</div></div>
+  <div><h1>Picking <?= e($b['code']) ?></h1><div class="sub"><?= e($b['user_name'] ?: '—') ?> · <?= e(dt($b['created_at'])) ?> · σκανάρετε το είδος, η οθόνη λέει σε ποιο τελάρο μπαίνει</div></div>
   <div class="grow"></div>
-  <a class="btn sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank"><?= icon('printer', 15) ?> Picking list</a>
-  <button class="btn sm" data-undo>↶ Αναίρεση</button>
+  <div class="pk-tools">
+    <button type="button" class="btn ghost sm" data-sound title="Ήχοι σάρωσης">🔊</button>
+    <button type="button" class="btn ghost sm" data-big title="Μεγάλα γράμματα (κινητό / τερματικό)">A⁺</button>
+    <button type="button" class="btn ghost sm" data-fullscreen title="Πλήρης οθόνη">⛶</button>
+    <a class="btn sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank"><?= icon('printer', 15) ?><span class="hide-m"> Picking list</span></a>
+    <button class="btn sm" data-undo title="Αναίρεση τελευταίας σάρωσης">↶<span class="hide-m"> Αναίρεση</span> <span data-kbd="pick_undo"></span></button>
+  </div>
 </div>
 <div class="content pick">
-  <div class="pick-kpis">
-    <div><small>Πρόοδος</small><b class="num" data-pct>0%</b></div>
-    <div><small>Στάσεις που μένουν</small><b class="num" data-stops-left>0</b></div>
-    <div><small>Ελλείψεις</small><b class="num bad-t" data-short-total>0</b></div>
-    <div><small>Picker</small><b><?= e($b['user_name'] ?: '—') ?></b></div>
-    <div><small>Χρόνος σε αυτή την οθόνη</small><b class="num" data-elapsed>0′</b></div>
-  </div>
-  <div class="card scan-bar">
-    <label class="scan-in"><?= icon('scan', 20) ?><input id="scanInput" autocomplete="off" inputmode="none" placeholder="Σκανάρετε barcode ή γράψτε κωδικό + Enter" autofocus></label>
-    <div class="pick-prog"><span class="num"><b data-picked>0</b>/<span data-total>0</span></span><div class="progress"><i data-bar></i></div></div>
+  <div class="pk-head card">
+    <div class="pk-ring" data-ring style="--p:0"><b class="num" data-pct>0%</b><small>ολοκλήρωση</small></div>
+    <div class="pk-stats">
+      <div><small>Τεμάχια</small><b class="num"><span data-picked>0</span><span class="muted">/<span data-total>0</span></span></b></div>
+      <div><small>Στάσεις που μένουν</small><b class="num" data-stops-left>0</b></div>
+      <div><small>Ελλείψεις</small><b class="num bad-t" data-short-total>0</b></div>
+      <div><small>Ρυθμός</small><b class="num" data-rate>—</b></div>
+      <div><small>Εκτίμηση λήξης</small><b class="num" data-eta>—</b></div>
+      <div><small>Χρόνος</small><b class="num" data-elapsed>0′</b></div>
+    </div>
+    <label class="scan-in pk-scan"><?= icon('scan', 22) ?><input id="scanInput" autocomplete="off" inputmode="none" placeholder="Σκανάρετε barcode ή γράψτε SKU + Enter" autofocus><span class="pk-scan-state" data-scan-state>έτοιμο</span></label>
   </div>
   <div id="toast" class="pick-toast" hidden></div>
   <div class="pick-grid">
-    <div class="card" id="currentStop"></div>
+    <div class="pk-main">
+      <div class="card" id="currentStop"></div>
+      <div class="card pk-upnext"><div class="card-h"><?= icon('pin', 16) ?> Επόμενες στάσεις</div><div id="upNext"></div></div>
+    </div>
     <div class="pick-side">
-      <div class="card"><div class="card-h"><?= icon('pin', 16) ?> Διαδρομή <span class="muted" style="font-weight:500" data-left></span><div class="grow"></div><button type="button" class="chip" data-hide-done title="Απόκρυψη ολοκληρωμένων στάσεων">Κρύψε τα ✓</button></div><div id="route" class="route-list"></div></div>
-      <div class="card"><div class="card-h"><?= icon('activity', 16) ?> Τελευταίες σαρώσεις</div><div id="scanLog"></div></div>
+      <div class="card">
+        <div class="pk-tabs" role="tablist">
+          <button type="button" class="on" data-ptab="route">Διαδρομή <i data-left-n></i></button>
+          <button type="button" data-ptab="totes">Τελάρα <i data-totes-n></i></button>
+          <button type="button" data-ptab="log">Σαρώσεις <i data-log-n></i></button>
+        </div>
+        <div data-ppane="route">
+          <div class="pk-rtools">
+            <label class="qsearch"><span>⌕</span><input type="search" data-rsearch data-autofocus-key="/" placeholder="Είδος, SKU, θέση, τελάρο…" autocomplete="off"></label>
+            <div class="pk-rf">
+              <button type="button" class="chip on" data-rf="todo">Εκκρεμούν</button>
+              <button type="button" class="chip" data-rf="all">Όλες</button>
+              <button type="button" class="chip" data-rf="short">Ελλείψεις</button>
+            </div>
+          </div>
+          <div id="route" class="route-list"></div>
+        </div>
+        <div data-ppane="totes" hidden><div id="toteGrid" class="tote-grid"></div></div>
+        <div data-ppane="log" hidden><div id="scanLog"></div></div>
+      </div>
     </div>
   </div>
   <form method="post" action="/pick/<?= (int) $b['id'] ?>/finish" id="finishForm" class="selbar" hidden><?= csrf_field() ?>
-    <span><b>Όλα μαζεύτηκαν</b> <span style="opacity:.7" data-short-note></span></span><div class="grow"></div>
+    <span><b>✅ Όλα μαζεύτηκαν</b> <span style="opacity:.7" data-short-note></span></span><div class="grow"></div>
     <button class="btn primary"><?= icon('check', 16) ?> Ολοκλήρωση → Εκτέλεση</button>
   </form>
 </div>
