@@ -75,6 +75,7 @@ $r->post('/print/qz/sign', [App\Controllers\PrintController::class, 'qzSign']);
 $r->post('/settings/qz-cert', [SettingsController::class, 'qzCert'], 'settings.manage');
 $r->get('/settings/qz-cert/download', [SettingsController::class, 'qzCertDownload'], 'settings.manage');
 $r->get('/stock', [App\Controllers\StockController::class, 'index'], 'orders.view');
+$r->get('/stock/export', [App\Controllers\StockController::class, 'export'], 'orders.view');
 $r->get('/print/test/{kind}', [App\Controllers\PrintController::class, 'test']);
 
 // Σταθμοί εργασίας: αυτόματη αναγνώριση (QZ Tray / IP) και εγκατάσταση QZ Tray

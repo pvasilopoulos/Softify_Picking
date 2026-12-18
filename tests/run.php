@@ -351,6 +351,12 @@ try {
     $_GET = [];
     check('Dashboard: περίοδοι, ροή παραγγελιών, γράφημα ανά ώρα/ημέρα', str_contains($dh['today'], 'class="pipe-steps"') && str_contains($dh['today'], 'class="on">Σήμερα')
         && str_contains($dh['30d'], 'class="on">30 ημέρες') && substr_count($dh['30d'], 'class="bar-col') === 30 && substr_count($dh['7d'], 'class="bar-col') === 7 && str_contains($dh['yesterday'], 'class="bar-stack"'));
+    $sa = \App\Controllers\StockController::analyse();
+    $stHtml = (new \App\Controllers\StockController())->index();
+    $okRestock = true;
+    foreach ($sa['restock'] as $ri) { $okRestock = $okRestock && $ri['short'] > 0 && $ri['unlock'] <= $ri['blocked']; }
+    check('Απόθεμα: καρτέλες, αναπλήρωση με παραγγελίες που ξεκλειδώνει', $okRestock && str_contains($stHtml, 'data-spane="restock"') && str_contains($stHtml, 'data-sbody')
+        && count($sa['orders']) === count($sa['plan']['orders']) && substr_count($stHtml, 'data-blocked=') === count($sa['items']));
     $exHtml = (new \App\Controllers\ExecuteController())->index();
     $pkHtml = (new \App\Controllers\PickingController())->index();
     check('Εκτέλεση/Picking: λίστες με φίλτρα, αναζήτηση παραγγελίας και απόδοση χρηστών', is_array($us) && str_contains($exHtml, 'data-blist="exec"')
@@ -452,7 +458,7 @@ try {
         && $sums[5]['partial'] === 0 && $sums[3]['full'] <= $FI::summary($plan)['full'] && str_contains($FI::describe(array_merge($base, ['boosts' => ['late'], 'order' => 'lifo'])), '→'), json_encode($sums));
     check('Ανάλυση = αποθηκευμένη διαθεσιμότητα', array_reduce($dbAv, static fn($c, $r) => $c && ($planAv[$r['findoc']] ?? null) === $r['availability'], true));
     $html = (new \App\Controllers\StockController())->index();
-    check('Σελίδα ανάλυσης αποθέματος', str_contains($html, 'Σειρά κατανομής παραγγελιών') && str_contains($html, 'class="flow"'));
+    check('Σελίδα ανάλυσης αποθέματος', str_contains($html, 'Σειρά κατανομής') && str_contains($html, 'class="flow'));
     $cfg = ['url' => 'https://example.invalid/s1services', 'api' => 'custom', 'endpoints' => ['orders' => '', 'print' => ''], 'print' => ['endpoint' => 'JS/Old/print']];
     $hc = new \App\Soft1\HttpClient(static fn(string $k) => $cfg[$k] ?? null);
     try { $hc->pendingOrders(); $msg = ''; } catch (\App\Soft1\Soft1Exception $e) { $msg = $e->getMessage(); }

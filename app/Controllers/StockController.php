@@ -4,40 +4,100 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\App;
+use App\Core\Settings;
 use App\Services\Execute;
 use App\Services\Fifo;
 
-/** Ανάλυση αποθέματος: πώς υπολογίστηκε η διαθεσιμότητα κάθε παραγγελίας, βήμα-βήμα και ανά είδος. */
+/** Ανάλυση αποθέματος: πώς υπολογίστηκε η διαθεσιμότητα κάθε παραγγελίας, βήμα-βήμα και ανά είδος, και τι αξίζει να αναπληρωθεί. */
 final class StockController
 {
-    public function index(): string
+    /** @return array{plan:array,items:list<array>,orders:list<array>,restock:list<array>} */
+    public static function analyse(): array
     {
         $plan = (new Fifo())->plan();
-        $q = trim((string) input('q', ''));
         $items = [];
-        foreach (App::db()->all("SELECT l.mtrl, MAX(l.item_code) code, MAX(l.item_name) name, MAX(l.color) color, MAX(l.size) size, MAX(l.bin) bin, MAX(l.erp_mtrl) erp_mtrl, MAX(l.image_url) image_url
+        foreach (App::db()->all("SELECT l.mtrl, MAX(l.item_code) code, MAX(l.item_name) name, MAX(l.color) color, MAX(l.size) size, MAX(l.bin) bin, MAX(l.erp_mtrl) erp_mtrl,
+                                        MAX(l.image_url) image_url, MAX(l.model_code) model, MAX(l.barcode) barcode
                                    FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status IN ('open','batched') GROUP BY l.mtrl") as $i) {
             $m = (int) $i['mtrl'];
             $t = $plan['trace'][$m] ?? [];
             $need = array_sum(array_column($t, 'need'));
             $got = array_sum(array_column($t, 'got'));
-            $i += ['stock' => $plan['stock'][$m]['qty'] ?? 0.0, 'start' => $plan['stock'][$m]['start'] ?? 0.0, 'need' => $need, 'got' => $got, 'trace' => $t];
+            $i += ['stock' => $plan['stock'][$m]['qty'] ?? 0.0, 'start' => $plan['stock'][$m]['start'] ?? 0.0, 'need' => $need, 'got' => $got, 'trace' => $t, 'known' => isset($plan['stock'][$m])];
             $i['short'] = max(0.0, $need - $i['start']);
-            if ($q !== '' && !str_contains(mb_strtolower($i['code'] . ' ' . $i['name']), mb_strtolower($q))) {
-                continue;
-            }
-            $items[] = $i;
+            $i['blocked'] = count(array_filter($t, static fn($x) => $x['got'] < $x['need']));
+            $i['unlock'] = 0;
+            $i['unlock_val'] = 0.0;
+            $items[$m] = $i;
         }
-        usort($items, static fn($a, $b) => [$b['short'] > 0, $b['need']] <=> [$a['short'] > 0, $a['need']]);
-        $o = $plan['orders'];
+        // Ποιες παραγγελίες «κολλάνε» σε ένα μόνο είδος: αν αναπληρωθεί αυτό, γίνονται πλήρεις
+        $shortBy = [];
+        foreach ($plan['trace'] as $m => $rows) {
+            foreach ($rows as $x) {
+                if ($x['got'] < $x['need']) {
+                    $shortBy[$x['findoc']][$m] = ($shortBy[$x['findoc']][$m] ?? 0) + $x['need'] - $x['got'];
+                }
+            }
+        }
+        $orders = [];
+        foreach ($plan['orders'] as $o) {
+            $o['short_items'] = count($shortBy[$o['findoc']] ?? []);
+            if ($o['short_items'] === 1 && $o['status'] === 'open') {
+                $m = (int) array_key_first($shortBy[$o['findoc']]);
+                if (isset($items[$m])) {
+                    $items[$m]['unlock']++;
+                    $items[$m]['unlock_val'] += (float) $o['val'];
+                }
+            }
+            $orders[] = $o;
+        }
+        $items = array_values($items);
+        usort($items, static fn($a, $b) => [$b['short'] > 0, $b['blocked'], $b['need']] <=> [$a['short'] > 0, $a['blocked'], $a['need']]);
+        $restock = array_values(array_filter($items, static fn($x) => $x['short'] > 0));
+        usort($restock, static fn($a, $b) => [$b['unlock'], $b['unlock_val'], $b['blocked'], $b['short']] <=> [$a['unlock'], $a['unlock_val'], $a['blocked'], $a['short']]);
+        return ['plan' => $plan, 'items' => $items, 'orders' => $orders, 'restock' => $restock];
+    }
+
+    public function index(): string
+    {
+        $a = self::analyse();
+        $plan = $a['plan'];
+        $o = array_values(array_filter($a['orders'], static fn($x) => $x['status'] === 'open'));
+        $sum = Fifo::summary($plan);
+        $items = $a['items'];
         return view('stock/index', [
-            'title' => 'Ανάλυση αποθέματος', 'nav' => 'stock', 'plan' => $plan, 'items' => $items, 'q' => $q,
-            'reserveMode' => Execute::reserveMode(), 'convertMode' => Execute::convertMode(),
+            'title' => 'Ανάλυση αποθέματος', 'nav' => 'stock', 'plan' => $plan, 'items' => $items, 'orders' => $a['orders'], 'restock' => $a['restock'],
+            'q' => trim((string) input('q', '')), 'tab' => in_array(input('tab'), ['items', 'orders', 'restock', 'rule'], true) ? (string) input('tab') : 'items',
+            'reserveMode' => Execute::reserveMode(), 'convertMode' => Execute::convertMode(), 'sum' => $sum, 'lastSync' => Settings::meta('last_sync'),
             'kpi' => [
-                'orders' => count($o), 'full' => count(array_filter($o, static fn($x) => $x['av'] === 'full')),
-                'partial' => count(array_filter($o, static fn($x) => $x['av'] === 'partial')), 'none' => count(array_filter($o, static fn($x) => $x['av'] === 'none')),
-                'items' => count($items), 'short' => count(array_filter($items, static fn($x) => $x['short'] > 0)),
+                'orders' => count($o), 'full' => $sum['full'], 'partial' => $sum['partial'], 'none' => $sum['none'],
+                'batched' => count($a['orders']) - count($o),
+                'items' => count($items), 'short' => count($a['restock']),
+                'short_qty' => array_sum(array_column($a['restock'], 'short')),
+                'need' => array_sum(array_column($items, 'need')), 'got' => array_sum(array_column($items, 'got')),
+                'unlock' => array_sum(array_column($a['restock'], 'unlock')),
+                'zero' => count(array_filter($items, static fn($x) => $x['stock'] <= 0)),
             ],
         ]);
+    }
+
+    /** Εξαγωγή CSV: είδη με απόθεμα, ζήτηση, έλλειψη και παραγγελίες που ξεκλειδώνει η αναπλήρωση. */
+    public function export(): never
+    {
+        $a = self::analyse();
+        event('stock_export', null, ['rows' => count($a['items'])]);
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="apothema-' . date('Ymd-Hi') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        $num = static fn($v) => str_replace('.', ',', (string) round((float) $v, 2));
+        $safe = static fn($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
+        fputcsv($out, ['SKU', 'Είδος', 'Χρώμα', 'Μέγεθος', 'Θέση', 'Barcode', 'Απόθεμα', 'Διαθέσιμο', 'Ζήτηση', 'Κατανεμήθηκαν', 'Έλλειψη', 'Παραγγελίες που περιμένουν', 'Ξεκλειδώνει παραγγελίες', 'Αξία που ξεκλειδώνει'], ';');
+        foreach ($a['items'] as $i) {
+            fputcsv($out, array_map($safe, [$i['code'], $i['name'], $i['color'], $i['size'], $i['bin'], $i['barcode'], $num($i['stock']), $num($i['start']), $num($i['need']),
+                $num($i['got']), $num($i['short']), $i['blocked'], $i['unlock'], $num($i['unlock_val'])]), ';');
+        }
+        fclose($out);
+        exit;
     }
 }
