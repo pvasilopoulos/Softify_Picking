@@ -704,7 +704,7 @@ document.addEventListener('click', function (e) {
 function thumbImg(t) {
   if (!t || !t.closest) { return null; }
   if (t.matches && t.matches('img.stop-img')) { return t; }
-  var th = t.closest('.thumb');
+  var th = t.closest('.thumb, .mini-th');
   var img = th && th.querySelector('img');
   return img && img.naturalWidth ? img : null;
 }
@@ -717,8 +717,9 @@ function thumbImg(t) {
   }
   function open(img) {
     close();
+    var mt = img.closest('.mini-th');
     var line = img.closest('.line, .stop, li, tr');
-    var name = line ? (line.querySelector('.od-name, .name, b, strong') || {}).textContent || '' : '';
+    var name = mt ? mt.title : (line ? (line.querySelector('.od-name, .name, b, strong') || {}).textContent || '' : '');
     box = document.createElement('div');
     box.className = 'imgpv';
     box.setAttribute('role', 'dialog');
@@ -774,7 +775,7 @@ function thumbImg(t) {
   });
   document.addEventListener('mouseout', function (e) {
     var img = thumbImg(e.target);
-    var box = img && (img.closest('.thumb') || img);
+    var box = img && (img.closest('.thumb, .mini-th') || img);
     if (box && !box.contains(e.relatedTarget)) { hide(); }
   });
   document.addEventListener('click', hide, true);

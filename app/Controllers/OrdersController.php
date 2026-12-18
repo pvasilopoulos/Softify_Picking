@@ -19,8 +19,12 @@ final class OrdersController
     ];
 
     /** Επιλέξιμες στήλες της λίστας: κλειδί → [ετικέτα, ορατή εξ ορισμού]. Η «Παραγγελία» φαίνεται πάντα. */
+    /** Στήλες που προστέθηκαν αργότερα (για χρήστες με παλιές αποθηκευμένες προτιμήσεις). */
+    private const ADDED_COLUMNS = ['items'];
+
     public const COLUMNS = [
         'customer' => ['Πελάτης', true],
+        'items'    => ['Είδη (εικόνες)', true],
         'phone'    => ['Τηλέφωνο', false],
         'email'    => ['Email', false],
         'address'  => ['Διεύθυνση', false],
@@ -75,7 +79,11 @@ final class OrdersController
         if (!is_array($saved)) {
             return array_keys(array_filter($all, static fn($c) => $c[1]));
         }
-        return array_values(array_intersect(array_keys($all), $saved));
+        // Στήλες που προστέθηκαν μετά την αποθήκευση των προτιμήσεων εμφανίζονται αν είναι προεπιλεγμένες
+        $known = Auth::pref(($which === 'lines' ? 'orders.line_columns' : 'orders.columns') . '_known');
+        $known = is_array($known) ? $known : array_diff(array_keys($all), self::ADDED_COLUMNS);
+        $new = array_keys(array_filter($all, static fn($c, $k) => $c[1] && !in_array($k, $known, true), ARRAY_FILTER_USE_BOTH));
+        return array_values(array_intersect(array_keys($all), array_merge($saved, $new)));
     }
 
     public function saveColumns(): never
@@ -85,10 +93,43 @@ final class OrdersController
         $key = $which === 'lines' ? 'orders.line_columns' : 'orders.columns';
         $cols = (array) ($_POST['cols'] ?? []);
         Auth::setPref($key, input('reset') ? null : array_values(array_intersect(array_keys($all), array_map('strval', $cols))));
+        Auth::setPref($key . '_known', input('reset') ? null : array_keys($all));
         if (is_json_request()) {
             json_out(['ok' => true, 'columns' => self::visibleColumns($which)]);
         }
         redirect((string) ($_SERVER['HTTP_REFERER'] ?? '/orders'));
+    }
+
+    /**
+     * Μικρογραφίες ειδών για τη λίστα: ένα query για όλες τις παραγγελίες, μοναδικά είδη (ανά βασικό είδος).
+     * @return array<int, array{items: list<array{url:string,name:string}>, more:int}>
+     */
+    private static function thumbs(array $findocs, int $max = 3): array
+    {
+        $findocs = array_values(array_unique(array_map('intval', $findocs)));
+        if (!$findocs || !in_array('items', self::visibleColumns(), true)) {
+            return [];
+        }
+        $out = [];
+        foreach (array_chunk($findocs, 500) as $chunk) {
+            $rows = App::db()->all('SELECT findoc, mtrl, erp_mtrl, image_url, item_name, color FROM order_lines WHERE tenant_id = {T} AND findoc IN (' . implode(',', array_fill(0, count($chunk), '?')) . ') ORDER BY findoc, id', $chunk);
+            $seen = [];
+            foreach ($rows as $l) {
+                $fd = (int) $l['findoc'];
+                $key = $fd . ':' . ((int) $l['erp_mtrl'] ?: (int) $l['mtrl']) . ':' . $l['color'];
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $out[$fd] ??= ['items' => [], 'more' => 0];
+                if (count($out[$fd]['items']) >= $max) {
+                    $out[$fd]['more']++;
+                    continue;
+                }
+                $out[$fd]['items'][] = ['url' => (string) \App\Services\ItemImages::url($l), 'name' => trim($l['item_name'] . ($l['color'] ? ' · ' . $l['color'] : ''))];
+            }
+        }
+        return $out;
     }
 
     public function index(): string
@@ -113,6 +154,7 @@ final class OrdersController
               WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY ' . self::orderBy($f, $tab) . ' LIMIT 500',
             $p,
         );
+        $thumbs = self::thumbs(array_column($orders, 'findoc'));
         $counts = [];
         foreach (array_keys(self::TABS) as $t) {
             $counts[$t] = (int) ($t === 'executed'
@@ -123,7 +165,7 @@ final class OrdersController
         $couriers = $db->all("SELECT courier_code AS code, MAX(courier_name) AS name, MAX(shipment_id) AS shipment_id, MAX(carrier) AS carrier, COUNT(*) AS n FROM orders WHERE tenant_id = {T} AND status = 'open' GROUP BY courier_code ORDER BY n DESC");
 
         return view('orders/index', [
-            'title' => 'Παραγγελίες', 'nav' => 'orders', 'cols' => self::visibleColumns(), 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'counts' => $counts, 'av' => $av,
+            'title' => 'Παραγγελίες', 'nav' => 'orders', 'cols' => self::visibleColumns(), 'tab' => $tab, 'f' => $f, 'orders' => $orders, 'thumbs' => $thumbs, 'counts' => $counts, 'av' => $av,
             'couriers' => $couriers, 'payments' => $db->column("SELECT DISTINCT payment_name FROM orders WHERE tenant_id = {T} AND status = 'open' AND payment_name IS NOT NULL ORDER BY payment_name"),
             'categories' => $db->column("SELECT DISTINCT l.category FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.status = 'open' AND l.category IS NOT NULL ORDER BY l.category"), 'lastSync' => Settings::meta('last_sync'), 'syncError' => $syncError, 'sync' => $sync, 'mode' => App::soft1()->mode(),
             'myBatches' => $db->all("SELECT b.*, (SELECT COUNT(*) FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = b.id AND o.status = 'batched') AS n_left

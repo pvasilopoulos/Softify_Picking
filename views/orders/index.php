@@ -137,6 +137,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
             <?php if ($canBatch): ?><th class="cb"><input type="checkbox" data-check-all aria-label="Επιλογή όλων"></th><?php endif; ?>
             <th class="sortable<?= in_array($f['sort'], ['order', 'date', 'fifo'], true) ? ' sorted' : '' ?>"><span class="th-multi"><?= str_replace(['<th class="sortable', '</th>'], ['<span class="', '</span>'], $th('order', 'Παραγγελία') . $th('date', 'Ημ/νία') . $th('fifo', 'FIFO')) ?></span></th>
             <?= $th('customer', 'Πελάτης', 'c-customer') ?>
+            <th class="c-items">Είδη</th>
             <th class="c-phone">Τηλέφωνο</th>
             <th class="c-email">Email</th>
             <th class="c-address">Διεύθυνση</th>
@@ -159,6 +160,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
               <td class="ord"><div class="ord-top"><b class="ord-no num"<?= cp_attr($hasNo ? $o['fincode'] : (string) $o['findoc'], 'Αριθμός παραγγελίας') ?>><?= $hasNo ? e($o['fincode']) : (int) $o['findoc'] ?></b><?php if ($hasNo): ?><span class="fid-chip num" title="FINDOC SoftOne">FINDOC <?= (int) $o['findoc'] ?></span><?php endif; ?><?= $o['priority'] ? '<span class="prio">● Επείγον</span>' : '' ?></div>
                 <div class="ord-meta"><span title="<?= e(dt($o['trndate'], 'd/m/Y H:i')) ?>"><?= e(dt($o['trndate'])) ?> · <?= e(ago($o['trndate'])) ?></span><?= $o['fifo_rank'] ? '<span class="fifo" title="Σειρά κατανομής αποθέματος">FIFO ' . (int) $o['fifo_rank'] . '</span>' : '' ?></div></td>
               <td class="c-customer"><div class="cust-cell"><div class="cust"><b<?= cp_attr($o['customer_name'], 'Πελάτης') ?>><?= e($o['customer_name']) ?></b><small><?= e(implode(' · ', array_filter([in_array('city', $cols, true) ? null : $o['ship_city'], in_array('payment', $cols, true) ? null : $o['payment_name']]))) ?></small></div></div></td>
+              <td class="c-items"><?php $tb = $thumbs[(int) $o['findoc']] ?? null; if ($tb): ?><div class="mini-ths"><?php foreach ($tb['items'] as $it): ?><span class="mini-th" title="<?= e($it['name']) ?>"><?php if ($it['url'] !== ''): ?><img src="<?= e($it['url']) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span><?php endforeach; ?><?php if ($tb['more']): ?><span class="mini-more">+<?= (int) $tb['more'] ?></span><?php endif; ?></div><?php endif; ?></td>
               <td class="c-phone num nowrap"><span<?= cp_attr($o['phone'], 'Τηλέφωνο') ?>><?= e((string) $o['phone']) ?></span></td>
               <td class="c-email muted"><span<?= cp_attr($o['email'], 'Email') ?>><?= e((string) $o['email']) ?></span></td>
               <td class="c-address"><?= e((string) $o['ship_address']) ?></td>
