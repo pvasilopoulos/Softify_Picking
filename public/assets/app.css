@@ -3298,3 +3298,48 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
   .lvl-row .seg.lvl label{white-space:normal;font-size:12px;padding:6px 4px}
   .lic-save{flex-wrap:wrap}.lic-save .muted{flex-basis:100%}
 }
+
+/* ---- Εταιρείες: νέα εταιρεία αναδιπλούμενη, πρόσβαση με μία εταιρεία, κινητό ---- */
+.ta-empty{display:flex;align-items:center;gap:14px;margin:14px 18px 16px;padding:14px 16px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2)}
+.ta-empty>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ta-empty small{font-size:12.5px;color:var(--muted);line-height:1.45}
+.ta-empty-ic{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand-ink)}
+.tn-new-h{width:100%;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.tn-new-h:hover{background:var(--surface-2)}
+.tn-new-chev{margin-left:auto;color:var(--muted);transition:transform .2s}
+.tn-new.open .tn-new-chev{transform:rotate(180deg)}
+.tn-new:not(.open) .tn-new-h{border-bottom:0}
+.tn-new-b{display:grid;grid-template-columns:240px minmax(0,1fr);border-top:1px solid var(--line-2)}
+.tn-steps{list-style:none;margin:0;padding:18px;counter-reset:st;display:flex;flex-direction:column;gap:14px;border-right:1px solid var(--line-2);background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+.tn-steps li{position:relative;padding-left:34px;counter-increment:st;display:flex;flex-direction:column;gap:2px}
+.tn-steps li::before{content:counter(st);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:750;background:var(--surface);border:1px solid var(--line);color:var(--text-2)}
+.tn-steps li:first-child::before{background:var(--brand);border-color:var(--brand);color:#fff}
+.tn-steps li:not(:last-child)::after{content:"";position:absolute;left:11.5px;top:28px;bottom:-12px;width:1px;background:var(--line)}
+.tn-steps b{font-size:13px}.tn-steps small{font-size:12px;color:var(--muted);line-height:1.4}
+@media (max-width:860px){
+  .tn-new-b{grid-template-columns:1fr}
+  .tn-steps{border-right:0;border-bottom:1px solid var(--line-2);flex-direction:row;overflow-x:auto;gap:10px;padding:12px 14px;scrollbar-width:none}
+  .tn-steps li{flex:none;width:170px}.tn-steps li::after{display:none}
+}
+@media (max-width:700px){
+  .tn-head{flex-wrap:wrap;padding:14px}
+  .tn-head .tn-t{flex:1 1 calc(100% - 60px);min-width:0}
+  .tn-head .grow{display:none}
+  .tn-head>.btn,.tn-head>form{flex:1 1 0}
+  .tn-head>form .btn{width:100%;justify-content:center}
+  .tn-head>.btn{justify-content:center}
+  .tn-stats>div,.tn-stats>button{padding:10px 14px}
+  .tn-tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .tn-tabs button{flex:none}
+  .tn-ed .tn-u{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 10px;align-items:center}
+  .tn-ed .tn-u>.cav{grid-row:span 1}
+  .tn-ed .tn-u>form:has(select){grid-column:1/-1}
+  .tn-ed .tn-u>form select{width:100%}
+  .tn-ed .tn-u>.grow{display:none}
+  .tn-ed .tn-u>.badge.warn{grid-column:2/-1;justify-self:start}
+  .tn-ed .tn-u>[data-tn-pw],.tn-ed .tn-u>form:not(:has(select)){grid-column:auto}
+  .ta-empty{flex-wrap:wrap}.ta-empty .btn{flex:1 1 100%;justify-content:center}
+}
+.tn-new .fgrid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.tn-new-b>form{min-width:0}
+@media (max-width:700px){.tn-new .fgrid{grid-template-columns:minmax(0,1fr)}}

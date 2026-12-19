@@ -201,8 +201,11 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
   <section class="card" id="access">
     <div class="card-h"><span class="h-ic"><?= icon('link', 17) ?></span><span class="h-t"><b>Πρόσβαση σε πολλές εταιρείες</b><small>Ένας χρήστης συνδέεται με τα στοιχεία της εταιρείας του και αλλάζει εταιρεία από το μενού του, με τον ρόλο που ορίζετε εδώ</small></span>
       <div class="grow"></div><span class="badge"><?= count($access) ?></span></div>
-    <?php if (count($tenants) < 2): ?><div class="flash info" style="margin:14px 18px 0">
-      <?= icon('info', 16) ?><span>Χρειάζονται τουλάχιστον δύο εταιρείες· δημιουργήστε πρώτα μια <a href="#new">νέα εταιρεία</a>.</span></div><?php endif; ?>
+    <?php if (count($tenants) < 2): ?>
+      <div class="ta-empty"><span class="ta-empty-ic"><?= icon('link', 20) ?></span>
+        <span><b>Χρειάζονται τουλάχιστον δύο εταιρείες</b><small>Μόλις δημιουργήσετε δεύτερη εταιρεία, εδώ δίνετε σε χρήστες πρόσβαση και στις δύο, με διαφορετικό ρόλο σε καθεμία.</small></span>
+        <a class="btn sm primary" href="#new" data-tn-new><?= icon('plus', 14) ?> Νέα εταιρεία</a></div>
+    <?php else: ?>
     <form method="post" action="/tenants/access" class="card-b ta-form" data-ta-form>
       <?= csrf_field() ?>
       <label class="f"><span>Χρήστης</span>
@@ -245,7 +248,8 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
       </tbody>
     </table></div>
     <?php else: ?><div class="empty sm">Κανένας χρήστης δεν έχει πρόσβαση σε άλλη εταιρεία.</div><?php endif; ?>
-    <div class="f-hint">Στην εταιρεία-στόχο δημιουργείται αυτόματα χρήστης «όνομα@εταιρεία» χωρίς δικό του κωδικό· μετρά στα όρια άδειας εκείνης της εταιρείας μόνο όσο είναι συνδεδεμένος εκεί. Για αλλαγή ρόλου, δώστε ξανά πρόσβαση με τον νέο ρόλο.</div>
+    <?php endif; ?>
+    <?php if (count($tenants) >= 2): ?><div class="f-hint">Στην εταιρεία-στόχο δημιουργείται αυτόματα χρήστης «όνομα@εταιρεία» χωρίς δικό του κωδικό· μετρά στα όρια άδειας εκείνης της εταιρείας μόνο όσο είναι συνδεδεμένος εκεί. Για αλλαγή ρόλου, δώστε ξανά πρόσβαση με τον νέο ρόλο.</div><?php endif; ?>
   </section>
   <script>
   (function () {
@@ -263,8 +267,16 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
     u.addEventListener('change', sync); t.addEventListener('change', sync); sync();
   })();
   </script>
-  <section class="card" id="new">
-    <div class="card-h"><span class="h-ic"><?= icon('plus', 17) ?></span><span class="h-t"><b>Νέα εταιρεία</b><small>Δημιουργείται με τους προεπιλεγμένους ρόλους και έναν διαχειριστή</small></span></div>
+  <?php $ntOpen = $old || count($tenants) < 2; ?>
+  <section class="card tn-new <?= $ntOpen ? 'open' : '' ?>" id="new">
+    <button type="button" class="card-h tn-new-h" data-nt-toggle aria-expanded="<?= $ntOpen ? 'true' : 'false' ?>"><span class="h-ic"><?= icon('plus', 17) ?></span><span class="h-t"><b>Νέα εταιρεία</b><small>Δημιουργείται με τους προεπιλεγμένους ρόλους και έναν διαχειριστή</small></span><span class="tn-new-chev"><?= icon('chevron', 16) ?></span></button>
+    <div class="tn-new-b" data-nt-body <?= $ntOpen ? '' : 'hidden' ?>>
+    <ol class="tn-steps">
+      <li><b>Δημιουργία</b><small>Επωνυμία, κωδικός σύνδεσης και πρώτος διαχειριστής.</small></li>
+      <li><b>Σύνδεση SoftOne</b><small>Ο διαχειριστής της συνδέεται και ορίζει SoftOne στις Ρυθμίσεις.</small></li>
+      <li><b>Μεταφορείς &amp; εκτυπωτές</b><small>Στοιχεία courier και σταθμοί εργασίας.</small></li>
+      <li><b>Άδεια</b><small>Από την καρτέλα «Άδεια» της εταιρείας, με το Install ID της.</small></li>
+    </ol>
     <form method="post" action="/tenants" class="card-b" autocomplete="off">
       <?= csrf_field() ?>
       <div class="fgrid">
@@ -277,6 +289,7 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
       </div>
       <div class="save-row"><button type="button" class="btn ghost sm" data-gen-secret="[data-nt-pw]"><?= icon('key', 14) ?> Πρόταση κωδικού</button><div class="grow"></div><button class="btn primary" data-nt-go><?= icon('plus', 16) ?> Δημιουργία εταιρείας</button></div>
     </form>
+    </div>
   </section>
 </div>
 <script>
@@ -367,6 +380,10 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
     nc.addEventListener('input', function () { touched = nc.value !== ''; hint(); });
     hint();
   }
-  document.querySelectorAll('[data-tn-new]').forEach(function (a) { a.addEventListener('click', function () { setTimeout(function () { if (nn) { nn.focus(); } }, 300); }); });
+  var ntSec = document.getElementById('new'), ntBody = document.querySelector('[data-nt-body]'), ntTog = document.querySelector('[data-nt-toggle]');
+  function ntSet(o) { ntBody.hidden = !o; ntSec.classList.toggle('open', o); ntTog.setAttribute('aria-expanded', o ? 'true' : 'false'); }
+  ntTog.addEventListener('click', function () { ntSet(ntBody.hidden); });
+  if (location.hash === '#new') { ntSet(true); }
+  document.querySelectorAll('[data-tn-new]').forEach(function (a) { a.addEventListener('click', function () { ntSet(true); setTimeout(function () { if (nn) { nn.focus(); } }, 300); }); });
 })();
 </script>
