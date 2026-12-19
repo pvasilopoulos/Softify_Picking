@@ -43,7 +43,13 @@ final class Picking
             $s['done'] = $s['picked'] + $s['short'] >= $s['qty'];
         }
         unset($s);
-        return ['batch' => $b, 'stops' => array_values($stops), 'total' => $tot, 'complete' => $tot['qty'] > 0 && $tot['picked'] + $tot['short'] >= $tot['qty']];
+        // Παραγγελίες του batch που έκλεισαν στο SoftOne: εκτός διαδρομής, με όσα είχαν ήδη μαζευτεί
+        $gone = array_map(static fn($g) => ['fincode' => $g['fincode'], 'tote' => (int) $g['tote'], 'picked' => (float) $g['picked']], $db->all(
+            "SELECT o.fincode, o.tote, COALESCE(SUM(l.qty_picked), 0) AS picked FROM orders o LEFT JOIN order_lines l ON l.tenant_id = {T} AND l.findoc = o.findoc
+              WHERE o.tenant_id = {T} AND o.batch_id = ? AND o.status = 'closed' GROUP BY o.findoc, o.fincode, o.tote ORDER BY o.tote",
+            [$batchId],
+        ));
+        return ['batch' => $b, 'stops' => array_values($stops), 'total' => $tot, 'complete' => $tot['qty'] > 0 && $tot['picked'] + $tot['short'] >= $tot['qty'], 'gone' => $gone];
     }
 
     /** Scan barcode/κωδικού → +1 στο πρώτο τελάρο που το χρειάζεται. */

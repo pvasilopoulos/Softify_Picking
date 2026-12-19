@@ -12,7 +12,7 @@ foreach ($orders as $o) {
     $v = $vouchers[$o['findoc']] ?? null;
     $cc = Carriers::forOrder($o);
     $data[] = [
-        'findoc' => (int) $o['findoc'], 'fincode' => $o['fincode'], 'tote' => (int) $o['tote'], 'status' => $o['status'], 'packed' => !empty($o['packed_at']),
+        'findoc' => (int) $o['findoc'], 'fincode' => $o['fincode'], 'tote' => (int) $o['tote'], 'status' => $o['status'], 'packed' => !empty($o['packed_at']), 'picked' => array_sum(array_map(static fn($l) => (float) $l['qty_picked'], $ls)),
         'doc' => $o['erp_doc'], 'hasErpId' => !empty($o['erp_findoc']), 'date' => dt($o['trndate']),
         'customer' => $o['customer_name'], 'zip' => $o['ship_zip'], 'cityName' => $o['ship_city'], 'city' => trim($o['ship_zip'] . ' ' . $o['ship_city']),
         'address' => $o['ship_address'], 'phone' => $o['phone'], 'email' => $o['email'],

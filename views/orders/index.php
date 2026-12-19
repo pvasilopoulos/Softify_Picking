@@ -42,6 +42,11 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
 
 <div class="content">
   <?= partial('partials/flashes') ?>
+  <?php $held = (\App\Services\SyncRunner::state()['result'] ?? [])['close_held'] ?? 0; if ($held): ?>
+    <div class="flash warning co-held"><?= icon('alert', 17) ?><span>Ο τελευταίος συγχρονισμός θα έκλεινε <b><?= (int) $held ?></b> παραγγελίες μαζί, πάνω από το όριο ασφαλείας (<?= (int) \App\Services\OrderSync::closeMax() ?>). <b>Δεν έκλεισε καμία.</b> Αν είναι σωστό (π.χ. εκτελέστηκαν μαζικά στο SoftOne), εγκρίνετέ το· αλλιώς ελέγξτε το SoftOne.</span>
+      <?php if (can('orders.sync')): ?><form method="post" action="/orders/sync/approve-close" onsubmit="return confirm('Να κλείσουν έως <?= (int) $held ?> παραγγελίες που δεν είναι πια εκκρεμείς στο SoftOne;')"><?= csrf_field() ?><button class="btn sm"><?= icon('check', 14) ?> Έγκριση κλεισίματος</button></form><?php endif; ?>
+      <?php if (can('settings.manage')): ?><a class="btn sm ghost" href="/settings?pane=general#closed-orders">Όριο</a><?php endif; ?></div>
+  <?php endif; ?>
   <div class="flash error" data-sync-error <?= $syncError ? '' : 'hidden' ?>><?= icon('alert', 17) ?><span>Αποτυχία συγχρονισμού με το SoftOne: <span data-sync-msg><?= e((string) $syncError) ?></span></span></div>
   <div class="flash info" data-sync-fresh hidden><?= icon('sync', 17) ?><span data-sync-fresh-msg></span> <a href="" class="btn sm" data-sync-reload>Ανανέωση λίστας</a></div>
 
@@ -216,6 +221,7 @@ $th = static function (string $key, string $label, string $cls = '') use ($q, $f
                   <?php if (($o['availability'] ?? '') !== 'full'): ?><span class="avbar" title="Καλύπτονται <?= qty($o['alloc']) ?> από <?= qty($o['pieces']) ?> τεμάχια"><i class="rbar <?= $ap > 0 ? 'w' : 'z' ?>"><i style="width:<?= $ap ?>%"></i></i><small class="num"><?= qty($o['alloc']) ?>/<?= qty($o['pieces']) ?></small></span><?php endif; ?>
                 <?php elseif ($o['status'] === 'batched' && $o['packed_at']): ?><a class="badge info blink" href="/execute/batch/<?= (int) $o['batch_id'] ?>" title="Άνοιγμα στην Εκτέλεση"><?= icon('check', 13) ?>Συσκευάστηκε · <?= e($o['batch_code']) ?></a>
                 <?php elseif ($o['status'] === 'batched'): ?><a class="badge brand blink" href="/<?= can('picking.run') ? 'pick' : 'execute/batch' ?>/<?= (int) $o['batch_id'] ?>" title="Άνοιγμα του batch"><?= icon('batch', 13) ?><?= e($o['batch_code']) ?> · T<?= (int) $o['tote'] ?></a><?php if ($o['picker_name']): ?> <small class="muted"><?= e($o['picker_name']) ?></small><?php endif; ?>
+                <?php elseif ($o['status'] === 'closed'): ?><span class="badge" title="Δεν είναι πια εκκρεμής στο SoftOne<?= $o['closed_at'] ? ' · ' . e(dt($o['closed_at'])) : '' ?>"><?= icon('x', 12) ?>Έκλεισε<?= $o['closed_at'] ? ' ' . e(ago($o['closed_at'])) : '' ?></span><?php if ($o['batch_code']): ?> <small class="muted" title="Ήταν σε picking όταν έκλεισε"><?= e($o['batch_code']) ?> · T<?= (int) $o['tote'] ?></small><?php endif; ?>
                 <?php else: ?><span class="badge ok"><?= icon('check', 13) ?><?= e($o['erp_doc']) ?></span><?php endif; ?>
               </td>
             </tr>

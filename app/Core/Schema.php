@@ -201,6 +201,11 @@ final class Schema
                 // Νέο δικαίωμα «Προβολή ποσών»: δίνεται σε όλους τους υπάρχοντες ρόλους, ώστε να μην αλλάξει τίποτα μέχρι να το ρυθμίσετε
                 [self::class, 'grantPricesView'],
             ],
+            22 => [
+                // Πότε έκλεισε μια παραγγελία στο SoftOne (για οριστική διαγραφή μετά από N ημέρες και την καρτέλα «Κλεισμένες»)
+                'ALTER TABLE orders ADD COLUMN closed_at DATETIME NULL',
+                "UPDATE orders SET closed_at = seen_at WHERE status = 'closed'",
+            ],
         ];
     }
 

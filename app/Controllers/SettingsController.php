@@ -12,6 +12,19 @@ use App\Soft1\HttpClient;
 final class SettingsController
 {
     private const SOFT1 = ['url', 'username', 'appId', 'company', 'branch', 'module', 'refid', 'timeout', 'pending_sql', 'api', 'auth'];
+    /** Επιλογές οριστικής διαγραφής κλεισμένων παραγγελιών (ημέρες· 0 = ποτέ). */
+    public const PURGE_DAYS = [0, 7, 14, 30, 60, 90, 180, 365];
+
+    /** Πόσες κλεισμένες παραγγελίες υπάρχουν σήμερα και πόσες θα σβήνονταν με κάθε επιλογή. @return array<int,int> */
+    private static function closedAges(): array
+    {
+        $out = [0 => (int) App::db()->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'closed'")];
+        foreach (array_slice(self::PURGE_DAYS, 1) as $d) {
+            $out[$d] = $out[0] ? (int) App::db()->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'closed' AND COALESCE(closed_at, seen_at) < ?", [date('Y-m-d H:i:s', strtotime("-$d days"))]) : 0;
+        }
+        return $out;
+    }
+
     private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'keys', 'items', 'general'];
 
     public function index(): string
@@ -31,6 +44,8 @@ final class SettingsController
                 'batch_max' => (int) App::config('app.batch_max', 30), 'require_check' => (bool) App::config('app.require_check', false),
                 'sync_seconds' => (int) App::config('app.sync_seconds', 60),
                 'late_days' => \App\Controllers\OrdersController::lateDays(),
+                'close_max' => \App\Services\OrderSync::closeMax(), 'purge_days' => \App\Services\OrderSync::purgeDays(),
+                'closed_ages' => self::closedAges(),
                 'voucher_on_execute' => (bool) App::config('app.voucher_on_execute', true), 'print_after' => (string) App::config('app.print_after', 'label'),
                 'label_paper' => (string) App::config('app.label_paper', '100x150'), 'ws_detect' => (bool) App::config('app.ws_detect', true), 'ws_autocreate' => (bool) App::config('app.ws_autocreate', true), 'company_name' => (string) App::config('app.company_name', 'MYS'),
                 'company_address' => (string) App::config('app.company_address', ''), 'company_phone' => (string) App::config('app.company_phone', ''),
@@ -237,6 +252,13 @@ final class SettingsController
         Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));
         if (input('late_days') !== null) {
             Settings::set('app.late_days', max(1, min(60, (int) input('late_days', 2))));
+        }
+        if (input('sync_close_max') !== null) {
+            Settings::set('app.sync_close_max', max(0, min(100000, (int) input('sync_close_max', 50))));
+        }
+        if (input('closed_purge_days') !== null) {
+            $pd = (int) input('closed_purge_days', 0);
+            Settings::set('app.closed_purge_days', in_array($pd, self::PURGE_DAYS, true) ? $pd : 0);
         }
         // Ροή εκτέλεσης και κανόνας διαθεσιμότητας
         Settings::set('app.convert_mode', input('convert_mode') === 'batch' ? 'batch' : 'immediate');

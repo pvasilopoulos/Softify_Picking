@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Core\App;
+use App\Core\Audit;
 use App\Core\Db;
 use App\Core\Settings;
 
@@ -61,8 +62,9 @@ final class OrderSync
                 }
             });
         }
-        // Ό,τι δεν είναι πια εκκρεμές στο SoftOne (εκτελέστηκε αλλού / ακυρώθηκε) κλείνει — εκτός αν δουλεύεται τώρα
-        $stats['closed'] = $db->run("UPDATE orders SET status = 'closed' WHERE tenant_id = {T} AND seen_at < ? AND status = 'open'", [$now])->rowCount();
+        // Ό,τι δεν είναι πια εκκρεμές στο SoftOne (σβήστηκε / εκτελέστηκε αλλού / ακυρώθηκε) κλείνει
+        self::closeGone($db, $now, $stats);
+        self::purgeClosed($db, $stats);
         // Απόθεμα: μόνο οι διαφορές
         $cur = [];
         foreach ($db->all('SELECT mtrl, qty FROM stock WHERE tenant_id = {T}') as $r) {
@@ -101,6 +103,86 @@ final class OrderSync
     }
 
     /** Αποτύπωμα των γραμμών SoftOne μιας παραγγελίας (χωρίς το απόθεμα, που αλλάζει συνεχώς). */
+    /** Όριο ασφαλείας: πόσες παραγγελίες μπορούν να κλείσουν σε έναν συγχρονισμό (0 = χωρίς όριο). */
+    public static function closeMax(): int
+    {
+        return max(0, (int) App::config('app.sync_close_max', 50));
+    }
+
+    /** Οριστική διαγραφή κλεισμένων μετά από τόσες ημέρες (0 = ποτέ). */
+    public static function purgeDays(): int
+    {
+        return max(0, (int) App::config('app.closed_purge_days', 0));
+    }
+
+    /**
+     * Κλείνουν όσες δεν ήρθαν στη λίστα εκκρεμών: οι εκκρεμείς και όσες είναι σε picking χωρίς συσκευασία
+     * (μένουν δεμένες στο batch τους, για να φαίνονται με κόκκινη ένδειξη σε Picking και Εκτέλεση).
+     * Όσες έχουν συσκευαστεί ή εκτελεστεί δεν αγγίζονται. Πάνω από το όριο δεν κλείνει καμία, εκτός αν εγκριθεί.
+     */
+    private static function closeGone(Db $db, string $now, array &$stats): void
+    {
+        $where = "tenant_id = {T} AND seen_at < ? AND (status = 'open' OR (status = 'batched' AND packed_at IS NULL))";
+        $gone = $db->all("SELECT findoc, fincode, status, batch_id FROM orders WHERE $where", [$now]);
+        if (!$gone) {
+            return;
+        }
+        $max = self::closeMax();
+        $approved = (int) Settings::meta('sync_close_approve');
+        if ($max > 0 && count($gone) > $max && $approved < count($gone)) {
+            $stats['close_held'] = count($gone);
+            $stats['close_max'] = $max;
+            Audit::log('sync.close_held', null, ['orders' => count($gone), 'max' => $max],
+                'Ο συγχρονισμός θα έκλεινε ' . count($gone) . ' παραγγελίες (όριο ' . $max . '): δεν έκλεισε καμία', 'warn', 'orders');
+            return;
+        }
+        if ($approved) {
+            Settings::setMeta('sync_close_approve', '');
+        }
+        $ids = array_map(static fn($o) => (int) $o['findoc'], $gone);
+        foreach (array_chunk($ids, 500) as $chunk) {
+            $db->run("UPDATE orders SET status = 'closed', closed_at = ? WHERE $where AND findoc IN (" . Db::in($chunk) . ')', [$now, $now, ...$chunk]);
+        }
+        $stats['closed'] = count($gone);
+        $inPick = array_values(array_filter($gone, static fn($o) => $o['status'] === 'batched'));
+        if ($inPick) {
+            $stats['closed_picking'] = count($inPick);
+            $bt = new Batches();
+            foreach (array_unique(array_map(static fn($o) => (int) $o['batch_id'], $inPick)) as $bid) {
+                $bt->closeIfDone($db, $bid);
+            }
+            Audit::log('sync.closed_picking', null, ['orders' => array_column($inPick, 'fincode'), 'batches' => array_values(array_unique(array_column($inPick, 'batch_id')))],
+                count($inPick) . ' παραγγελίες σε picking έκλεισαν στο SoftOne: ' . implode(', ', array_slice(array_column($inPick, 'fincode'), 0, 10)), 'warn', 'orders');
+        }
+    }
+
+    /** Οριστική διαγραφή κλεισμένων παλαιότερων από N ημέρες (χωρίς vouchers ή εκκρεμείς αποστολές), έως 1000 ανά φορά. */
+    private static function purgeClosed(Db $db, array &$stats): void
+    {
+        $days = self::purgeDays();
+        if ($days <= 0) {
+            return;
+        }
+        $ids = array_map('intval', $db->column(
+            "SELECT o.findoc FROM orders o WHERE o.tenant_id = {T} AND o.status = 'closed' AND COALESCE(o.closed_at, o.seen_at) < ?
+               AND NOT EXISTS (SELECT 1 FROM vouchers v WHERE v.tenant_id = {T} AND v.findoc = o.findoc)
+               AND NOT EXISTS (SELECT 1 FROM outbox x WHERE x.tenant_id = {T} AND x.findoc = o.findoc AND x.status <> 'done')
+             ORDER BY o.findoc LIMIT 1000",
+            [date('Y-m-d H:i:s', strtotime("-$days days"))],
+        ));
+        if (!$ids) {
+            return;
+        }
+        $db->tx(static function (Db $db) use ($ids) {
+            $in = Db::in($ids);
+            $db->run("DELETE FROM order_lines WHERE tenant_id = {T} AND findoc IN ($in)", $ids);
+            $db->run("DELETE FROM outbox WHERE tenant_id = {T} AND findoc IN ($in)", $ids);
+            $db->run("DELETE FROM orders WHERE tenant_id = {T} AND status = 'closed' AND findoc IN ($in)", $ids);
+        });
+        $stats['purged'] = count($ids);
+        Audit::log('sync.purged', null, ['orders' => count($ids), 'days' => $days], 'Οριστική διαγραφή ' . count($ids) . ' κλεισμένων παραγγελιών (πάνω από ' . $days . ' ημέρες)', 'info', 'orders');
+    }
+
     private static function hash(array $lines): string
     {
         return sha1('v1|' . json_encode(array_map(static function ($l) { unset($l['STOCK']); ksort($l); return $l; }, $lines), JSON_UNESCAPED_UNICODE));
@@ -127,7 +209,10 @@ final class OrderSync
         if ($exists) {
             // Τοπική κατάσταση (batch, τελάρο, εκτέλεση) δεν αλλάζει από τον συγχρονισμό
             $db->update('orders', $data, 'findoc = ?', [$findoc]);
-            $db->run("UPDATE orders SET status = 'open' WHERE tenant_id = {T} AND findoc = ? AND status = 'closed'", [$findoc]);
+            // Ξαναεμφανίστηκε στο SoftOne: επιστρέφει στις εκκρεμείς, εκτός batch, με μηδενισμένη συλλογή
+            if ($db->run("UPDATE orders SET status = 'open', closed_at = NULL, batch_id = NULL, tote = NULL, picked_at = NULL WHERE tenant_id = {T} AND findoc = ? AND status = 'closed'", [$findoc])->rowCount()) {
+                $db->run('UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
+            }
         } else {
             $db->insert('orders', $data + ['status' => 'open']);
             $stats['new']++;

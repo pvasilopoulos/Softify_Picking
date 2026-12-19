@@ -286,7 +286,16 @@ window.KB = (function () {
   function img(x, cls) { if (!sh('image')) { return ''; } return '<span class="mini-th ' + (cls || '') + '" title="' + esc(x.name) + '">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>'; }
   function kb(a) { return window.KB ? KB.kbd(a) : ''; }
 
+  function renderGone() {
+    var g = st.gone || [], el = document.getElementById('pkGone'); if (!el) { return; }
+    el.hidden = !g.length; if (!g.length) { el.innerHTML = ''; return; }
+    var back = g.filter(function (x) { return x.picked > 0; });
+    el.innerHTML = '<span class="pk-gone-ic">!</span><div><b>' + (g.length === 1 ? 'Μία παραγγελία έκλεισε' : g.length + ' παραγγελίες έκλεισαν') + ' στο SoftOne και βγήκαν από τη διαδρομή</b>' +
+      '<div class="pk-gone-l">' + g.map(function (x) { return '<span><b>T' + x.tote + '</b> ' + esc(x.fincode) + (x.picked > 0 ? ' · <em>' + x.picked + ' τεμ. στο τελάρο</em>' : '') + '</span>'; }).join('') + '</div>' +
+      (back.length ? '<small>Επιστρέψτε στο ράφι τα είδη που είχαν μπει στ' + (back.length === 1 ? 'ο τελάρο' : 'α τελάρα') + ' ' + back.map(function (x) { return 'T' + x.tote; }).join(', ') + '.</small>' : '<small>Δεν είχε μαζευτεί κανένα είδος τους.</small>') + '</div>';
+  }
   function render() {
+    renderGone();
     var c = current(), s = st.stops[c];
     var done = st.total.picked + st.total.short, pct = st.total.qty ? Math.floor(100 * done / st.total.qty) : 0;
     $('[data-picked]').textContent = q(done);
@@ -380,6 +389,13 @@ window.KB = (function () {
     var m = Math.floor((Date.now() - t0) / 60000), el = $('[data-elapsed]'); if (el) { el.textContent = m < 60 ? m + '′' : Math.floor(m / 60) + 'ω ' + (m % 60) + '′'; }
   }, 15000);
   function apply(r) { if (r && r.state) { st = r.state; } render(); }
+  // Κάθε 60″: αν κάποια παραγγελία του batch έκλεισε στο SoftOne, ενημερώνεται η οθόνη (μόνο τότε, για να μη διακόπτεται η δουλειά)
+  setInterval(function () {
+    if (busy || document.hidden) { return; }
+    fetch('/pick/' + P.id + '/state', { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
+      if (s && s.stops && JSON.stringify(s.gone || []) !== JSON.stringify(st.gone || [])) { st = s; render(); }
+    }).catch(function () {});
+  }, 60000);
   function scan(code) {
     if (!code || busy) { return; }
     busy = true; scanState('έλεγχος…', 'busy');

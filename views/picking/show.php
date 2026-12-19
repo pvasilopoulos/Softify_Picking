@@ -25,6 +25,7 @@
     <label class="scan-in pk-scan"><?= icon('scan', 22) ?><input id="scanInput" autocomplete="off" inputmode="none" placeholder="Σκανάρετε barcode ή γράψτε SKU + Enter" autofocus><span class="pk-scan-state" data-scan-state>έτοιμο</span></label>
   </div>
   <div id="toast" class="pick-toast" hidden></div>
+  <div class="pk-gone" id="pkGone" role="alert" hidden></div>
   <div class="pick-grid">
     <div class="pk-main">
       <div class="card" id="currentStop"></div>

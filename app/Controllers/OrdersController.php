@@ -16,6 +16,7 @@ final class OrdersController
         'open'     => 'Εκκρεμείς',
         'batched'  => 'Σε picking',
         'executed' => 'Εκτελέστηκαν σήμερα',
+        'closed'   => 'Κλεισμένες',
     ];
 
     /** Επιλέξιμες στήλες της λίστας: κλειδί → [ετικέτα, ορατή εξ ορισμού]. Η «Παραγγελία» φαίνεται πάντα. */
@@ -251,7 +252,7 @@ final class OrdersController
             $p,
         );
         event('orders_export', null, ['tab' => $tab, 'rows' => count($rows), 'filters' => array_filter($f, static fn($v) => $v !== '')]);
-        $st = ['open' => 'Εκκρεμής', 'batched' => 'Σε picking', 'executed' => 'Εκτελέστηκε'];
+        $st = ['open' => 'Εκκρεμής', 'batched' => 'Σε picking', 'executed' => 'Εκτελέστηκε', 'closed' => 'Έκλεισε στο SoftOne'];
         $av = ['full' => 'Πλήρως', 'partial' => 'Μερικώς', 'none' => 'Χωρίς απόθεμα'];
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="paraggelies-' . $tab . '-' . date('Ymd-Hi') . '.csv"');
@@ -298,7 +299,7 @@ final class OrdersController
     public static function orderBy(array $f, string $tab): string
     {
         if ($f['sort'] === '') {
-            return $tab === 'open' ? 'COALESCE(o.fifo_rank, 999999), o.findoc' : 'o.findoc DESC';
+            return $tab === 'open' ? 'COALESCE(o.fifo_rank, 999999), o.findoc' : ($tab === 'closed' ? '(o.closed_at IS NULL), o.closed_at DESC, o.findoc DESC' : 'o.findoc DESC');
         }
         $dir = $f['dir'] === 'desc' ? 'DESC' : 'ASC';
         $expr = self::SORTS[$f['sort']][1];
@@ -376,6 +377,21 @@ final class OrdersController
             json_out(['ok' => $ok] + SyncRunner::status());
         }
         flash('success', 'Ο συγχρονισμός ξεκίνησε στο background· η λίστα θα ενημερωθεί μόλις τελειώσει.');
+        redirect('/orders');
+    }
+
+    /** Έγκριση κλεισίματος πάνω από το όριο ασφαλείας: ισχύει μία φορά, για έως τόσες παραγγελίες. */
+    public function approveClose(): never
+    {
+        $n = (int) ((SyncRunner::state()['result'] ?? [])['close_held'] ?? 0);
+        if ($n <= 0) {
+            flash('error', 'Δεν υπάρχει κλείσιμο που περιμένει έγκριση.');
+            redirect('/orders');
+        }
+        Settings::setMeta('sync_close_approve', (string) $n);
+        \App\Core\Audit::log('sync.close_approved', null, ['orders' => $n], 'Εγκρίθηκε το κλείσιμο ' . $n . ' παραγγελιών πάνω από το όριο', 'warn', 'orders');
+        SyncRunner::start('manual');
+        flash('success', 'Εγκρίθηκε· ο συγχρονισμός ξεκίνησε και θα κλείσει έως ' . $n . ' παραγγελίες.');
         redirect('/orders');
     }
 

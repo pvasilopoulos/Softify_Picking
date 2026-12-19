@@ -58,6 +58,9 @@ $secs = static fn($ms) => $ms === null ? '—' : ((int) $ms >= 1000 ? number_for
           <?php if (isset($res['changed'])): ?><span title="Παραγγελίες που άλλαξαν στο SoftOne και γράφτηκαν"><b class="num"><?= (int) $res['changed'] ?></b> αλλαγές</span><?php endif; ?>
           <?php if (!empty($res['new'])): ?><span class="ok"><b class="num">+<?= (int) $res['new'] ?></b> νέες</span><?php endif; ?>
           <?php if (!empty($res['closed'])): ?><span><b class="num"><?= (int) $res['closed'] ?></b> έκλεισαν</span><?php endif; ?>
+          <?php if (!empty($res['closed_picking'])): ?><span class="warn" title="Ήταν σε picking χωρίς συσκευασία"><b class="num"><?= (int) $res['closed_picking'] ?></b> από picking</span><?php endif; ?>
+          <?php if (!empty($res['close_held'])): ?><span class="warn" title="Πάνω από το όριο ασφαλείας: δεν έκλεισε καμία, περιμένει έγκριση στις Παραγγελίες"><b class="num"><?= (int) $res['close_held'] ?></b> σε αναμονή έγκρισης</span><?php endif; ?>
+          <?php if (!empty($res['purged'])): ?><span title="Οριστική διαγραφή κλεισμένων"><b class="num"><?= (int) $res['purged'] ?></b> σβήστηκαν</span><?php endif; ?>
         </div>
         <?php if (isset($res['fetch_ms'], $res['db_ms'])): $tot = max(1, (int) $res['fetch_ms'] + (int) $res['db_ms']); ?>
           <div class="s1-split" title="Χρόνος λήψης από SoftOne και εγγραφής στη βάση">

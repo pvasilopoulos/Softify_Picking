@@ -22,6 +22,7 @@
 
   // ---- κατάσταση παραγγελίας ------------------------------------------------------------
   var executed = function (o) { return o.status === 'executed'; };
+  var away = function (o) { return o.status === 'open' || o.status === 'closed'; };   // εκτός batch: επέστρεψε στις εκκρεμείς ή έκλεισε στο SoftOne
   var isDone = function (o) { return executed(o) || (batchMode && o.packed); };
   var needsVoucher = function (o) { return !!o.carrier && o.carrier !== 'STORE' && o.carrierMode !== 'simple'; };
   var nothing = function (o) { return o.lines.every(function (l) { return l.qty <= 0; }); };
@@ -43,7 +44,7 @@
   };
   var visible = function (o) {
     if (!matches(o)) { return false; }
-    return filter === 'all' || (filter === 'todo' && !isDone(o) && o.status !== 'open') || (filter === 'done' && isDone(o)) || (filter === 'err' && !!o.error);
+    return filter === 'all' || (filter === 'todo' && !isDone(o) && !away(o)) || (filter === 'done' && isDone(o)) || (filter === 'err' && !!o.error);
   };
 
   // ---- εκτυπώσεις & μηνύματα -------------------------------------------------------------
@@ -66,7 +67,7 @@
     }).join('') + (more > 0 ? '<span class="mini-more">+' + more + '</span>' : '') + '</div>';
   };
   // ---- ουρά ------------------------------------------------------------------------------
-  var stateOf = function (o) { return o.status === 'open' ? 4 : o.error ? 0 : blocked(o) ? 3 : isDone(o) ? 5 : o.packed ? 2 : 1; };
+  var stateOf = function (o) { return away(o) ? 4 : o.error ? 0 : blocked(o) ? 3 : isDone(o) ? 5 : o.packed ? 2 : 1; };
   var order = function () {
     var idx = orders.map(function (o, i) { return i; });
     var key = {
@@ -82,7 +83,7 @@
   var checkPct = function (o) { var t = 0, c = 0; o.lines.forEach(function (l) { if (l.qty > 0) { t += l.qty; c += Math.min(l.checked, l.qty); } }); return t ? Math.round(100 * c / t) : 0; };
   var counts = function () {
     var c = { all: 0, todo: 0, done: 0, err: 0 };
-    orders.forEach(function (o) { if (!matches(o)) { return; } c.all++; if (!isDone(o) && o.status !== 'open') { c.todo++; } if (isDone(o)) { c.done++; } if (o.error) { c.err++; } });
+    orders.forEach(function (o) { if (!matches(o)) { return; } c.all++; if (!isDone(o) && !away(o)) { c.todo++; } if (isDone(o)) { c.done++; } if (o.error) { c.err++; } });
     $$('[data-qtabs] button').forEach(function (b) { var n = b.querySelector('i'); if (!n) { n = document.createElement('i'); b.appendChild(n); } n.textContent = c[b.dataset.f]; });
   };
   var renderQueue = function () {
@@ -90,7 +91,7 @@
     q.innerHTML = order().map(function (i) {
       var o = orders[i];
       if (!visible(o)) { return ''; }
-      var cls = (i === cur ? ' on' : '') + (isDone(o) ? ' done' : '') + (o.error ? ' err' : '') + (o.status === 'open' ? ' gone' : '') + (blocked(o) ? ' lock' : '');
+      var cls = (i === cur ? ' on' : '') + (isDone(o) ? ' done' : '') + (o.error ? ' err' : '') + (away(o) ? ' gone' : '') + (o.status === 'closed' ? ' erpgone' : '') + (blocked(o) ? ' lock' : '');
       var c = o.carrier && carriers[o.carrier];
       var sub = o.error ? '<span class="e">⚠ ' + esc(o.error) + '</span>' : esc(o.customer);
       var pc = checkPct(o);
@@ -246,10 +247,11 @@
   var renderCard = function (res) {
     var o = orders[cur];
     if (!o) { card.innerHTML = '<div class="empty">Το batch είναι κενό.</div>'; return; }
-    var locked = isDone(o) || o.status === 'open';
-    var status = o.status === 'open' ? ['', 'Επέστρεψε στις εκκρεμείς'] : executed(o) ? ['ok', '✓ Εκτελέστηκε'] : o.packed ? ['info', '📦 Συσκευάστηκε'] : blocked(o) ? ['bad', '🔒 Δεσμευμένο απόθεμα'] : ['brand', 'Προς εκτέλεση'];
+    var locked = isDone(o) || away(o);
+    var status = o.status === 'closed' ? ['bad', '✕ Έκλεισε στο SoftOne'] : o.status === 'open' ? ['', 'Επέστρεψε στις εκκρεμείς'] : executed(o) ? ['ok', '✓ Εκτελέστηκε'] : o.packed ? ['info', '📦 Συσκευάστηκε'] : blocked(o) ? ['bad', '🔒 Δεσμευμένο απόθεμα'] : ['brand', 'Προς εκτέλεση'];
     var main;
-    if (o.status === 'open') { main = '<span class="t2">Η παραγγελία επέστρεψε στις εκκρεμείς.</span>'; }
+    if (o.status === 'closed') { main = '<span class="t2 bad-t">Η παραγγελία δεν είναι πια εκκρεμής στο SoftOne (σβήστηκε, ακυρώθηκε ή εκτελέστηκε αλλού) και δεν εκτελείται.' + (o.picked > 0 ? ' Είχαν μαζευτεί <b>' + o.picked + '</b> τεμάχια στο τελάρο T' + o.tote + ': επιστρέψτε τα στο ράφι.' : '') + '</span>'; }
+    else if (o.status === 'open') { main = '<span class="t2">Η παραγγελία επέστρεψε στις εκκρεμείς.</span>'; }
     else if (isDone(o) && executed(o)) { main = '<span class="t2">✓ Ολοκληρώθηκε' + (KB.key('run') && KB.rule('auto_next') ? ' — ' + KB.kbd('run') + ' για την επόμενη' : '') + '</span>'; }
     else if (o.packed && batchMode) { main = '<span class="t2">Συσκευάστηκε· ο μετασχηματισμός γίνεται στο τέλος του batch (ή «Αποστολή στο SoftOne»).</span>'; }
     else if (nothing(o)) { main = '<button class="btn lg" data-unbatch>↩ Επιστροφή στις εκκρεμείς</button><span class="t2">Δεν μαζεύτηκε κανένα τεμάχιο.</span>'; }
@@ -262,7 +264,7 @@
         '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + (M ? ' · <b>' + money(o.total) + '</b>' : '') + ' · ' + pieces(o) + ' τεμ.</div>' +
         (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') + '</div>' +
         '<div class="xst"><span class="xstatus ' + status[0] + '">' + status[1] + '</span>' +
-        (o.status !== 'open' && !o.packed && !executed(o) ? '<button class="btn ghost sm xunb" data-unbatch title="Η παραγγελία βγαίνει από το batch και επιστρέφει στις εκκρεμείς">↩ Αποδέσμευση ' + KB.kbd('unbatch') + '</button>' : '') + '</div></div>' +
+        (!away(o) && !o.packed && !executed(o) ? '<button class="btn ghost sm xunb" data-unbatch title="Η παραγγελία βγαίνει από το batch και επιστρέφει στις εκκρεμείς">↩ Αποδέσμευση ' + KB.kbd('unbatch') + '</button>' : '') + '</div></div>' +
       stepsHtml(o) +
       (res ? '<div class="result ' + (res.ok ? 'ok' : 'err') + '">' + (res.ok ? '✓ ' + esc(res.msg || '') : '✕ ' + esc(res.error) + (res.uncertain ? ' — ελέγξτε στο SoftOne πριν ξαναστείλετε' : '')) + '</div>' : '') +
       '<div class="xgrid"><div class="xcol">' +
@@ -289,7 +291,7 @@
   var run = function () {
     var o = orders[cur];
     if (!o || busy) { return; }
-    if (isDone(o) || o.status === 'open') { var nx0 = firstOpen(cur); if (nx0 >= 0) { select(nx0); } return; }
+    if (isDone(o) || away(o)) { var nx0 = firstOpen(cur); if (nx0 >= 0) { select(nx0); } return; }
     if (nothing(o) || blocked(o) || (B.requireCheck && !allChecked(o))) { return; }
     setBusy('[data-run]', batchMode ? 'Συσκευασία…' : 'Αποστολή…');
     post('/execute/' + o.findoc, shipBody()).then(function (r) {

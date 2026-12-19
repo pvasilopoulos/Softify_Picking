@@ -643,6 +643,65 @@ try {
     check('Μεταφορέας από το όνομα όταν δεν ταιριάζει κωδικός (π.χ. «BOX NOW Α Ε» χωρίς ShipmentId)', \App\Carriers\Carriers::forOrder(['courier_code' => '4', 'shipment_id' => null, 'courier_name' => 'BOX NOW Α Ε']) === 'BOXNOW'
         && \App\Carriers\Carriers::forOrder(['courier_code' => '77', 'courier_name' => 'Άγνωστη μεταφορική']) === null);
     check('Αριθμός παραγγελίας από OrderNo (αλλιώς FINDOC)', $o['fincode'] === '1396870' && $d->value('SELECT fincode FROM orders WHERE tenant_id = {T} AND findoc = 2314049') === '2314049');
+    // Παραγγελίες που χάθηκαν από το SoftOne: όριο ασφαλείας, έγκριση, κλείσιμο και από picking, επανεμφάνιση, οριστική διαγραφή
+    $sub = new class($nested) implements \App\Soft1\Client {
+        public array $skip = [];
+        public function __construct(private array $n) {}
+        public function pendingOrders(): array { return array_values(array_filter(\App\Soft1\OrderFormat::flatten($this->n), fn($r) => !in_array((int) $r['FINDOC'], $this->skip, true))); }
+        public function setData(string $object, array $data, ?string $key = null): array { return ['id' => '1', 'fincode' => 'X']; }
+        public function printDoc(string $object, string $key): string { return '%PDF'; }
+        public function stock(): ?array { return null; }
+        public function itemImage(int $mtrl): ?string { return null; }
+        public function hasImages(): bool { return false; }
+        public function test(): array { return ['ok' => true]; }
+        public function mode(): string { return 'live'; }
+        public function api(): string { return 'custom'; }
+    };
+    $prop->setValue(null, $sub);
+    $old = static fn() => $d->run("UPDATE orders SET seen_at = '2000-01-01 00:00:00' WHERE tenant_id = {T} AND findoc IN (2314049, 2316079)");
+    $d->insert('batches', ['code' => 'TGONE1', 'status' => 'open', 'created_at' => now()]);
+    $gb = (int) $d->value("SELECT id FROM batches WHERE tenant_id = {T} AND code = 'TGONE1'");
+    $d->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = 3 WHERE tenant_id = {T} AND findoc = 2314049", [$gb]);
+    $d->run('UPDATE order_lines SET qty_picked = 1 WHERE tenant_id = {T} AND findoc = 2314049 AND mtrlines = 2');
+    \App\Core\Settings::set('app.sync_close_max', 1);
+    $sub->skip = [2314049, 2316079];
+    $old();
+    $h = (new OrderSync())->run();
+    $stH = $d->column('SELECT status FROM orders WHERE tenant_id = {T} AND findoc IN (2314049, 2316079) ORDER BY findoc');
+    \App\Core\Settings::setMeta('sync_close_approve', '2');
+    $old();
+    $c = (new OrderSync())->run();
+    $gone = (new \App\Services\Picking())->state($gb)['gone'];
+    $stC = $d->all('SELECT findoc, status, batch_id, closed_at FROM orders WHERE tenant_id = {T} AND findoc IN (2314049, 2316079) ORDER BY findoc');
+    check('Χάθηκαν από το SoftOne: πάνω από το όριο δεν κλείνει καμία· με έγκριση κλείνουν και όσες είναι σε picking χωρίς συσκευασία',
+        ($h['close_held'] ?? 0) === 2 && $stH === ['batched', 'open'] && $c['closed'] === 2 && ($c['closed_picking'] ?? 0) === 1
+        && $stC[0]['status'] === 'closed' && (int) $stC[0]['batch_id'] === $gb && $stC[1]['status'] === 'closed' && $stC[0]['closed_at'] !== null
+        && $d->value('SELECT status FROM batches WHERE tenant_id = {T} AND id = ?', [$gb]) === 'done' && (string) \App\Core\Settings::meta('sync_close_approve') === ''
+        && count($gone) === 1 && $gone[0]['tote'] === 3 && $gone[0]['picked'] == 1.0, json_encode([$h, $c, $stC, $gone]));
+    $sub->skip = [];
+    $r = (new OrderSync())->run();
+    $stR = $d->all('SELECT status, batch_id, tote, closed_at FROM orders WHERE tenant_id = {T} AND findoc IN (2314049, 2316079) ORDER BY findoc');
+    check('Ξαναεμφανίστηκε στο SoftOne: επιστρέφει στις εκκρεμείς, εκτός batch, με μηδενισμένη συλλογή', $stR[0]['status'] === 'open' && $stR[0]['batch_id'] === null
+        && $stR[0]['tote'] === null && $stR[0]['closed_at'] === null && $stR[1]['status'] === 'open'
+        && (float) $d->value('SELECT SUM(qty_picked) FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049') === 0.0, json_encode([$r, $stR]));
+    // Οριστική διαγραφή: μόνο κλεισμένες παλαιότερες από N ημέρες και χωρίς voucher
+    foreach ([99990001 => '-40 days', 99990002 => '-5 days', 99990003 => '-40 days'] as $fd => $ago) {
+        $d->insert('orders', ['findoc' => $fd, 'fincode' => 'GONE' . $fd, 'status' => 'closed', 'closed_at' => date('Y-m-d H:i:s', strtotime($ago)), 'seen_at' => '2000-01-01 00:00:00', 'synced_at' => '2000-01-01 00:00:00']);
+        $d->insert('order_lines', ['findoc' => $fd, 'mtrlines' => 1, 'linenum' => 1, 'mtrl' => 1, 'item_code' => 'X', 'qty_ordered' => 1, 'qty_open' => 1]);
+    }
+    $d->insert('vouchers', ['findoc' => 99990003, 'carrier' => 'ACS', 'number' => 'V1', 'created_at' => now()]);
+    \App\Core\Settings::set('app.closed_purge_days', 30);
+    $pr = (new OrderSync())->run();
+    $left = array_map('intval', $d->column('SELECT findoc FROM orders WHERE tenant_id = {T} AND findoc >= 99990001 ORDER BY findoc'));
+    check('Οριστική διαγραφή κλεισμένων μετά από N ημέρες (όχι νεότερες, όχι με voucher)', ($pr['purged'] ?? 0) === 1 && $left === [99990002, 99990003]
+        && (int) $d->value('SELECT COUNT(*) FROM order_lines WHERE tenant_id = {T} AND findoc = 99990001') === 0
+        && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = 2314049') === 'open', json_encode([$pr, $left]));
+    $d->run('DELETE FROM vouchers WHERE tenant_id = {T} AND findoc >= 99990001');
+    $d->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc >= 99990001');
+    $d->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc >= 99990001');
+    \App\Core\Settings::set('app.closed_purge_days', 0);
+    \App\Core\Settings::set('app.sync_close_max', 50);
+    $prop->setValue(null, $fake);
     check("SoftOne Windows-1253 → UTF-8", \App\Soft1\HttpClient::fromGreek("\xC1\xE8\xDE\xED\xE1") === "Αθήνα");
     check('Μετασχηματισμός: πραγματικό MTRL και γραμμή-πηγή', in_array(['MTRL' => 27774, 'QTY1' => 1.0, 'FINDOCS' => 2314049, 'MTRLINESS' => 2], $pl['ITELINES'], false) || in_array(27774, array_column($pl['ITELINES'], 'MTRL'), true));
     $code = \App\Services\SyncRunner::work('test');

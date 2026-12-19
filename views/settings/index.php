@@ -668,6 +668,38 @@ $navWarn = array_filter([
         <small class="f-sub">Σημαίνεται κόκκινη στις Παραγγελίες και μετρά στο KPI «Καθυστερημένες».</small></label>
     </div>
   </section>
+  <section class="card" id="closed-orders">
+    <div class="card-h"><?= icon('trash') ?><div class="h-t"><b>Παραγγελίες που έκλεισαν στο SoftOne</b><small>Όσες δεν είναι πια εκκρεμείς στο SoftOne (σβήστηκαν, ακυρώθηκαν ή εκτελέστηκαν αλλού)</small></div></div>
+    <ul class="co-how">
+      <li><?= icon('check', 14) ?><span><b>Εκκρεμείς:</b> κλείνουν και κρύβονται από Παραγγελίες, Picking και Εκτέλεση· φαίνονται στην καρτέλα «Κλεισμένες».</span></li>
+      <li><?= icon('scan', 14) ?><span><b>Σε picking, χωρίς συσκευασία:</b> κλείνουν και βγαίνουν από τη διαδρομή· στο Picking και στην Εκτέλεση εμφανίζονται με κόκκινη ένδειξη για να επιστραφούν τα είδη.</span></li>
+      <li><?= icon('lock', 14) ?><span><b>Συσκευασμένες ή εκτελεσμένες:</b> δεν αγγίζονται ποτέ.</span></li>
+      <li><?= icon('undo', 14) ?><span>Αν ξαναγίνει εκκρεμής στο SoftOne, επιστρέφει αυτόματα στις εκκρεμείς.</span></li>
+    </ul>
+    <div class="fgrid">
+      <label class="f"><span>Όριο ασφαλείας ανά συγχρονισμό</span>
+        <span class="unit-in"><input class="input" type="number" min="0" max="100000" name="sync_close_max" value="<?= (int) $app['close_max'] ?>"><em>παραγγελίες</em></span>
+        <small class="f-sub">Αν θα έκλειναν περισσότερες μαζί (π.χ. λάθος ή κενή απάντηση του SoftOne), δεν κλείνει καμία και ζητείται έγκριση στις Παραγγελίες. <b>0</b> = χωρίς όριο.</small></label>
+      <label class="f"><span>Οριστική διαγραφή κλεισμένων μετά από</span>
+        <select class="select" name="closed_purge_days" data-purge>
+          <?php foreach (\App\Controllers\SettingsController::PURGE_DAYS as $pd): ?>
+            <option value="<?= $pd ?>" <?= $app['purge_days'] === $pd ? 'selected' : '' ?> data-n="<?= (int) ($app['closed_ages'][$pd] ?? 0) ?>"><?= $pd ? $pd . ' ημέρες' : 'Ποτέ (κρατούνται)' ?></option>
+          <?php endforeach; ?>
+        </select>
+        <small class="f-sub" data-purge-info></small></label>
+    </div>
+    <script>
+    (function () {
+      var s = document.querySelector('[data-purge]'), out = document.querySelector('[data-purge-info]'), total = <?= (int) ($app['closed_ages'][0] ?? 0) ?>;
+      function upd() {
+        var o = s.options[s.selectedIndex], n = +o.dataset.n;
+        out.innerHTML = 'Σήμερα υπάρχουν <b>' + total.toLocaleString('el-GR') + '</b> κλεισμένες. ' + (s.value === '0'
+          ? 'Δεν σβήνεται καμία.' : 'Με αυτή τη ρύθμιση, στον επόμενο συγχρονισμό σβήνονται οριστικά <b>' + n.toLocaleString('el-GR') + '</b> (έως 1.000 τη φορά). Όσες έχουν voucher δεν σβήνονται.');
+      }
+      s.addEventListener('change', upd); upd();
+    })();
+    </script>
+  </section>
 </div>
 
         <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span>

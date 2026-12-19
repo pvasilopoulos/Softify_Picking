@@ -23,6 +23,7 @@ $r->get('/orders/{findoc}', [OrdersController::class, 'show'], 'orders.view');
 $r->get('/img/item/{mtrl}', [App\Controllers\ItemImageController::class, 'show']);
 $r->post('/orders/sync', [OrdersController::class, 'sync'], 'orders.sync');
 $r->post('/orders/sync/status', [OrdersController::class, 'syncStatus'], 'orders.view');
+$r->post('/orders/sync/approve-close', [OrdersController::class, 'approveClose'], 'orders.sync');
 $r->post('/orders/columns', [OrdersController::class, 'saveColumns'], 'orders.view');
 $r->post('/batches', [OrdersController::class, 'createBatch'], 'batches.create');
 $r->post('/batches/next', [OrdersController::class, 'nextBatch'], 'batches.create');
@@ -35,6 +36,7 @@ $r->post('/execute/batch/{id}/release', [ExecuteController::class, 'release'], '
 $r->get('/pick', [PickingController::class, 'index'], 'picking.run');
 $r->get('/pick/{id}', [PickingController::class, 'show'], 'picking.run');
 $r->get('/pick/{id}/print', [PickingController::class, 'printList'], 'picking.run');
+$r->get('/pick/{id}/state', [PickingController::class, 'state'], 'picking.run');
 $r->post('/pick/{id}/scan', [PickingController::class, 'scan'], 'picking.run');
 $r->post('/pick/{id}/shortage', [PickingController::class, 'shortage'], 'picking.run');
 $r->post('/pick/{id}/undo', [PickingController::class, 'undo'], 'picking.run');
