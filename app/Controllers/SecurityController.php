@@ -124,16 +124,23 @@ final class SecurityController
     {
         $db = App::db();
         $active = Sessions::active();
+        $since30 = date('Y-m-d H:i:s', strtotime('-30 days'));
         $terminals = $db->all(
-            'SELECT t.*, w.name AS ws_name, u.name AS user_name,
-                    (SELECT COUNT(*) FROM user_sessions s WHERE s.tenant_id = {T} AND s.terminal_id = t.id AND s.ended_at IS NULL) AS online
+            'SELECT t.*, w.name AS ws_name, u.name AS user_name, u.username AS user_username,
+                    (SELECT COUNT(*) FROM user_sessions s WHERE s.tenant_id = {T} AND s.terminal_id = t.id AND s.ended_at IS NULL) AS online,
+                    (SELECT COUNT(*) FROM user_sessions s WHERE s.tenant_id = {T} AND s.terminal_id = t.id AND s.started_at >= ?) AS uses30
                FROM terminals t LEFT JOIN workstations w ON w.tenant_id = {T} AND w.id = t.workstation_id LEFT JOIN users u ON u.tenant_id = {T} AND u.id = t.last_user
               WHERE t.tenant_id = {T} ORDER BY t.status, t.last_seen DESC',
+            [$since30],
         );
-        $recent = $db->all('SELECT s.*, u.name AS user_name, t.name AS terminal_name FROM user_sessions s JOIN users u ON u.tenant_id = {T} AND u.id = s.user_id
-                             LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id WHERE s.tenant_id = {T} AND s.ended_at IS NOT NULL ORDER BY s.ended_at DESC LIMIT 30');
+        $recent = $db->all('SELECT s.*, u.name AS user_name, u.username, t.name AS terminal_name, b.name AS by_name FROM user_sessions s JOIN users u ON u.tenant_id = {T} AND u.id = s.user_id
+                             LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id LEFT JOIN users b ON b.tenant_id = {T} AND b.id = s.ended_by
+                             WHERE s.tenant_id = {T} AND s.ended_at IS NOT NULL ORDER BY s.ended_at DESC LIMIT 60');
+        $day = $db->one("SELECT COUNT(*) AS n, SUM(CASE WHEN end_reason = 'timeout' THEN 1 ELSE 0 END) AS idle,
+                                SUM(CASE WHEN end_reason IN ('kicked', 'terminal_blocked', 'user_disabled', 'license') THEN 1 ELSE 0 END) AS forced
+                           FROM user_sessions WHERE tenant_id = {T} AND ended_at >= ?", [date('Y-m-d H:i:s', strtotime('-24 hours'))]) ?? [];
         return view('security/sessions', ['title' => 'Συνδέσεις & τερματικά', 'nav' => 'sessions', 'active' => $active, 'terminals' => $terminals,
-            'recent' => $recent, 'usage' => Sessions::usage(), 'license' => License::info(), 'me' => (int) ($_SESSION['sess'] ?? 0),
+            'recent' => $recent, 'day' => $day, 'usage' => Sessions::usage(), 'license' => License::info(), 'me' => (int) ($_SESSION['sess'] ?? 0),
             'myTerminal' => Sessions::terminalIdQuiet(), 'workstations' => \App\Services\Workstations::all()]);
     }
 
@@ -191,7 +198,7 @@ final class SecurityController
     public function sessionsLive(): never
     {
         $rows = array_map(static fn($s) => ['id' => (int) $s['id'], 'last_seen' => $s['last_seen']], Sessions::active());
-        json_out(['usage' => Sessions::usage(), 'sessions' => $rows]);
+        json_out(['usage' => Sessions::usage(), 'sessions' => $rows, 'now' => date('Y-m-d H:i:s')]);
     }
 
     /* ---------------- Audit ---------------- */
