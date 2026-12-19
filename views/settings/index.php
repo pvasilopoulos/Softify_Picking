@@ -377,10 +377,14 @@ $navWarn = array_filter([
       <label class="f toggle"><input type="checkbox" name="require_check" value="1" <?= $chk($app['require_check']) ?>><span><b>Υποχρεωτικός έλεγχος με scan</b><small>Κάθε τεμάχιο σκανάρεται πριν την Εκτέλεση. Αλλιώς ο έλεγχος είναι προαιρετικός.</small></span></label>
     </div>
   </section>
-  <section class="card">
+  <section class="card" id="picking">
     <div class="card-h"><?= icon('scan') ?> Picking</div>
     <div class="fgrid">
       <label class="f"><span>Μέγιστο παραγγελιών ανά batch</span><input class="input" name="batch_max" value="<?= (int) $app['batch_max'] ?>" inputmode="numeric"></label>
+    </div>
+    <div class="fgrid" style="margin-top:12px">
+      <label class="f toggle"><input type="checkbox" name="pick_multi" value="1" <?= $chk($app['pick_multi']) ?>><span><b>Πολλοί picker στο ίδιο batch</b><small>Δύο ή περισσότεροι μαζεύουν ταυτόχρονα το ίδιο picking και βλέπουν ζωντανά ο ένας τις κινήσεις του άλλου. Αλλιώς το batch κλειδώνει σε όποιον το ξεκίνησε (ελευθερώνεται μετά από <?= \App\Services\Picking::LOCK_MINUTES ?>′ αδράνειας ή με «Ανάληψη»).</small></span></label>
+      <label class="f toggle"><input type="checkbox" name="stock_hold" value="1" <?= $chk($app['stock_hold']) ?>><span><b>Πάγωμα ειδών με απόκλιση</b><small>Όταν ο picker δηλώνει ότι κάτι λείπει από το ράφι, το είδος δεν δεσμεύεται σε νέες παραγγελίες μέχρι να ελεγχθεί στις «Ελλείψεις».</small></span></label>
     </div>
   </section>
   <?php $P = $app['picklist']; $PL = \App\Services\PickList::class; ?>

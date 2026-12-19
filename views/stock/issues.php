@@ -1,0 +1,89 @@
+<?php
+/** @var list<array> $items @var list<array> $done @var list<array> $week @var bool $hold */
+use App\Controllers\IssuesController as IC;
+
+$IF = static fn(string $k) => \App\Services\ItemFields::show('stock', $k);
+$q = static fn($v) => rtrim(rtrim(number_format((float) $v, 2, ',', '.'), '0'), ',');
+$wk = ['n' => 0, 'q' => 0.0];
+foreach ($week as $w) {
+    $wk['n'] += (int) $w['n'];
+    $wk['q'] += (float) $w['q'];
+}
+$waiting = array_sum(array_column($items, 'waiting'));
+?>
+<div class="topbar">
+  <div><h1>Ελλείψεις &amp; αποκλίσεις</h1><div class="sub">Ό,τι δήλωσαν οι picker ότι λείπει στο ράφι · ελέγξτε τη θέση, διορθώστε το απόθεμα στο SoftOne και κλείστε την απόκλιση</div></div>
+  <div class="grow"></div>
+  <?php if (can('settings.manage')): ?><a class="btn" href="/settings#picking"><?= icon('settings', 16) ?> Ρυθμίσεις</a><?php endif; ?>
+</div>
+<div class="content iss">
+  <div class="iss-kpi">
+    <div class="card"><small>Είδη προς έλεγχο</small><b class="num <?= $items ? 'bad-t' : '' ?>"><?= count($items) ?></b></div>
+    <div class="card"><small>Παραγγελίες που περιμένουν</small><b class="num"><?= (int) $waiting ?></b></div>
+    <div class="card"><small>Δηλώσεις 7 ημερών</small><b class="num"><?= $wk['n'] ?></b><em><?= $q($wk['q']) ?> τεμ. έλειψαν</em></div>
+    <div class="card"><small>Πάγωμα ειδών</small><b class="iss-hold <?= $hold ? 'on' : '' ?>"><?= $hold ? 'Ενεργό' : 'Ανενεργό' ?></b><em><?= $hold ? 'δεν δεσμεύονται σε νέες παραγγελίες' : 'δεσμεύονται κανονικά' ?></em></div>
+  </div>
+
+  <?php if (!$items): ?>
+    <div class="card iss-empty"><span><?= icon('check', 26) ?></span><b>Καμία ανοιχτή απόκλιση</b><small>Όταν ένας picker πατήσει «Λείπει» στο ράφι, το είδος εμφανίζεται εδώ για έλεγχο.</small></div>
+  <?php else: ?>
+  <div class="iss-list">
+    <?php foreach ($items as $i): $iu = $IF('image') ? \App\Services\ItemImages::url($i) : null; ?>
+    <section class="card iss-item">
+      <div class="iss-h">
+        <?php if ($IF('image')): ?><span class="mini-th iss-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span><?php endif; ?>
+        <div class="iss-t">
+          <b><?= e($IF('name') ? ($i['name'] ?: $i['code']) : $i['code']) ?></b>
+          <small class="muted"><?= e(\App\Services\ItemFields::variant('stock', $i)) ?></small>
+          <span class="stk-ids"><?php if ($IF('sku')): ?><span class="sku-t">SKU <?= e($i['code']) ?></span><?php endif; ?><?php if ($IF('bin') && $i['bin']): ?><span class="stk-bin mono"><?= e($i['bin']) ?></span><?php endif; ?></span>
+        </div>
+        <div class="iss-nums">
+          <div><small>Λείπουν</small><b class="num bad-t"><?= $q($i['missing']) ?></b></div>
+          <div><small>Σύστημα</small><b class="num"><?= $i['stock'] === null ? '—' : $q($i['stock']) ?></b></div>
+          <div><small>Περιμένουν</small><b class="num"><?= (int) $i['waiting'] ?></b></div>
+        </div>
+      </div>
+      <ul class="iss-reps">
+        <?php foreach ($i['reports'] as $r): ?>
+        <li>
+          <span class="badge <?= $r['reason'] === 'missing' ? 'bad' : 'warn' ?>"><?= e(IC::reasonLabel($r['reason'])) ?></span>
+          <span>Βρέθηκαν <b class="num"><?= $q($r['found']) ?></b> από <?= $q($r['expected']) ?><?= $r['stock_sys'] !== null ? ' · σύστημα τότε ' . $q($r['stock_sys']) : '' ?></span>
+          <?php if ($r['note']): ?><em>«<?= e($r['note']) ?>»</em><?php endif; ?>
+          <small class="muted"><?= e($r['user_name'] ?: '—') ?> · <?php if ($r['batch_id']): ?><a href="/pick/<?= (int) $r['batch_id'] ?>"><?= e($r['batch_code'] ?: '#' . $r['batch_id']) ?></a> · <?php endif; ?><span title="<?= e(dt($r['created_at'])) ?>"><?= e(ago($r['created_at'])) ?></span></small>
+        </li>
+        <?php endforeach; ?>
+      </ul>
+      <form method="post" action="/issues/resolve" class="iss-res"><?= csrf_field() ?>
+        <input type="hidden" name="mtrl" value="<?= (int) $i['mtrl'] ?>">
+        <div class="iss-outs" role="radiogroup" aria-label="Τρόπος επίλυσης">
+          <?php foreach (IC::OUTCOMES as $k => [$lbl, $hint]): ?>
+          <label title="<?= e($hint) ?>"><input type="radio" name="outcome" value="<?= e($k) ?>" required><span><?= e($lbl) ?></span></label>
+          <?php endforeach; ?>
+        </div>
+        <input class="input" name="note" maxlength="200" placeholder="Σημείωση (π.χ. μετρήθηκαν 3, διόρθωση ΑΠ-123)">
+        <button class="btn primary"><?= icon('check', 15) ?> Κλείσιμο</button>
+      </form>
+    </section>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+
+  <?php if ($done): ?>
+  <section class="card iss-done">
+    <div class="card-h"><?= icon('clock', 16) ?> Κλεισμένες (30 ημέρες) <span class="muted"><?= count($done) ?></span></div>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Είδος</th><th>Λόγος</th><th class="num">Βρέθηκαν</th><th>Επίλυση</th><th>Από</th><th>Πότε</th></tr></thead>
+      <tbody>
+      <?php foreach ($done as $d): ?>
+        <tr><td><b class="mono"><?= e($d['item_code']) ?></b> <small class="muted"><?= e(trim($d['color'] . ' ' . $d['size'])) ?></small></td>
+          <td><?= e(IC::reasonLabel($d['reason'])) ?></td>
+          <td class="num"><?= $q($d['found']) ?>/<?= $q($d['expected']) ?></td>
+          <td><span class="badge <?= $d['status'] === 'resolved' ? 'ok' : '' ?>"><?= e($d['resolution'] ?: $d['status']) ?></span></td>
+          <td><?= e($d['resolver_name'] ?: '—') ?></td>
+          <td title="<?= e(dt($d['resolved_at'])) ?>"><?= e(ago($d['resolved_at'])) ?></td></tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+  </section>
+  <?php endif; ?>
+</div>

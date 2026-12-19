@@ -294,8 +294,23 @@ window.KB = (function () {
       '<div class="pk-gone-l">' + g.map(function (x) { return '<span><b>T' + x.tote + '</b> ' + esc(x.fincode) + (x.picked > 0 ? ' · <em>' + x.picked + ' τεμ. στο τελάρο</em>' : '') + '</span>'; }).join('') + '</div>' +
       (back.length ? '<small>Επιστρέψτε στο ράφι τα είδη που είχαν μπει στ' + (back.length === 1 ? 'ο τελάρο' : 'α τελάρα') + ' ' + back.map(function (x) { return 'T' + x.tote; }).join(', ') + '.</small>' : '<small>Δεν είχε μαζευτεί κανένα είδος τους.</small>') + '</div>';
   }
+  function renderLock() {
+    var el = document.getElementById('pkLock'), pk = document.querySelector('.content.pick'), lk = st.lock;
+    if (pk) { pk.classList.toggle('locked', !!lk); }
+    if (el) {
+      el.hidden = !lk;
+      el.innerHTML = lk ? '<span class="pk-gone-ic">🔒</span><div><b>Το picking το μαζεύει ο/η ' + esc(lk.name) + '</b><small>Τελευταία κίνηση ' + esc(lk.seen.slice(11, 16)) + ' · ελευθερώνεται αυτόματα μετά από ' + P.lockMin + '′ αδράνειας</small></div>' +
+        '<form method="post" action="/pick/' + P.id + '/take" data-take="' + esc(lk.name) + '"><input type="hidden" name="_csrf" value="' + esc(csrf) + '"><button class="btn sm">Ανάληψη</button></form>' : '';
+    }
+    var w = document.querySelector('[data-pickers]');
+    if (w) {
+      var others = (st.pickers || []).filter(function (p) { return p.id !== P.me; });
+      w.hidden = !st.multi || !others.length;
+      w.innerHTML = 'Μαζεύουν επίσης: ' + others.map(function (p) { return '<i>' + esc(p.name) + '</i>'; }).join('');
+    }
+  }
   function render() {
-    renderGone();
+    renderGone(); renderLock();
     var c = current(), s = st.stops[c];
     var done = st.total.picked + st.total.short, pct = st.total.qty ? Math.floor(100 * done / st.total.qty) : 0;
     $('[data-picked]').textContent = q(done);
@@ -363,8 +378,8 @@ window.KB = (function () {
           return '<div class="tote-chip' + (full ? ' full' : '') + (first ? ' next' : '') + '"><b>T' + t.tote + '</b><span class="num">' + q(t.picked) + '/' + q(t.qty) + '</span><small>' + esc(t.fincode) + '</small></div>';
         }).join('') + '</div></div>' +
         '<div class="exec-actions pk-actions">' +
-          (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan ' + kb('pick_manual') + '</button>' : '') +
-          '<button class="btn danger" data-short>Έλλειψη (' + q(need) + ') ' + kb('pick_short') + '</button><div class="grow"></div>' +
+          (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan ' + kb('pick_manual') + '</button>' + (need > 1 ? '<button class="btn" data-all title="Όλα τα τεμάχια στα τελάρα τους, χωρίς scan">Όλα (' + q(need) + ')</button>' : '') : '') +
+          '<button class="btn danger" data-short title="Δεν υπάρχει (ή δεν φτάνει) στο ράφι">' + (s.picked > 0 ? 'Λείπουν ' + q(need) : 'Λείπει') + ' ' + kb('pick_short') + '</button><div class="grow"></div>' +
           '<button class="btn" data-skip>Παράλειψη → ' + kb('pick_skip') + '</button></div>';
       var up = upcoming(c, 4);
       $('#upNext').innerHTML = up.length ? up.map(function (j, k) {
@@ -389,33 +404,100 @@ window.KB = (function () {
     var m = Math.floor((Date.now() - t0) / 60000), el = $('[data-elapsed]'); if (el) { el.textContent = m < 60 ? m + '′' : Math.floor(m / 60) + 'ω ' + (m % 60) + '′'; }
   }, 15000);
   function apply(r) { if (r && r.state) { st = r.state; } render(); }
-  // Κάθε 60″: αν κάποια παραγγελία του batch έκλεισε στο SoftOne, ενημερώνεται η οθόνη (μόνο τότε, για να μη διακόπτεται η δουλειά)
+  // Ζωντανή ενημέρωση: κινήσεις άλλων picker, κλείδωμα, παραγγελίες που έκλεισαν στο SoftOne (κάθε 8″ με πολλούς picker, αλλιώς 20″)
+  var lastPoll = 0;
   setInterval(function () {
-    if (busy || document.hidden) { return; }
+    if (busy || sheet || document.hidden || Date.now() - lastPoll < (st.multi ? 8000 : 20000)) { return; }
+    lastPoll = Date.now();
     fetch('/pick/' + P.id + '/state', { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
-      if (s && s.stops && JSON.stringify(s.gone || []) !== JSON.stringify(st.gone || [])) { st = s; render(); }
+      if (!s || !s.stops || busy || sheet) { return; }
+      var changed = s.sig !== st.sig || JSON.stringify(s.gone || []) !== JSON.stringify(st.gone || []) || JSON.stringify(s.lock) !== JSON.stringify(st.lock) || JSON.stringify(s.pickers) !== JSON.stringify(st.pickers);
+      if (changed) { st = s; render(); }
     }).catch(function () {});
-  }, 60000);
+  }, 4000);
   function scan(code) {
-    if (!code || busy) { return; }
+    if (!code || busy || sheet) { return; }
     busy = true; scanState('έλεγχος…', 'busy');
     post('/pick/' + P.id + '/scan', { code: code }).then(function (r) {
       busy = false; beep(r.ok);
       if (r.ok) { picks.push(Date.now()); toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode, r.tote); log(true, 'T' + r.tote + ' · ' + r.item, r.fincode); sel = null; scanState('✓ T' + r.tote, 'ok'); }
+      else if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); scanState('κλειδωμένο', 'err'); }
       else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); log(false, (r.result === 'extra' ? 'Ήδη μαζεμένο: ' : 'Λάθος είδος: ') + code, r.message); scanState('✕ ' + code, 'err'); }
       flash(r.ok);
       apply(r);
     }).catch(function () { busy = false; beep(false); toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); scanState('χωρίς σύνδεση', 'err'); });
   }
   function skip() { var c = current(); for (var i = 1; i <= st.stops.length; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done) { sel = j; break; } } render(); }
+  var sheet = null;
+  var REASONS = [['missing', 'Δεν υπάρχει στη θέση'], ['damaged', 'Χαλασμένο'], ['wrong', 'Άλλο είδος στη θέση'], ['other', 'Άλλο']];
+  // Ίδιος κανόνας με τον server: πρώτα όσες ολοκληρώνονται με αυτό το είδος (μικρότερη ανάγκη πρώτα), μετά κατά τελάρο
+  function allocPreview(s, found) {
+    var T = {}; totes().forEach(function (t) { T[t.tote] = t.qty - t.picked - t.short; });
+    var rows = s.targets.map(function (t) { var miss = Math.max(0, t.qty - t.picked - t.short); return { tote: t.tote, fincode: t.fincode, miss: miss, rest: (T[t.tote] || 0) - miss }; })
+      .filter(function (r) { return r.miss > 0; }).sort(function (a, b) { var da = a.rest <= 0 ? 0 : 1, db = b.rest <= 0 ? 0 : 1; return da - db || (da === 0 ? a.miss - b.miss : 0) || a.tote - b.tote; });
+    var av = found;
+    rows.forEach(function (r) { r.take = Math.min(r.miss, av); av -= r.take; });
+    return rows;
+  }
   function short() {
-    var s2 = st.stops[current()];
-    if (s2 && confirm('Δήλωση έλλειψης ' + q(left(s2)) + ' τεμ. για «' + s2.name + '»' + (s2.code ? ' (SKU ' + s2.code + ')' : '') + ';')) {
-      post('/pick/' + P.id + '/shortage', { mtrl: s2.mtrl }).then(function (r) { sel = null; log(false, 'Έλλειψη: ' + s2.name, s2.code); apply(r); });
+    var s2 = st.stops[current()]; if (!s2 || sheet) { return; }
+    var need = left(s2), found = 0, reason = 'missing';
+    sheet = document.createElement('div'); sheet.className = 'pk-sheet-bg';
+    sheet.innerHTML = '<div class="pk-sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><h3 id="shT">Λείπει: ' + esc(nm(s2)) + '</h3>' +
+      '<div class="sh-sub">' + esc([vr(s2), s2.code ? 'SKU ' + s2.code : '', s2.bin ? 'θέση ' + s2.bin : ''].filter(Boolean).join(' · ')) + ' · χρειάζονται <b>' + q(need) + '</b> τεμ.</div>' +
+      '<span class="sh-lbl">Πόσα βρήκατε στο ράφι;</span>' +
+      '<div class="sh-found"><button type="button" data-sh="-" aria-label="Λιγότερα">−</button><output data-sh-n></output><button type="button" data-sh="+" aria-label="Περισσότερα">+</button></div>' +
+      '<div class="sh-quick">' + [0, 1, 2, 3].filter(function (n) { return n < need; }).map(function (n) { return '<button type="button" class="chip" data-sh-set="' + n + '">' + (n === 0 ? 'Κανένα' : n) + '</button>'; }).join('') + '</div>' +
+      '<span class="sh-lbl">Γιατί;</span><div class="sh-reasons">' + REASONS.map(function (r) { return '<button type="button" data-sh-r="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>' +
+      '<input class="input" data-sh-note maxlength="200" placeholder="Σημείωση (προαιρετικά)" style="margin-top:10px;width:100%">' +
+      '<div class="sh-alloc" data-sh-alloc></div>' +
+      '<div class="sh-acts"><button type="button" class="btn" data-sh-x>Άκυρο</button><button type="button" class="btn danger" data-sh-ok>Καταχώριση</button></div></div>';
+    document.body.appendChild(sheet);
+    function upd() {
+      sheet.querySelector('[data-sh-n]').innerHTML = q(found) + ' <small>/ ' + q(need) + '</small>';
+      sheet.querySelectorAll('[data-sh-r]').forEach(function (b) { b.classList.toggle('on', b.dataset.shR === reason); });
+      sheet.querySelectorAll('[data-sh-set]').forEach(function (b) { b.classList.toggle('on', +b.dataset.shSet === found); });
+      var rows = allocPreview(s2, found);
+      sheet.querySelector('[data-sh-alloc]').innerHTML = rows.map(function (r) {
+        return '<div><span><b>T' + r.tote + '</b> ' + esc(r.fincode) + '</span>' + (r.take >= r.miss ? '<span class="ok">' + q(r.take) + ' ✓' + (r.rest <= 0 ? ' ολοκληρώνεται' : '') + '</span>' : '<span class="bad">' + (r.take > 0 ? q(r.take) + ' · ' : '') + 'λείπ' + (r.miss - r.take === 1 ? 'ει' : 'ουν') + ' ' + q(r.miss - r.take) + '</span>') + '</div>';
+      }).join('');
+      sheet.querySelector('[data-sh-ok]').textContent = found > 0 ? 'Βάζω ' + q(found) + ' · λείπουν ' + q(need - found) : 'Λείπουν όλα (' + q(need) + ')';
     }
+    sheet.addEventListener('click', function (e) {
+      var t;
+      if (e.target === sheet || e.target.closest('[data-sh-x]')) { closeSheet(); return; }
+      if ((t = e.target.closest('[data-sh]'))) { found = Math.max(0, Math.min(need - 1, found + (t.dataset.sh === '+' ? 1 : -1))); upd(); }
+      if ((t = e.target.closest('[data-sh-set]'))) { found = +t.dataset.shSet; upd(); }
+      if ((t = e.target.closest('[data-sh-r]'))) { reason = t.dataset.shR; upd(); if (reason === 'other') { sheet.querySelector('[data-sh-note]').focus(); } }
+      if (e.target.closest('[data-sh-ok]')) {
+        var note = sheet.querySelector('[data-sh-note]').value; closeSheet(); busy = true;
+        post('/pick/' + P.id + '/shortage', { mtrl: s2.mtrl, found: found, reason: reason, note: note }).then(function (r) {
+          busy = false; sel = null; beep(false);
+          if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); apply(r); return; }
+          var put = (r.put || []).map(function (p) { return 'T' + p.tote + (p.qty > 1 ? '×' + q(p.qty) : ''); }).join(', ');
+          toast(false, 'Λείπ' + (r.short === 1 ? 'ει ' : 'ουν ') + q(r.short) + ' · ' + nm(s2), put ? 'Βάλτε: ' + put + ' · ο υπεύθυνος ειδοποιήθηκε' : 'Ο υπεύθυνος ειδοποιήθηκε');
+          log(false, 'Λείπ' + (r.short === 1 ? 'ει ' : 'ουν ') + q(r.short) + ': ' + nm(s2), (put ? 'Μπήκαν ' + put + ' · ' : '') + (s2.code || ''));
+          apply(r);
+        }).catch(function () { busy = false; toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); });
+      }
+    });
+    upd();
+    setTimeout(function () { var b = sheet && sheet.querySelector('[data-sh-ok]'); if (b) { b.focus(); } }, 30);
+  }
+  function closeSheet() { if (sheet) { sheet.remove(); sheet = null; input.focus(); } }
+  function takeAll() {
+    var s2 = st.stops[current()]; if (!s2 || busy) { return; }
+    busy = true;
+    post('/pick/' + P.id + '/all', { mtrl: s2.mtrl }).then(function (r) {
+      busy = false; beep(r.ok);
+      if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); apply(r); return; }
+      var put = (r.put || []).map(function (p) { return 'T' + p.tote + (p.qty > 1 ? '×' + q(p.qty) : ''); }).join(', ');
+      if (r.ok) { (r.put || []).forEach(function (p) { for (var k = 0; k < p.qty; k++) { picks.push(Date.now()); } }); sel = null; toast(true, put, nm(s2)); log(true, 'Όλα · ' + nm(s2), put); }
+      flash(r.ok); apply(r);
+    }).catch(function () { busy = false; toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); });
   }
   function manual() { var s = st.stops[current()]; if (s) { scan(s.barcode || s.code); } }
-  function undo() { post('/pick/' + P.id + '/undo').then(function (r) { toast(r.ok, r.ok ? 'Αναίρεση' : 'Τίποτα για αναίρεση', r.message); if (r.ok) { picks.pop(); log(true, '↶ Αναίρεση', r.message); } apply(r); }); }
+  function undo() { post('/pick/' + P.id + '/undo').then(function (r) { toast(r.ok, r.ok ? 'Αναίρεση' : 'Τίποτα για αναίρεση', r.message); if (r.ok) { picks.pop(); log(true, '↶ Αναίρεση', r.message); } else if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); } apply(r); }); }
   function setTab(t) {
     tab = t; LSset('tab', t);
     $$('[data-ptab]').forEach(function (b) { b.classList.toggle('on', b.dataset.ptab === t); });
@@ -429,6 +511,7 @@ window.KB = (function () {
   // Συντομεύσεις (Ρυθμίσεις → Συντομεύσεις): λειτουργούν και με το focus στο πεδίο scan όταν είναι F-πλήκτρα
   document.addEventListener('keydown', function (e) {
     if (!window.KB) { return; }
+    if (sheet) { if (e.key === 'Escape') { closeSheet(); } return; }
     var a = KB.action(e, ['pick_skip', 'pick_short', 'pick_manual', 'pick_undo']);
     if (!a) { return; }
     e.preventDefault();
@@ -449,12 +532,18 @@ window.KB = (function () {
     if (e.target.closest('[data-skip]')) { skip(); }
     if (e.target.closest('[data-manual]')) { manual(); }
     if (e.target.closest('[data-short]')) { short(); }
+    if (e.target.closest('[data-all]')) { takeAll(); }
+    if (sheet) { return; }
     if (e.target.closest('[data-undo]')) { undo(); }
     if (e.target.closest('[data-sound]')) { sound = !sound; LSset('sound', sound ? '1' : '0'); applyPrefs(); }
     if (e.target.closest('[data-big]')) { big = !big; LSset('big', big ? '1' : '0'); applyPrefs(); }
     if (e.target.closest('[data-fullscreen]')) { if (document.fullscreenElement) { document.exitFullscreen(); } else if (document.documentElement.requestFullscreen) { document.documentElement.requestFullscreen(); } }
     // Το πεδίο scan κρατά πάντα το focus (scanner σαν πληκτρολόγιο)
     if (!e.target.closest('input,select,textarea,a,form,[data-rsearch]')) { setTimeout(function () { input.focus(); }, 0); }
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target.closest('[data-take]');
+    if (f && !confirm('Ανάληψη του picking από ' + f.dataset.take + '; Οι σαρώσεις του/της μέχρι τώρα μένουν.')) { e.preventDefault(); }
   });
   $$('[data-kbd]').forEach(function (el) { el.innerHTML = kb(el.dataset.kbd); });
   applyPrefs(); setTab(tab); render();

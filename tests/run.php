@@ -94,6 +94,54 @@ try {
     check('Όλα συλλέχθηκαν', $p->state($b1['id'])['complete']);
     $p->finish($b1['id']);
 
+    echo "▶ Λείπει στο ράφι (μερική έλλειψη, κατανομή, πάγωμα, κλείδωμα)\n";
+    // Συνθετικό batch: είδος 888001 σε τρεις παραγγελίες· η T2 έχει και άλλο είδος, η T3 μόνο αυτό (ολοκληρώνεται πρώτη)
+    $d->insert('stock', ['mtrl' => 888001, 'qty' => 10, 'updated_at' => now()]);
+    $sb = $d->insert('batches', ['code' => 'PK-TEST-SH', 'status' => 'open', 'created_at' => now()]);
+    foreach ([99980001 => [1, [[888001, 2]]], 99980002 => [2, [[888001, 1], [888002, 1]]], 99980003 => [3, [[888001, 1]]]] as $fd => [$tote, $ls]) {
+        $d->insert('orders', ['findoc' => $fd, 'fincode' => 'SH' . $tote, 'status' => 'batched', 'batch_id' => $sb, 'tote' => $tote, 'trndate' => '2026-12-0' . $tote . ' 10:00:00', 'seen_at' => now(), 'synced_at' => now()]);
+        foreach ($ls as $k => [$m, $q]) {
+            $d->insert('order_lines', ['findoc' => $fd, 'mtrlines' => $k + 1, 'linenum' => $k + 1, 'mtrl' => $m, 'item_code' => 'SKU' . $m, 'item_name' => 'Δοκιμή', 'barcode' => 'BC' . $m, 'bin' => 'A-01', 'qty_ordered' => $q, 'qty_open' => $q]);
+        }
+    }
+    $r = $p->shortage($sb, 888001, 2.0, 'missing', 'κενό ράφι');
+    $ln = static fn(int $fd, int $m) => $d->one('SELECT qty_picked, qty_short FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrl = ?', [$fd, $m]);
+    check('Λείπει: βρέθηκαν 2 από 4 → 2 έλλειψη, απόκλιση με βρέθηκαν/αναμένονταν', $r['short'] == 2 && $r['issue'] > 0
+        && ($is = $d->one('SELECT * FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$r['issue']])) && (float) $is['expected'] == 4 && (float) $is['found'] == 2 && $is['reason'] === 'missing' && (float) $is['stock_sys'] == 10, json_encode($r));
+    check('Λείπει: όσα βρέθηκαν πάνε πρώτα σε όσες ολοκληρώνονται (T3), μετά στις παλαιότερες (T1)', (float) $ln(99980003, 888001)['qty_picked'] == 1 && (float) $ln(99980001, 888001)['qty_picked'] == 1
+        && (float) $ln(99980001, 888001)['qty_short'] == 1 && (float) $ln(99980002, 888001)['qty_short'] == 1, json_encode($r['put']));
+    check('Πάγωμα: το είδος με ανοιχτή απόκλιση διατίθεται μόνο όσο είναι ήδη στα τελάρα', (\App\Services\Fifo::held()[888001] ?? null) == 2
+        && (float) ((new \App\Services\Fifo())->plan()['stock'][888001]['start'] ?? -1) == 2);
+    check('Αναίρεση «Λείπει»: όλη η ομάδα κινήσεων και ακύρωση απόκλισης', $p->undo($sb) && (float) $ln(99980001, 888001)['qty_picked'] == 0 && (float) $ln(99980001, 888001)['qty_short'] == 0
+        && (float) $ln(99980003, 888001)['qty_picked'] == 0 && $d->value('SELECT status FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$r['issue']]) === 'cancelled' && !isset(\App\Services\Fifo::held()[888001]));
+    $r = $p->shortage($sb, 888001, PHP_FLOAT_MAX);
+    check('«Όλα» χωρίς scan: όλη η ποσότητα στα τελάρα, χωρίς απόκλιση', $r['issue'] === null && $r['short'] == 0 && array_sum(array_column($r['put'], 'qty')) == 4);
+    $p->undo($sb);
+    $r = $p->shortage($sb, 888001, 0.0, 'damaged');
+    $d->run("UPDATE stock_issues SET status = 'resolved', resolved_at = ? WHERE tenant_id = {T} AND id = ?", [now(), $r['issue']]);
+    check('Λείπουν όλα (χαλασμένο) και μετά την επίλυση το είδος ξεπαγώνει', $r['short'] == 4 && !isset(\App\Services\Fifo::held()[888001]));
+    // Κλείδωμα σε έναν picker
+    $other = $d->insert('users', ['username' => 'picker_lock', 'name' => 'Άλλος Picker', 'role' => 'picker', 'created_at' => now()]);
+    \App\Core\Settings::set('app.pick_multi', false);
+    $d->run('UPDATE batches SET picker_id = ?, picker_seen = ? WHERE tenant_id = {T} AND id = ?', [$other, now(), $sb]);
+    $lk = $p->lockedBy($sb);
+    $d->run('UPDATE batches SET picker_seen = ? WHERE tenant_id = {T} AND id = ?', [date('Y-m-d H:i:s', time() - 3600), $sb]);
+    $idle = $p->lockedBy($sb);
+    $d->run('UPDATE batches SET picker_seen = ? WHERE tenant_id = {T} AND id = ?', [now(), $sb]);
+    \App\Core\Settings::set('app.pick_multi', true);
+    $multi = $p->lockedBy($sb);
+    \App\Core\Settings::set('app.pick_multi', false);
+    $p->take($sb);
+    check('Κλείδωμα: άλλος ενεργός picker κλειδώνει, όχι μετά από αδράνεια ή με «πολλοί picker»· ανάληψη', ($lk['name'] ?? '') === 'Άλλος Picker' && $idle === null && $multi === null
+        && $p->lockedBy($sb) === null && (int) $d->value('SELECT picker_id FROM batches WHERE tenant_id = {T} AND id = ?', [$sb]) === Auth::id());
+    $d->run('DELETE FROM pick_events WHERE tenant_id = {T} AND batch_id = ?', [$sb]);
+    $d->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc >= 99980001 AND findoc <= 99980003');
+    $d->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc >= 99980001 AND findoc <= 99980003');
+    $d->run('DELETE FROM stock_issues WHERE tenant_id = {T}');
+    $d->run('DELETE FROM batches WHERE tenant_id = {T} AND id = ?', [$sb]);
+    $d->run('DELETE FROM stock WHERE tenant_id = {T} AND mtrl = 888001');
+    $d->run('DELETE FROM users WHERE tenant_id = {T} AND id = ?', [$other]);
+
     echo "▶ Εκτέλεση\n";
     $o = $d->one('SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote LIMIT 1', [$b1['id']]);
     $ex = new Execute();

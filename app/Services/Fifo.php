@@ -114,6 +114,28 @@ final class Fifo
      * και από την προσομοίωση κανόνα πριν την αποθήκευση ($rule).
      * @return array{rule:array, stock:array<int,array{qty:float,start:float}>, orders:list<array>, trace:array<int,list<array>>}
      */
+    /**
+     * Είδη «παγωμένα» λόγω ανοιχτής απόκλισης αποθέματος → πόσα τεμάχια είναι ήδη μαζεμένα σε τελάρα.
+     * @return array<int, float>
+     */
+    public static function held(): array
+    {
+        if (!App::config('app.stock_hold', true)) {
+            return [];
+        }
+        $db = App::db();
+        $m = array_map('intval', $db->column("SELECT DISTINCT mtrl FROM stock_issues WHERE tenant_id = {T} AND status = 'open'"));
+        if (!$m) {
+            return [];
+        }
+        $out = array_fill_keys($m, 0.0);
+        foreach ($db->all("SELECT l.mtrl, COALESCE(SUM(l.qty_picked), 0) AS q FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc
+                             WHERE l.tenant_id = {T} AND o.status = 'batched' AND l.mtrl IN (" . Db::in($m) . ') GROUP BY l.mtrl', $m) as $r) {
+            $out[(int) $r['mtrl']] = (float) $r['q'];
+        }
+        return $out;
+    }
+
     public function plan(?array $rule = null): array
     {
         $rule = $rule ?? self::rule();
@@ -124,6 +146,14 @@ final class Fifo
             $start = max(0.0, $q - $rule['reserve'] - ($rule['reserve_pct'] > 0 ? ceil($q * $rule['reserve_pct'] / 100) : 0));
             $stock[(int) $s['mtrl']] = ['qty' => $q, 'start' => $start];
             $left[(int) $s['mtrl']] = $start;
+        }
+        // Είδη με ανοιχτή απόκλιση (δεν βρέθηκαν στο ράφι): διαθέσιμα μόνο όσα είναι ήδη στα τελάρα, μέχρι τον έλεγχο
+        foreach (self::held() as $m => $inTotes) {
+            if (isset($left[$m])) {
+                $left[$m] = min($left[$m], $inTotes);
+                $stock[$m]['start'] = $left[$m];
+                $stock[$m]['held'] = true;
+            }
         }
         $orders = $db->all("SELECT o.findoc, o.fincode, o.status, o.packed_at, o.priority, o.trndate, o.customer_name, o.cod_amount, o.courier_code, o.shipment_id,
                                    (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pcs,

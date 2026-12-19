@@ -95,23 +95,55 @@ final class PickingController
 
     public function state(string $id): never
     {
-        json_out((new Picking())->state((int) $id));
+        $p = new Picking();
+        $p->heartbeat((int) $id);
+        json_out($p->state((int) $id));
+    }
+
+    /** Όταν το batch το μαζεύει άλλος (και δεν επιτρέπονται πολλοί picker), οι ενέργειες απορρίπτονται. */
+    private function unlocked(int $id): void
+    {
+        $p = new Picking();
+        if ($lock = $p->lockedBy($id)) {
+            json_out(['ok' => false, 'result' => 'locked', 'message' => 'Το picking το μαζεύει ο/η ' . $lock['name'] . '.', 'state' => $p->state($id)]);
+        }
+    }
+
+    /** Ανάληψη batch που μαζεύει άλλος (π.χ. έφυγε από τη βάρδια). */
+    public function take(string $id): never
+    {
+        $this->guard((int) $id);
+        (new Picking())->take((int) $id);
+        flash('success', 'Αναλάβατε το picking.');
+        redirect('/pick/' . (int) $id);
     }
 
     public function scan(string $id): never
     {
+        $this->unlocked((int) $id);
         $r = (new Picking())->scan((int) $id, (string) input('code', ''), 1.0);
         json_out($r + ['state' => (new Picking())->state((int) $id)]);
     }
 
     public function shortage(string $id): never
     {
-        $n = (new Picking())->shortage((int) $id, (int) input('mtrl', 0));
-        json_out(['ok' => $n > 0, 'state' => (new Picking())->state((int) $id)]);
+        $this->unlocked((int) $id);
+        $found = input('found');
+        $r = (new Picking())->shortage((int) $id, (int) input('mtrl', 0), $found === null || $found === '' ? 0.0 : max(0.0, (float) $found), (string) input('reason', 'missing'), (string) input('note', ''));
+        json_out(['ok' => $r['issue'] !== null] + $r + ['state' => (new Picking())->state((int) $id)]);
+    }
+
+    /** «Όλα» χωρίς scanner: όλη η ποσότητα του είδους στα τελάρα του (μία κίνηση, αναιρείται μαζί). */
+    public function all(string $id): never
+    {
+        $this->unlocked((int) $id);
+        $r = (new Picking())->shortage((int) $id, (int) input('mtrl', 0), PHP_FLOAT_MAX);
+        json_out(['ok' => (bool) $r['put']] + $r + ['state' => (new Picking())->state((int) $id)]);
     }
 
     public function undo(string $id): never
     {
+        $this->unlocked((int) $id);
         $ok = (new Picking())->undo((int) $id);
         json_out(['ok' => $ok, 'message' => $ok ? 'Αναιρέθηκε το τελευταίο scan.' : 'Δεν υπάρχει scan για αναίρεση.', 'state' => (new Picking())->state((int) $id)]);
     }

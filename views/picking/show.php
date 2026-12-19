@@ -1,7 +1,7 @@
 <?php $b = $s['batch']; ?>
 <div class="topbar">
   <a class="btn ghost sm" href="/pick" aria-label="Πίσω">←</a>
-  <div><h1>Picking <?= e($b['code']) ?></h1><div class="sub"><?= e($b['user_name'] ?: '—') ?> · <?= e(dt($b['created_at'])) ?> · σκανάρετε το είδος, η οθόνη λέει σε ποιο τελάρο μπαίνει</div></div>
+  <div><h1>Picking <?= e($b['code']) ?></h1><div class="sub"><?= e($b['user_name'] ?: '—') ?> · <?= e(dt($b['created_at'])) ?> · σκανάρετε το είδος, η οθόνη λέει σε ποιο τελάρο μπαίνει <span class="pk-who" data-pickers hidden></span></div></div>
   <div class="grow"></div>
   <div class="pk-tools">
     <button type="button" class="btn ghost sm" data-sound title="Ήχοι σάρωσης">🔊</button>
@@ -12,6 +12,7 @@
   </div>
 </div>
 <div class="content pick">
+  <div class="pk-lock" id="pkLock" role="status" hidden></div>
   <div class="pk-head card">
     <div class="pk-ring" data-ring style="--p:0"><b class="num" data-pct>0%</b><small>ολοκλήρωση</small></div>
     <div class="pk-stats">
@@ -59,4 +60,4 @@
     <button class="btn primary"><?= icon('check', 16) ?> Ολοκλήρωση → Εκτέλεση</button>
   </form>
 </div>
-<script>window.PICK = <?= json_encode(['id' => (int) $b['id'], 'state' => $s, 'manual' => can('picking.run'), 'fields' => \App\Services\ItemFields::forJs('picking')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script>window.PICK = <?= json_encode(['id' => (int) $b['id'], 'state' => $s, 'manual' => can('picking.run'), 'me' => \App\Core\Auth::id(), 'lockMin' => \App\Services\Picking::LOCK_MINUTES, 'fields' => \App\Services\ItemFields::forJs('picking')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>

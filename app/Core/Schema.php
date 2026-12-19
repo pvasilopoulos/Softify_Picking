@@ -206,6 +206,20 @@ final class Schema
                 'ALTER TABLE orders ADD COLUMN closed_at DATETIME NULL',
                 "UPDATE orders SET closed_at = seen_at WHERE status = 'closed'",
             ],
+            23 => [
+                // Ελλείψεις στο ράφι: αποκλίσεις αποθέματος προς έλεγχο, ομάδες κινήσεων picking (για αναίρεση), κλείδωμα batch σε έναν picker
+                "CREATE TABLE stock_issues (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, mtrl BIGINT NOT NULL, item_code VARCHAR(80) NULL, item_name VARCHAR(255) NULL, color VARCHAR(80) NULL,
+                    size VARCHAR(40) NULL, bin VARCHAR(60) NULL, batch_id INTEGER NULL, user_id INTEGER NULL, expected DECIMAL(12,3) NOT NULL DEFAULT 0,
+                    found DECIMAL(12,3) NOT NULL DEFAULT 0, stock_sys DECIMAL(12,3) NULL, reason VARCHAR(20) NOT NULL DEFAULT 'missing', note VARCHAR(255) NULL,
+                    grp VARCHAR(24) NULL, status VARCHAR(12) NOT NULL DEFAULT 'open', created_at DATETIME NOT NULL, resolved_at DATETIME NULL,
+                    resolved_by INTEGER NULL, resolution VARCHAR(255) NULL)",
+                'CREATE INDEX ix_issues_status ON stock_issues (tenant_id, status, mtrl)',
+                'ALTER TABLE pick_events ADD COLUMN grp VARCHAR(24) NULL',
+                'ALTER TABLE batches ADD COLUMN picker_id INTEGER NULL',
+                'ALTER TABLE batches ADD COLUMN picker_seen DATETIME NULL',
+                [self::class, 'issuesPerm'],
+            ],
         ];
     }
 
@@ -275,7 +289,7 @@ final class Schema
             'roles' => ['code VARCHAR(30) PRIMARY KEY', 'code VARCHAR(30) NOT NULL', 'PRIMARY KEY (tenant_id, code)'],
             'terminals' => ['device VARCHAR(64) NOT NULL UNIQUE', 'device VARCHAR(64) NOT NULL', 'UNIQUE (tenant_id, device)'],
         ];
-        foreach (Tenant::SCOPED as $t) {
+        foreach (array_slice(Tenant::SCOPED, 0, 15) as $t) {
             $k = $keys[$t] ?? null;
             if ($db->driver === 'mysql') {
                 $db->pdo->exec("ALTER TABLE $t ADD COLUMN tenant_id INT NOT NULL DEFAULT 1 FIRST");
@@ -396,6 +410,18 @@ final class Schema
     ];
 
     /** Migration 18 (idempotent: ξανατρέχει με ασφάλεια αν διακοπεί στη μέση). */
+    /** Migration 23: όσοι ρόλοι βλέπουν όλα τα picking (π.χ. Υπεύθυνος) παίρνουν και τις Ελλείψεις & αποκλίσεις. */
+    public static function issuesPerm(Db $db): void
+    {
+        foreach ($db->pdo->query('SELECT tenant_id, code, perms FROM roles')->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $p = (array) (json_decode((string) $r['perms'], true) ?: []);
+            if (in_array('batches.view_all', $p, true) && !in_array('stock.issues', $p, true)) {
+                $p[] = 'stock.issues';
+                $db->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = ? AND code = ?')->execute([json_encode(array_values($p)), $r['tenant_id'], $r['code']]);
+            }
+        }
+    }
+
     public static function scale(Db $db): void
     {
         foreach (self::INDEXES as $name => [$table, $cols]) {

@@ -40,6 +40,8 @@ $r->get('/pick/{id}/state', [PickingController::class, 'state'], 'picking.run');
 $r->post('/pick/{id}/scan', [PickingController::class, 'scan'], 'picking.run');
 $r->post('/pick/{id}/shortage', [PickingController::class, 'shortage'], 'picking.run');
 $r->post('/pick/{id}/undo', [PickingController::class, 'undo'], 'picking.run');
+$r->post('/pick/{id}/all', [PickingController::class, 'all'], 'picking.run');
+$r->post('/pick/{id}/take', [PickingController::class, 'take'], 'picking.run');
 $r->post('/pick/{id}/finish', [PickingController::class, 'finish'], 'picking.run');
 $r->post('/pick/{id}/delete', [PickingController::class, 'delete'], 'batches.delete');
 $r->post('/pick/{id}/restore', [PickingController::class, 'restore'], 'batches.restore');
@@ -78,6 +80,8 @@ $r->post('/print/qz/sign', [App\Controllers\PrintController::class, 'qzSign']);
 $r->post('/settings/qz-cert', [SettingsController::class, 'qzCert'], 'settings.manage');
 $r->get('/settings/qz-cert/download', [SettingsController::class, 'qzCertDownload'], 'settings.manage');
 $r->get('/stock', [App\Controllers\StockController::class, 'index'], 'orders.view');
+$r->get('/issues', [App\Controllers\IssuesController::class, 'index'], 'stock.issues');
+$r->post('/issues/resolve', [App\Controllers\IssuesController::class, 'resolve'], 'stock.issues');
 $r->get('/stock/export', [App\Controllers\StockController::class, 'export'], 'orders.view');
 $r->get('/print/test/{kind}', [App\Controllers\PrintController::class, 'test']);
 
