@@ -1,106 +1,303 @@
 <?php
 $st = ['done' => ['ok', 'Ολοκληρώθηκε'], 'failed' => ['bad', 'Απέτυχε'], 'uncertain' => ['warn', 'Προς έλεγχο'], 'sending' => ['info', 'Αποστολή…'], 'cancelled' => ['', 'Ακυρώθηκε'], 'pending' => ['info', 'Σε αναμονή']];
-$open = array_filter($jobs, static fn($j) => in_array($j['status'], ['failed', 'uncertain'], true));
+$grp = static fn(string $s) => in_array($s, ['failed', 'uncertain'], true) ? 'open' : (in_array($s, ['pending', 'sending'], true) ? 'pend' : ($s === 'done' ? 'done' : 'other'));
+$open = array_filter($jobs, static fn($j) => $grp($j['status']) === 'open');
 $doneN = count(array_filter($jobs, static fn($j) => $j['status'] === 'done'));
-$pendN = count(array_filter($jobs, static fn($j) => in_array($j['status'], ['pending', 'sending'], true)));
-$okLog = count(array_filter($log, static fn($l) => $l['ok']));
-$avgMs = $log ? (int) round(array_sum(array_map(static fn($l) => (int) $l['ms'], $log)) / count($log)) : 0;
+$pendN = count(array_filter($jobs, static fn($j) => $grp($j['status']) === 'pend'));
+$errLog = count(array_filter($log, static fn($l) => !$l['ok']));
+
+// 24ωρο: κλήσεις ανά ώρα (επιτυχείς / σφάλματα)
+$n24 = count($calls24);
+$ok24 = count(array_filter($calls24, static fn($c) => (int) $c['ok']));
+$hours = [];
+for ($i = 23; $i >= 0; $i--) {
+    $hours[date('Y-m-d H', time() - $i * 3600)] = [0, 0];
+}
+foreach ($calls24 as $c) {
+    $h = substr((string) $c['at'], 0, 13);
+    if (isset($hours[$h])) {
+        $hours[$h][(int) $c['ok'] ? 0 : 1]++;
+    }
+}
+$hMax = max(1, ...array_map(static fn($v) => $v[0] + $v[1], array_values($hours)));
+$avg24 = $services ? (int) round(array_sum(array_map(static fn($s) => (float) $s['avg_ms'] * (int) $s['n'], $services)) / max(1, $n24)) : 0;
+
+// Συγχρονισμός
+$D = $diag; $sst = (array) ($D['state'] ?? []); $m = (array) ($D['method'] ?? []);
+$res = (array) ($sst['result'] ?? []);
+$stErr = ($sst['state'] ?? '') === 'error';
+$cronOk = $D['last_cron'] && time() - strtotime((string) $D['last_cron']) < 900;
+$row = static fn(string $k, string $v, string $tone = '') => '<div class="dg-row"><span>' . e($k) . '</span><b class="' . $tone . '">' . $v . '</b></div>';
+$live = $mode === 'live';
+$health = $stErr || $open ? 'bad' : (!$live || ($n24 && $ok24 < $n24) || !$cronOk ? 'warn' : 'ok');
+$secs = static fn($ms) => $ms === null ? '—' : ((int) $ms >= 1000 ? number_format((int) $ms / 1000, 1, ',', '') . '″' : (int) $ms . ' ms');
 ?>
-<div class="topbar"><div><h1>SoftOne</h1><div class="sub"><?= $mode === 'live' ? 'Live σύνδεση' : 'Δοκιμαστικά δεδομένα' ?> · τελευταίος συγχρονισμός <?= e(ago($lastSync)) ?></div></div><div class="grow"></div>
-  <?php if (can('settings.manage')): ?><a class="btn" href="/settings"><?= icon('settings', 16) ?> Ρυθμίσεις</a><?php endif; ?></div>
+<div class="topbar"><div><h1>SoftOne</h1><div class="sub">Σύνδεση, συγχρονισμός παραγγελιών, κινήσεις εκτέλεσης και κλήσεις Web Services</div></div><div class="grow"></div>
+  <?php if (can('orders.sync')): ?><form method="post" action="/soft1/sync-now" onsubmit="var b=this.querySelector('button');b.disabled=true;b.lastChild.textContent=' Συγχρονισμός…'"><?= csrf_field() ?><button class="btn primary" title="Συγχρονισμός μέσα στο αίτημα: δείχνει το πραγματικό σφάλμα αν αποτύχει"><?= icon('sync', 16) ?> Συγχρονισμός τώρα</button></form><?php endif; ?>
+  <?php if (can('settings.manage')): ?><a class="btn" href="/settings#soft1"><?= icon('settings', 16) ?><span class="hide-m"> Ρυθμίσεις σύνδεσης</span></a><?php endif; ?></div>
 <div class="content">
   <?= partial('partials/flashes') ?>
-  <?php if ($open): ?>
-    <div class="flash warning"><?= icon('alert', 17) ?><span><b><?= count($open) ?> κινήσεις θέλουν έλεγχο.</b> «Προς έλεγχο» σημαίνει ότι το SoftOne δεν απάντησε: ελέγξτε αν δημιουργήθηκε το παραστατικό πριν την ξαναστείλετε.</span></div>
-  <?php endif; ?>
-  <div class="kpis kpis-ic">
-    <div class="kpi ok"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Ολοκληρωμένες κινήσεις</small><b class="num"><?= $doneN ?></b></div></div>
-    <div class="kpi <?= $open ? 'bad' : '' ?>"><span class="kpi-ic"><?= icon('alert', 18) ?></span><div><small>Θέλουν έλεγχο</small><b class="num"><?= count($open) ?></b></div></div>
-    <div class="kpi"><span class="kpi-ic"><?= icon('clock', 18) ?></span><div><small>Σε αναμονή</small><b class="num"><?= $pendN ?></b></div></div>
-    <div class="kpi <?= $log && $okLog < count($log) ? 'warn' : '' ?>"><span class="kpi-ic"><?= icon('activity', 18) ?></span><div><small>Επιτυχείς κλήσεις · μέσος χρόνος</small><b class="num"><?= $log ? round(100 * $okLog / count($log)) . '%' : '—' ?></b> <span class="muted num"><?= $avgMs ?> ms</span></div></div>
-  </div>
-  <?php
-  $D = $diag; $sst = (array) ($D['state'] ?? []); $m = (array) ($D['method'] ?? []);
-  $stOk = ($sst['state'] ?? '') === 'done'; $stErr = ($sst['state'] ?? '') === 'error';
-  $cronOk = $D['last_cron'] && time() - strtotime((string) $D['last_cron']) < 900;
-  $row = static fn(string $k, string $v, string $tone = '') => '<div class="dg-row"><span>' . e($k) . '</span><b class="' . $tone . '">' . $v . '</b></div>';
-  ?>
-  <section class="card" id="sync-diag" style="margin-bottom:16px">
-    <div class="card-h"><?= icon('sync', 16) ?><div class="h-t"><b>Διάγνωση συγχρονισμού παραγγελιών</b><small>Πώς ξεκινά ο συγχρονισμός σε αυτόν τον server και ποιο ήταν το τελευταίο αποτέλεσμα</small></div>
-      <div class="grow"></div>
-      <?php if (can('orders.sync')): ?><form method="post" action="/soft1/sync-now" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').lastChild.textContent=' Συγχρονισμός…'"><?= csrf_field() ?><button class="btn primary sm"><?= icon('sync', 14) ?> Συγχρονισμός τώρα</button></form><?php endif; ?>
-    </div>
-    <?php if ($stErr): ?><div class="err-clamp dg-err"><?= icon('alert', 14) ?><span><b>Τελευταίο σφάλμα (<?= e(dt((string) ($sst['at'] ?? ''), 'd/m H:i:s')) ?>):</b> <?= e((string) ($sst['error'] ?? '')) ?></span></div><?php endif; ?>
-    <div class="dg">
+
+  <section class="card s1-hero tone-<?= $health ?>">
+    <div class="s1-conn">
+      <span class="s1-logo"><?= icon('link', 22) ?><i class="s1-pulse"></i></span>
       <div>
-        <?= $row('Τελευταίος επιτυχής', $D['last_sync'] ? e(dt((string) $D['last_sync'], 'd/m H:i:s')) . ' · ' . e(ago((string) $D['last_sync'])) : '—', $D['last_sync'] ? '' : 'bad') ?>
-        <?= $row('Κατάσταση', e($D['running'] ? 'τρέχει τώρα' : (string) ($sst['state'] ?? '—')) . (!empty($sst['by']) ? ' <small class="muted">(' . e((string) $sst['by']) . ')</small>' : ''), $stErr ? 'bad' : ($stOk ? 'ok' : '')) ?>
-        <?= $row('Τρόπος εκκίνησης', ($m['method'] ?? '') === 'inline' ? 'μέσα στο αίτημα' . (!empty($m['why']) ? ' <small class="muted">— ' . e((string) $m['why']) . '</small>' : '') : (($m['method'] ?? '') === 'background' ? 'διεργασία background' : '—')) ?>
-        <?= $row('Cron (Scheduled Task)', $D['last_cron'] ? e(ago((string) $D['last_cron'])) : 'δεν έχει τρέξει ποτέ', $cronOk ? 'ok' : 'warn') ?>
-      </div>
-      <div>
-        <?= $row('PHP web', e((string) $D['sapi']) . ' · ' . e((string) $D['php_version'])) ?>
-        <?= $row('PHP CLI', '<span class="mono">' . e((string) $D['php_cli']) . '</span>') ?>
-        <?= $row('Εκκίνηση διεργασιών (exec)', $D['can_spawn'] ? 'επιτρέπεται' : 'απενεργοποιημένη', $D['can_spawn'] ? 'ok' : 'warn') ?>
-        <?= $row('open_basedir', $D['open_basedir'] !== '' ? 'ενεργό' : 'όχι', '') ?>
+        <small>Σύνδεση</small>
+        <b><?= $live ? 'Live' : 'Δοκιμαστικά δεδομένα' ?></b>
+        <span class="muted mono"><?= e($host ?: ($live ? 'χωρίς URL' : 'demo')) ?></span>
+        <span class="s1-health <?= $health ?>"><?= ['ok' => '✓ Όλα λειτουργούν', 'warn' => '⚠ Θέλει προσοχή', 'bad' => '✕ Υπάρχουν σφάλματα'][$health] ?></span>
       </div>
     </div>
-    <?php if (!$cronOk): ?>
-      <p class="note dg-note"><?= icon('info', 15) ?><span>Για σταθερό συγχρονισμό σε Plesk, ορίστε <b>Websites &amp; Domains → Scheduled Tasks → Run a command</b> κάθε 2 λεπτά:<br><code class="mono"><?= e((string) $D['php_cli']) ?> <?= e(ROOT) ?>/bin/sync.php cron</code><?= $D['bg_failed'] ? '<br>Η διεργασία background απέτυχε (' . e(ago((string) $D['bg_failed'])) . ')· αν το PHP CLI δεν είναι σωστό, ορίστε <code>app.php_cli</code> στο config/config.php.' : '' ?></span></p>
-    <?php endif; ?>
-    <?php if ($D['log']): ?><details class="dg-log"><summary>Μηνύματα διεργασίας (storage/sync-launch.log)</summary><pre class="test-out"><?= e(implode("\n", $D['log'])) ?></pre></details><?php endif; ?>
+    <div class="s1-sync">
+      <small>Τελευταίος συγχρονισμός</small>
+      <b><?= $D['last_sync'] ? e(ago((string) $D['last_sync'])) : 'ποτέ' ?><?php if ($D['running']): ?> <span class="badge info">τρέχει τώρα</span><?php endif; ?></b>
+      <?php if ($res): ?>
+        <div class="s1-chips">
+          <span><b class="num"><?= (int) ($res['orders'] ?? 0) ?></b> παραγγελίες</span>
+          <span><b class="num"><?= (int) ($res['lines'] ?? 0) ?></b> γραμμές</span>
+          <?php if (isset($res['changed'])): ?><span title="Παραγγελίες που άλλαξαν στο SoftOne και γράφτηκαν"><b class="num"><?= (int) $res['changed'] ?></b> αλλαγές</span><?php endif; ?>
+          <?php if (!empty($res['new'])): ?><span class="ok"><b class="num">+<?= (int) $res['new'] ?></b> νέες</span><?php endif; ?>
+          <?php if (!empty($res['closed'])): ?><span><b class="num"><?= (int) $res['closed'] ?></b> έκλεισαν</span><?php endif; ?>
+        </div>
+        <?php if (isset($res['fetch_ms'], $res['db_ms'])): $tot = max(1, (int) $res['fetch_ms'] + (int) $res['db_ms']); ?>
+          <div class="s1-split" title="Χρόνος λήψης από SoftOne και εγγραφής στη βάση">
+            <i style="width:<?= round(100 * $res['fetch_ms'] / $tot, 1) ?>%"></i><i class="db" style="width:<?= max(1.5, round(100 * $res['db_ms'] / $tot, 1)) ?>%"></i>
+          </div>
+          <div class="s1-split-l"><span><i></i>SoftOne <?= $secs($res['fetch_ms']) ?></span><span><i class="db"></i>βάση <?= $secs($res['db_ms']) ?></span></div>
+        <?php elseif (isset($res['ms'])): ?><span class="muted">Διάρκεια <?= $secs($res['ms']) ?></span><?php endif; ?>
+      <?php elseif ($D['running']): ?><span class="muted s1-run"><span class="spin"></span> Λήψη από SoftOne σε εξέλιξη· τα αποτελέσματα εμφανίζονται μόλις τελειώσει.</span>
+      <?php elseif ($stErr): ?><span class="bad-t"><?= e(mb_strimwidth((string) ($sst['error'] ?? ''), 0, 140, '…')) ?></span><?php endif; ?>
+    </div>
+    <div class="s1-act">
+      <div class="s1-act-h"><small>Κλήσεις 24ώρου</small><span class="num"><b><?= $n24 ?></b> · <?= $n24 ? round(100 * $ok24 / $n24, 1) . '%' : '—' ?> επιτυχία · μ.ό. <?= $secs($avg24) ?></span></div>
+      <div class="s1-bars" aria-label="Κλήσεις ανά ώρα, τελευταίες 24 ώρες">
+        <?php foreach ($hours as $h => [$ok, $bad]): ?>
+          <span title="<?= e(substr($h, 11)) ?>:00 · <?= $ok ?> επιτυχείς<?= $bad ? ', ' . $bad . ' σφάλματα' : '' ?>"><i style="height:<?= round(100 * ($ok + $bad) / $hMax) ?>%"><?php if ($bad): ?><em style="height:<?= round(100 * $bad / ($ok + $bad)) ?>%"></em><?php endif; ?></i></span>
+        <?php endforeach; ?>
+      </div>
+      <div class="s1-bars-x"><span>−24 ώρ.</span><span>−12</span><span>τώρα</span></div>
+    </div>
   </section>
 
-  <div class="card" style="margin-bottom:16px">
-    <div class="card-h"><?= icon('zap', 16) ?><div class="h-t"><b>Κινήσεις εκτέλεσης</b><small>Μετασχηματισμοί παραγγελιών σε παραστατικά</small></div></div>
-    <div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>#</th><th>Παραγγελία</th><th>Κατάσταση</th><th class="hide-m">Χρόνος</th><th>Λεπτομέρειες</th><th></th></tr></thead>
-      <tbody>
-      <?php foreach ($jobs as $j): [$tone, $label] = $st[$j['status']] ?? ['', $j['status']]; $resp = json_decode((string) $j['response'], true) ?: []; ?>
-        <tr style="cursor:default">
-          <td class="muted num"><?= (int) $j['id'] ?></td>
-          <td><b><?= e($j['fincode'] ?: $j['findoc']) ?></b></td>
-          <td><span class="badge <?= $tone ?>"><?= e($label) ?></span></td>
-          <td class="hide-m muted"><?= e(dt($j['sent_at'] ?: $j['created_at'])) ?></td>
-          <td class="job-det"><?= $j['status'] === 'done' ? '<b class="mono">' . e((string) ($resp['fincode'] ?? $resp['manual'] ?? $resp['id'] ?? '')) . '</b>' : '<span class="err-clamp" title="' . e((string) $j['last_error']) . '">' . icon('alert', 14) . '<span>' . e((string) $j['last_error']) . '</span></span>' ?></td>
-          <td class="job-act-cell">
-            <?php if (in_array($j['status'], ['failed', 'uncertain'], true) && can('execute.run')): ?>
-              <form method="post" action="/soft1/jobs/<?= (int) $j['id'] ?>" class="job-act" onsubmit="return this.elements.do.value!=='resend'||confirm('Βεβαιωθήκατε στο SoftOne ότι ΔΕΝ δημιουργήθηκε παραστατικό; Αλλιώς θα γίνει διπλό.')">
-                <?= csrf_field() ?><input type="hidden" name="do" value="">
-                <input class="input" name="doc" placeholder="Αρ. παραστατικού">
-                <button class="btn sm" onclick="this.form.elements.do.value='done'">✓ Υπάρχει ήδη</button>
-                <button class="btn sm" onclick="this.form.elements.do.value='resend'">↻ Αποστολή ξανά</button>
-                <button class="btn sm ghost" onclick="this.form.elements.do.value='cancel'">Ακύρωση</button>
-              </form>
-            <?php endif; ?>
-          </td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table></div>
-    <?php if (!$jobs): ?><div class="empty">Δεν έχουν σταλεί ακόμη κινήσεις.</div><?php endif; ?>
+  <?php if ($open): ?>
+    <div class="flash warning"><?= icon('alert', 17) ?><span><b><?= count($open) ?> κινήσεις θέλουν έλεγχο.</b> «Προς έλεγχο» σημαίνει ότι το SoftOne δεν απάντησε: ελέγξτε αν δημιουργήθηκε το παραστατικό πριν την ξαναστείλετε.</span> <a href="#jobs" class="btn sm" data-s1-go="jobs" data-s1-f="open">Προβολή</a></div>
+  <?php endif; ?>
+
+  <div class="kpis kpis-ic s1-kpis">
+    <a class="kpi ok" href="#jobs" data-s1-go="jobs" data-s1-f="done"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Ολοκληρωμένες κινήσεις</small><b class="num"><?= $doneN ?></b></div></a>
+    <a class="kpi <?= $open ? 'bad' : '' ?>" href="#jobs" data-s1-go="jobs" data-s1-f="open"><span class="kpi-ic"><?= icon('alert', 18) ?></span><div><small>Θέλουν έλεγχο</small><b class="num"><?= count($open) ?></b></div></a>
+    <a class="kpi" href="#jobs" data-s1-go="jobs" data-s1-f="pend"><span class="kpi-ic"><?= icon('clock', 18) ?></span><div><small>Σε αναμονή</small><b class="num"><?= $pendN ?></b></div></a>
+    <a class="kpi <?= $errLog ? 'warn' : '' ?>" href="#log" data-s1-go="log" data-s1-f="err"><span class="kpi-ic"><?= icon('activity', 18) ?></span><div><small>Σφάλματα κλήσεων (τελευταίες <?= count($log) ?>)</small><b class="num"><?= $errLog ?></b></div></a>
   </div>
-  <div class="card">
-    <div class="card-h"><?= icon('database', 16) ?><div class="h-t"><b>Log κλήσεων</b><small>Κλικ σε μια γραμμή για αίτημα / απάντηση</small></div></div>
-    <div class="tbl-wrap"><table class="tbl" id="logTable">
-      <thead><tr><th>Ώρα</th><th>Service</th><th>Αποτέλεσμα</th><th class="r">ms</th></tr></thead>
-      <tbody>
-      <?php foreach ($log as $l): ?>
-        <tr data-log="<?= (int) $l['id'] ?>"><td class="muted num"><?= e(dt($l['at'], 'd/m H:i:s')) ?></td><td class="mono"><?= e($l['service']) ?></td>
-          <td><?= $l['ok'] ? '<span class="badge ok">OK</span>' : '<span class="badge bad">' . e(mb_strimwidth((string) $l['error'], 0, 80, '…')) . '</span>' ?></td><td class="r num"><?= (int) $l['ms'] ?></td></tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table></div>
-    <pre class="test-out" id="logOut" hidden></pre>
+
+  <div class="card s1-main">
+    <div class="stk-tabs" role="tablist">
+      <button type="button" data-s1tab="jobs"><?= icon('zap', 15) ?> Κινήσεις εκτέλεσης <i class="<?= $open ? 'b' : '' ?>"><?= count($jobs) ?></i></button>
+      <button type="button" data-s1tab="services"><?= icon('database', 15) ?> Υπηρεσίες <i><?= count($services) ?></i></button>
+      <button type="button" data-s1tab="log"><?= icon('activity', 15) ?> Log κλήσεων <i class="<?= $errLog ? 'b' : '' ?>"><?= count($log) ?></i></button>
+      <button type="button" data-s1tab="diag"><?= icon('sync', 15) ?> Διάγνωση συγχρονισμού<?php if ($stErr || !$cronOk): ?> <i class="b">!</i><?php endif; ?></button>
+    </div>
+
+    <!-- Κινήσεις -->
+    <div class="s1-pane" data-s1pane="jobs">
+      <div class="s1-tools">
+        <div class="s1-f" data-s1-filter="jobs">
+          <button type="button" data-f="all" class="on">Όλες <i><?= count($jobs) ?></i></button>
+          <button type="button" data-f="open" class="<?= $open ? 'b' : '' ?>">Θέλουν έλεγχο <i><?= count($open) ?></i></button>
+          <button type="button" data-f="pend">Σε αναμονή <i><?= $pendN ?></i></button>
+          <button type="button" data-f="done">Ολοκληρωμένες <i><?= $doneN ?></i></button>
+        </div>
+        <label class="s1-q"><?= icon('search', 14) ?><input type="search" placeholder="Παραγγελία, παραστατικό, σφάλμα…" data-s1-q="jobs"></label>
+      </div>
+      <div class="tbl-wrap"><table class="tbl s1-tbl">
+        <thead><tr><th>#</th><th>Παραγγελία</th><th>Κατάσταση</th><th class="hide-m">Χρόνος</th><th>Αποτέλεσμα</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($jobs as $j): [$tone, $label] = $st[$j['status']] ?? ['', $j['status']]; $resp = json_decode((string) $j['response'], true) ?: []; $doc = (string) ($resp['fincode'] ?? $resp['manual'] ?? $resp['id'] ?? ''); $no = (string) ($j['fincode'] ?: $j['findoc']); ?>
+          <tr data-f="<?= $grp($j['status']) ?>" data-q="<?= e(mb_strtolower($no . ' ' . $doc . ' ' . $j['last_error'] . ' ' . $label)) ?>" class="<?= $grp($j['status']) === 'open' ? 's1-open' : '' ?>">
+            <td class="muted num"><?= (int) $j['id'] ?></td>
+            <td><a class="s1-ord" href="/orders?q=<?= urlencode($no) ?>&tab=all"><b class="num"><?= e($no) ?></b></a><?php if ((int) $j['attempts'] > 1): ?> <small class="muted"><?= (int) $j['attempts'] ?> προσπάθειες</small><?php endif; ?></td>
+            <td><span class="badge <?= $tone ?>"><?= e($label) ?></span></td>
+            <td class="hide-m muted num" title="<?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m/Y H:i:s')) ?>"><?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m H:i')) ?></td>
+            <td class="job-det"><?= $j['status'] === 'done' ? '<span class="s1-doc">' . icon('check', 13) . '<b class="mono">' . e($doc) . '</b>' . (isset($resp['manual']) ? ' <small class="muted">χειροκίνητα</small>' : '') . '</span>' : ($j['last_error'] ? '<span class="err-clamp" title="' . e((string) $j['last_error']) . '">' . icon('alert', 14) . '<span>' . e((string) $j['last_error']) . '</span></span>' : '<span class="muted">—</span>') ?></td>
+            <td class="job-act-cell">
+              <?php if ($grp($j['status']) === 'open' && can('execute.run')): ?>
+                <details class="xmore s1-fix"><summary class="btn sm primary">Επίλυση</summary>
+                  <div class="xmore-m">
+                    <form method="post" action="/soft1/jobs/<?= (int) $j['id'] ?>" class="s1-fix-f">
+                      <?= csrf_field() ?>
+                      <p class="muted">Ελέγξτε πρώτα στο SoftOne αν δημιουργήθηκε παραστατικό για την <b><?= e($no) ?></b>.</p>
+                      <label class="f"><span>Δημιουργήθηκε — αριθμός παραστατικού</span><span class="s1-fix-row"><input class="input" name="doc" placeholder="π.χ. ΔΑ-Τ 1234"><button class="btn sm" name="do" value="done">✓ Καταχώριση</button></span></label>
+                      <div class="s1-fix-or"><span>ή</span></div>
+                      <button class="xm-item" name="do" value="resend" onclick="return confirm('Βεβαιωθήκατε στο SoftOne ότι ΔΕΝ δημιουργήθηκε παραστατικό; Αλλιώς θα γίνει διπλό.')"><?= icon('sync', 16) ?><span><b>Αποστολή ξανά</b><small>Μόνο αν ΔΕΝ δημιουργήθηκε στο SoftOne</small></span></button>
+                      <button class="xm-item bad" name="do" value="cancel"><?= icon('x', 16) ?><span><b>Ακύρωση κίνησης</b><small>Η παραγγελία μένει εκκρεμής</small></span></button>
+                    </form>
+                  </div>
+                </details>
+              <?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table></div>
+      <div class="empty" data-s1-empty="jobs" <?= $jobs ? 'hidden' : '' ?>><?= $jobs ? 'Καμία κίνηση δεν ταιριάζει.' : 'Δεν έχουν σταλεί ακόμη κινήσεις.' ?></div>
+    </div>
+
+    <!-- Υπηρεσίες -->
+    <div class="s1-pane" data-s1pane="services" hidden>
+      <p class="s1-lead muted">Κλήσεις ανά υπηρεσία το τελευταίο 24ωρο. Κλικ σε μια υπηρεσία για τις κλήσεις της στο log.</p>
+      <div class="s1-svcs">
+        <?php foreach ($services as $sv): $n = (int) $sv['n']; $okp = $n ? 100 * (int) $sv['ok'] / $n : 0; $tone = $okp >= 99.5 ? 'ok' : ($okp >= 90 ? 'warn' : 'bad'); ?>
+          <a class="s1-svc" href="#log" data-s1-go="log" data-s1-svc="<?= e($sv['service']) ?>">
+            <div class="s1-svc-h"><b class="mono"><?= e($sv['service']) ?></b><span class="badge <?= $tone ?>"><?= number_format($okp, $okp >= 99.95 || $okp == 0 ? 0 : 1, ',', '') ?>%</span></div>
+            <div class="s1-svc-bar"><i class="<?= $tone ?>" style="width:<?= round($okp, 1) ?>%"></i></div>
+            <div class="s1-svc-m">
+              <span><small>Κλήσεις</small><b class="num"><?= $n ?></b></span>
+              <span><small>Σφάλματα</small><b class="num <?= $n - (int) $sv['ok'] ? 'bad-t' : '' ?>"><?= $n - (int) $sv['ok'] ?></b></span>
+              <span><small>Μέσος χρόνος</small><b class="num"><?= $secs((int) round((float) $sv['avg_ms'])) ?></b></span>
+              <span><small>Μέγιστος</small><b class="num"><?= $secs((int) $sv['max_ms']) ?></b></span>
+            </div>
+            <small class="muted">τελευταία κλήση <?= e(ago((string) $sv['last_at'])) ?></small>
+          </a>
+        <?php endforeach; ?>
+      </div>
+      <?php if (!$services): ?><div class="empty">Καμία κλήση το τελευταίο 24ωρο.</div><?php endif; ?>
+    </div>
+
+    <!-- Log κλήσεων -->
+    <div class="s1-pane" data-s1pane="log" hidden>
+      <div class="s1-tools">
+        <div class="s1-f" data-s1-filter="log">
+          <button type="button" data-f="all" class="on">Όλες <i><?= count($log) ?></i></button>
+          <button type="button" data-f="err" class="<?= $errLog ? 'b' : '' ?>">Σφάλματα <i><?= $errLog ?></i></button>
+          <button type="button" data-f="slow">Αργές &gt; 5″</button>
+        </div>
+        <select class="input s1-svc-sel" data-s1-svc-sel><option value="">Όλες οι υπηρεσίες</option><?php foreach (array_unique(array_column($log, 'service')) as $sv): ?><option value="<?= e($sv) ?>"><?= e($sv) ?></option><?php endforeach; ?></select>
+        <label class="s1-q"><?= icon('search', 14) ?><input type="search" placeholder="Υπηρεσία, σφάλμα…" data-s1-q="log"></label>
+      </div>
+      <div class="tbl-wrap"><table class="tbl s1-tbl" id="logTable">
+        <thead><tr><th>Ώρα</th><th>Υπηρεσία</th><th>Αποτέλεσμα</th><th class="r">Χρόνος</th><th></th></tr></thead>
+        <tbody>
+        <?php foreach ($log as $l): ?>
+          <tr data-log="<?= (int) $l['id'] ?>" data-f="<?= $l['ok'] ? 'ok' : 'err' ?>" data-ms="<?= (int) $l['ms'] ?>" data-svc="<?= e($l['service']) ?>" data-q="<?= e(mb_strtolower($l['service'] . ' ' . $l['error'])) ?>">
+            <td class="muted num" title="<?= e(dt($l['at'], 'd/m/Y H:i:s')) ?>"><?= e(dt($l['at'], 'd/m H:i:s')) ?></td><td class="mono"><?= e($l['service']) ?></td>
+            <td><?= $l['ok'] ? '<span class="badge ok">OK</span>' : '<span class="err-clamp" title="' . e((string) $l['error']) . '">' . icon('alert', 14) . '<span>' . e(mb_strimwidth((string) $l['error'], 0, 120, '…')) . '</span></span>' ?></td>
+            <td class="r num"><span class="s1-ms <?= (int) $l['ms'] > 5000 ? 'slow' : ((int) $l['ms'] > 2000 ? 'mid' : '') ?>"><?= $secs((int) $l['ms']) ?></span></td>
+            <td class="r"><span class="s1-open-l">Λεπτομέρειες →</span></td></tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table></div>
+      <div class="empty" data-s1-empty="log" <?= $log ? 'hidden' : '' ?>><?= $log ? 'Καμία κλήση δεν ταιριάζει.' : 'Δεν υπάρχουν κλήσεις.' ?></div>
+    </div>
+
+    <!-- Διάγνωση -->
+    <div class="s1-pane" data-s1pane="diag" id="sync-diag" hidden>
+      <p class="s1-lead muted">Πώς ξεκινά ο συγχρονισμός σε αυτόν τον server και ποιο ήταν το τελευταίο αποτέλεσμα.</p>
+      <?php if ($stErr): ?><div class="err-clamp dg-err"><?= icon('alert', 14) ?><span><b>Τελευταίο σφάλμα (<?= e(dt((string) ($sst['at'] ?? ''), 'd/m H:i:s')) ?>):</b> <?= e((string) ($sst['error'] ?? '')) ?></span></div><?php endif; ?>
+      <div class="dg">
+        <div>
+          <?= $row('Τελευταίος επιτυχής', $D['last_sync'] ? e(dt((string) $D['last_sync'], 'd/m H:i:s')) . ' · ' . e(ago((string) $D['last_sync'])) : '—', $D['last_sync'] ? '' : 'bad') ?>
+          <?= $row('Κατάσταση', e($D['running'] ? 'τρέχει τώρα' : (string) ($sst['state'] ?? '—')) . (!empty($sst['by']) ? ' <small class="muted">(' . e((string) $sst['by']) . ')</small>' : ''), $stErr ? 'bad' : (($sst['state'] ?? '') === 'done' ? 'ok' : '')) ?>
+          <?= $row('Τρόπος εκκίνησης', ($m['method'] ?? '') === 'inline' ? 'μετά την απάντηση του αιτήματος' . (!empty($m['why']) ? ' <small class="muted">— ' . e((string) $m['why']) . '</small>' : '') : (($m['method'] ?? '') === 'background' ? 'διεργασία background' : '—')) ?>
+          <?= $row('Cron (Scheduled Task)', $D['last_cron'] ? e(ago((string) $D['last_cron'])) : 'δεν έχει τρέξει ποτέ', $cronOk ? 'ok' : 'warn') ?>
+          <?php if (isset($res['fetch_ms'])): ?><?= $row('Χρόνος λήψης / εγγραφής', $secs($res['fetch_ms']) . ' / ' . $secs($res['db_ms'] ?? null)) ?><?php endif; ?>
+        </div>
+        <div>
+          <?= $row('PHP web', e((string) $D['sapi']) . ' · ' . e((string) $D['php_version'])) ?>
+          <?= $row('PHP CLI', '<span class="mono">' . e((string) $D['php_cli']) . '</span>') ?>
+          <?= $row('Εκκίνηση διεργασιών (exec)', $D['can_spawn'] ? 'επιτρέπεται' : 'απενεργοποιημένη', $D['can_spawn'] ? 'ok' : 'warn') ?>
+          <?= $row('open_basedir', $D['open_basedir'] !== '' ? 'ενεργό' : 'όχι', '') ?>
+          <?= $row('max_execution_time', (int) $D['max_exec'] ? (int) $D['max_exec'] . '″' : 'χωρίς όριο') ?>
+        </div>
+      </div>
+      <?php if (!$cronOk): ?>
+        <p class="note dg-note"><?= icon('info', 15) ?><span>Για σταθερό συγχρονισμό σε Plesk, ορίστε <b>Websites &amp; Domains → Scheduled Tasks → Run a command</b> κάθε 2 λεπτά:<br><code class="mono" data-cp="<?= e((string) $D['php_cli'] . ' ' . ROOT . '/bin/sync.php cron') ?>" data-cp-label="Εντολή cron"><?= e((string) $D['php_cli']) ?> <?= e(ROOT) ?>/bin/sync.php cron</code><?= $D['bg_failed'] ? '<br>Η διεργασία background απέτυχε (' . e(ago((string) $D['bg_failed'])) . ')· αν το PHP CLI δεν είναι σωστό, ορίστε <code>app.php_cli</code> στο config/config.php.' : '' ?></span></p>
+      <?php endif; ?>
+      <?php if ($D['log']): ?><details class="dg-log"><summary>Μηνύματα διεργασίας (storage/sync-launch.log)</summary><pre class="test-out"><?= e(implode("\n", $D['log'])) ?></pre></details><?php endif; ?>
+    </div>
   </div>
 </div>
+
+<dialog class="s1-dlg" data-s1-dlg>
+  <div class="s1-dlg-h"><div><small data-dl-when></small><b class="mono" data-dl-svc></b></div><span data-dl-badge></span><div class="grow"></div>
+    <button type="button" class="btn sm ghost" data-dl-prev title="Προηγούμενη (↑)">↑</button><button type="button" class="btn sm ghost" data-dl-next title="Επόμενη (↓)">↓</button>
+    <button type="button" class="btn sm ghost" data-dl-close aria-label="Κλείσιμο"><?= icon('x', 16) ?></button></div>
+  <div class="s1-dlg-err" data-dl-err hidden></div>
+  <div class="s1-dlg-b">
+    <section><div class="s1-dlg-t"><b>Αίτημα</b><button type="button" class="btn sm ghost" data-dl-copy="req"><?= icon('copy', 13) ?> Αντιγραφή</button></div><pre data-dl-req></pre></section>
+    <section><div class="s1-dlg-t"><b>Απάντηση</b><button type="button" class="btn sm ghost" data-dl-copy="res"><?= icon('copy', 13) ?> Αντιγραφή</button></div><pre data-dl-res></pre></section>
+  </div>
+</dialog>
+
 <script>
-document.getElementById('logTable').addEventListener('click', function (e) {
-  var tr = e.target.closest('[data-log]'); if (!tr) { return; }
-  fetch('/soft1/log/' + tr.dataset.log, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) {
-    var o = document.getElementById('logOut'), f = function (s) { try { return JSON.stringify(JSON.parse(s), null, 2); } catch (x) { return s || ''; } };
-    o.hidden = false; o.textContent = 'ΑΙΤΗΜΑ\n' + f(j.request) + '\n\nΑΠΑΝΤΗΣΗ\n' + f(j.response) + (j.error ? '\n\nΣΦΑΛΜΑ\n' + j.error : '');
-    o.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); }, $$ = function (s, r) { return [].slice.call((r || document).querySelectorAll(s)); };
+  // Καρτέλες (θυμούνται τη θέση στο #hash)
+  var show = function (k) {
+    if (k === 'sync-diag') { k = 'diag'; }
+    if (!$('[data-s1pane="' + k + '"]')) { k = 'jobs'; }
+    $$('[data-s1tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.s1tab === k); });
+    $$('[data-s1pane]').forEach(function (p) { p.hidden = p.dataset.s1pane !== k; });
+    history.replaceState(null, '', '#' + k);
+  };
+  $$('[data-s1tab]').forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.s1tab); }); });
+  show((location.hash || '#jobs').slice(1));
+
+  // Φίλτρα + αναζήτηση
+  var state = { jobs: { f: 'all', q: '' }, log: { f: 'all', q: '', svc: '' } };
+  var apply = function (k) {
+    var s = state[k], pane = $('[data-s1pane="' + k + '"]'), n = 0;
+    $$('tbody tr', pane).forEach(function (tr) {
+      var ok = (s.f === 'all' || (s.f === 'slow' ? +tr.dataset.ms > 5000 : tr.dataset.f === s.f)) && (!s.q || tr.dataset.q.indexOf(s.q) >= 0) && (!s.svc || tr.dataset.svc === s.svc);
+      tr.hidden = !ok; if (ok) { n++; }
+    });
+    var em = $('[data-s1-empty="' + k + '"]'); if (em && $$('tbody tr', pane).length) { em.hidden = n > 0; }
+  };
+  var setF = function (k, f) { state[k].f = f; $$('[data-s1-filter="' + k + '"] button').forEach(function (b) { b.classList.toggle('on', b.dataset.f === f); }); apply(k); };
+  $$('[data-s1-filter]').forEach(function (g) { g.addEventListener('click', function (e) { var b = e.target.closest('button[data-f]'); if (b) { setF(g.dataset.s1Filter, b.dataset.f); } }); });
+  $$('[data-s1-q]').forEach(function (i) { i.addEventListener('input', function () { state[i.dataset.s1Q].q = i.value.trim().toLowerCase(); apply(i.dataset.s1Q); }); });
+  var svcSel = $('[data-s1-svc-sel]');
+  if (svcSel) { svcSel.addEventListener('change', function () { state.log.svc = svcSel.value; apply('log'); }); }
+  // Μετάβαση από KPI / υπηρεσίες / ειδοποίηση με φίλτρο
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-s1-go]'); if (!a) { return; }
+    e.preventDefault(); show(a.dataset.s1Go);
+    if (a.dataset.s1F) { setF(a.dataset.s1Go, a.dataset.s1F); }
+    if (a.dataset.s1Svc !== undefined && svcSel) { svcSel.value = a.dataset.s1Svc; state.log.svc = a.dataset.s1Svc; setF('log', 'all'); }
+    $('.s1-main').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-});
+  // Ένα ανοιχτό μενού «Επίλυση» τη φορά
+  document.addEventListener('click', function (e) { $$('details.s1-fix[open]').forEach(function (d) { if (!d.contains(e.target)) { d.open = false; } }); });
+
+  // Προβολή κλήσης: αίτημα / απάντηση, αντιγραφή, ↑ ↓ για τις διπλανές
+  var dlg = $('[data-s1-dlg]'), cur = null, data = {};
+  var pretty = function (s) { if (!s) { return '—'; } try { return JSON.stringify(JSON.parse(s), null, 2); } catch (x) { return s; } };
+  var open = function (tr) {
+    if (!tr) { return; }
+    $$('#logTable tr.sel').forEach(function (x) { x.classList.remove('sel'); }); tr.classList.add('sel'); cur = tr;
+    $('[data-dl-svc]', dlg).textContent = tr.dataset.svc; $('[data-dl-when]', dlg).textContent = tr.cells[0].title + ' · ' + tr.cells[3].textContent.trim();
+    $('[data-dl-badge]', dlg).innerHTML = tr.dataset.f === 'ok' ? '<span class="badge ok">OK</span>' : '<span class="badge bad">Σφάλμα</span>';
+    $('[data-dl-req]', dlg).textContent = $('[data-dl-res]', dlg).textContent = 'Φόρτωση…'; $('[data-dl-err]', dlg).hidden = true;
+    if (!dlg.open) { dlg.showModal(); }
+    fetch('/soft1/log/' + tr.dataset.log, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); }).then(function (j) {
+      if (cur !== tr) { return; }
+      data = { req: pretty(j.request), res: pretty(j.response) };
+      $('[data-dl-req]', dlg).textContent = data.req; $('[data-dl-res]', dlg).textContent = data.res;
+      var er = $('[data-dl-err]', dlg); er.hidden = !j.error; er.textContent = j.error || '';
+    });
+  };
+  var step = function (d) {
+    if (!cur) { return; }
+    var rows = $$('#logTable tbody tr').filter(function (r) { return !r.hidden; }), i = rows.indexOf(cur) + d;
+    if (rows[i]) { open(rows[i]); rows[i].scrollIntoView({ block: 'nearest' }); }
+  };
+  $('#logTable').addEventListener('click', function (e) { open(e.target.closest('[data-log]')); });
+  dlg.addEventListener('click', function (e) {
+    if (e.target === dlg || e.target.closest('[data-dl-close]')) { dlg.close(); }
+    if (e.target.closest('[data-dl-prev]')) { step(-1); }
+    if (e.target.closest('[data-dl-next]')) { step(1); }
+    var c = e.target.closest('[data-dl-copy]');
+    if (c && navigator.clipboard) { navigator.clipboard.writeText(data[c.dataset.dlCopy] || ''); var t = c.lastChild.textContent; c.lastChild.textContent = ' ✓ Αντιγράφηκε'; setTimeout(function () { c.lastChild.textContent = t; }, 1400); }
+  });
+  dlg.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown') { e.preventDefault(); step(1); } if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); } });
+})();
 </script>

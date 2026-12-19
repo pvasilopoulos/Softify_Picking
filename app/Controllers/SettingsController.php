@@ -342,7 +342,12 @@ final class SettingsController
         return view('settings/monitor', [
             'title' => 'SoftOne', 'nav' => 'soft1',
             'jobs' => $db->all("SELECT x.*, o.fincode FROM outbox x LEFT JOIN orders o ON o.tenant_id = {T} AND o.findoc = x.findoc WHERE x.tenant_id = {T} ORDER BY CASE x.status WHEN 'uncertain' THEN 0 WHEN 'failed' THEN 1 ELSE 2 END, x.id DESC LIMIT 100"),
-            'log' => $db->all('SELECT id, at, service, ok, ms, error FROM soft1_log WHERE tenant_id = {T} ORDER BY id DESC LIMIT 100'),
+            'log' => $db->all('SELECT id, at, service, ok, ms, error FROM soft1_log WHERE tenant_id = {T} ORDER BY id DESC LIMIT 300'),
+            // Τελευταίο 24ωρο: ανά υπηρεσία και ανά ώρα
+            'services' => $db->all('SELECT service, COUNT(*) AS n, SUM(ok) AS ok, AVG(ms) AS avg_ms, MAX(ms) AS max_ms, MAX(at) AS last_at FROM soft1_log
+                WHERE tenant_id = {T} AND at >= ? GROUP BY service ORDER BY COUNT(*) DESC', [$since = date('Y-m-d H:i:s', time() - 86400)]),
+            'calls24' => $db->all('SELECT at, ok FROM soft1_log WHERE tenant_id = {T} AND at >= ?', [$since]),
+            'host' => (string) parse_url((string) Settings::get('soft1.url'), PHP_URL_HOST),
             'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),
             'diag' => \App\Services\SyncRunner::diagnostics(),
         ]);
