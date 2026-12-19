@@ -20,10 +20,12 @@ final class SecurityController
     public function roles(): string
     {
         $counts = [];
-        foreach (App::db()->all('SELECT role, COUNT(*) n FROM users WHERE tenant_id = {T} GROUP BY role') as $r) {
-            $counts[$r['role']] = (int) $r['n'];
+        $members = [];
+        foreach (App::db()->all('SELECT id, name, username, role, active FROM users WHERE tenant_id = {T} ORDER BY active DESC, name') as $u) {
+            $counts[$u['role']] = ($counts[$u['role']] ?? 0) + 1;
+            $members[$u['role']][] = $u;
         }
-        return view('security/roles', ['title' => 'Ρόλοι & δικαιώματα', 'nav' => 'roles', 'roles' => Auth::roles(), 'counts' => $counts]);
+        return view('security/roles', ['title' => 'Ρόλοι & δικαιώματα', 'nav' => 'roles', 'roles' => Auth::roles(), 'counts' => $counts, 'members' => $members]);
     }
 
     /** Διαδρομές για επεξεργασία ρόλων άλλης εταιρείας από τον super admin (Εταιρείες). */
@@ -43,8 +45,12 @@ final class SecurityController
             abort(404);
         }
         $copy = (string) input('copy', '');
+        $members = $code !== null
+            ? App::db()->all('SELECT id, name, username, active, last_login_at FROM users WHERE tenant_id = {T} AND role = ? ORDER BY active DESC, name', [$code])
+            : [];
         return ['title' => $code ? $roles[$code][0] : 'Νέος ρόλος', 'code' => $code,
-            'role' => $code ? $roles[$code] : ['', $roles[$copy][1] ?? [], false]];
+            'role' => $code ? $roles[$code] : ['', $roles[$copy][1] ?? [], false], 'roles' => $roles, 'members' => $members,
+            'copyFrom' => isset($roles[$copy]) ? $copy : null];
     }
 
     public function saveRole(): never
