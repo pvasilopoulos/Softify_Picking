@@ -126,6 +126,16 @@ window.KB = (function () {
       var sm = $('[data-sel-sum]', form);
       if (sm) { sm.textContent = n ? '· ' + fmtN(pcs) + ' τεμ.' + (noM ? '' : ' · ' + fmtN(val, 2) + ' €') + (nc ? ' · ' + nc + ' αντικ.' + (noM ? '' : ' ' + fmtN(cod, 2) + ' €') : '') : ''; }
     };
+    // «Πρώτες N»: τσεκάρει τις πρώτες N ορατές παραγγελίες της λίστας (ξανά κλικ = καθαρισμός)
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-sel-first]'); if (!b) { return; }
+      var n = +b.dataset.selFirst || 0, boxes = $$('input[name="ids[]"]').filter(function (c) { var tr = c.closest('tr'); return !tr.hidden && tr.offsetParent !== null; });
+      var first = boxes.slice(0, n), already = first.length > 0 && boxes.every(function (c, i) { return c.checked === (i < n); });
+      boxes.forEach(function (c, i) { c.checked = !already && i < n; });
+      b.classList.toggle('on', !already);
+      sync();
+      if (window.toast) { toast(already ? 'Η επιλογή καθαρίστηκε.' : 'Επιλέχθηκαν οι πρώτες ' + first.length + ' παραγγελίες.', 'ok'); }
+    });
     document.addEventListener('click', function (e) {
       if (!e.target.closest('[data-sel-full]')) { return; }
       $$('input[name="ids[]"]').forEach(function (c) { c.checked = c.closest('tr').dataset.av === 'full'; });

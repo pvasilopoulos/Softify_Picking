@@ -359,6 +359,8 @@ $navWarn = array_filter([
     <div class="card-h"><?= icon('scan') ?> Picking</div>
     <div class="fgrid">
       <label class="f"><span>Μέγιστο παραγγελιών ανά batch</span><input class="input" name="batch_max" value="<?= (int) $app['batch_max'] ?>" inputmode="numeric"></label>
+      <label class="f"><span>Γρήγορη επιλογή παραγγελιών</span><span class="unit-in"><input class="input" type="number" min="0" max="500" name="quick_select" value="<?= (int) $app['quick_select'] ?>" inputmode="numeric"><em>παραγγελίες</em></span>
+        <small class="f-sub">Κουμπί «Πρώτες N» στις Παραγγελίες: τσεκάρει τις πρώτες N της λίστας (με τη σειρά και τα φίλτρα που φαίνονται) για νέο batch. 0 = χωρίς κουμπί.</small></label>
     </div>
     <div class="fgrid" style="margin-top:12px">
       <label class="f toggle"><input type="checkbox" name="pick_multi" value="1" <?= $chk($app['pick_multi']) ?>><span><b>Πολλοί picker στο ίδιο batch</b><small>Δύο ή περισσότεροι μαζεύουν ταυτόχρονα το ίδιο picking και βλέπουν ζωντανά ο ένας τις κινήσεις του άλλου. Αλλιώς το batch κλειδώνει σε όποιον το ξεκίνησε (ελευθερώνεται μετά από <?= \App\Services\Picking::LOCK_MINUTES ?>′ αδράνειας ή με «Ανάληψη»).</small></span></label>

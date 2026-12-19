@@ -41,7 +41,7 @@ final class SettingsController
             'title' => 'Ρυθμίσεις', 'nav' => 'settings', 'v' => $v,
             'mode' => App::config('soft1.mode'), 'hasPassword' => (bool) (Settings::get('soft1.password_enc') ?: App::config('soft1.password')),
             'exec' => (array) App::config('soft1.execute'), 'app' => [
-                'batch_max' => (int) App::config('app.batch_max', 30), 'require_check' => (bool) App::config('app.require_check', false),
+                'batch_max' => (int) App::config('app.batch_max', 30), 'quick_select' => (int) App::config('app.quick_select', 0), 'require_check' => (bool) App::config('app.require_check', false),
                 'pick_multi' => (bool) App::config('app.pick_multi', false), 'stock_hold' => (bool) App::config('app.stock_hold', true),
                 'sync_seconds' => (int) App::config('app.sync_seconds', 60),
                 'late_days' => \App\Controllers\OrdersController::lateDays(),
@@ -298,6 +298,7 @@ final class SettingsController
         }
         \App\Carriers\Carriers::save($carriers);
         Settings::set('app.batch_max', max(1, min(200, (int) input('batch_max', 30))));
+        Settings::set('app.quick_select', max(0, min(500, (int) input('quick_select', 0))));
         Settings::set('app.require_check', (bool) input('require_check'));
         Settings::set('app.pick_multi', (bool) input('pick_multi'));
         Settings::set('app.stock_hold', (bool) input('stock_hold'));
