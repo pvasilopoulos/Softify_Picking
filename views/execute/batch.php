@@ -4,6 +4,7 @@ use App\Core\App;
 use App\Services\Execute;
 
 $cfg = Carriers::config();
+$M = \App\Services\ItemFields::money();
 $data = [];
 $pieces = 0.0;
 foreach ($orders as $o) {
@@ -16,17 +17,17 @@ foreach ($orders as $o) {
         'customer' => $o['customer_name'], 'zip' => $o['ship_zip'], 'cityName' => $o['ship_city'], 'city' => trim($o['ship_zip'] . ' ' . $o['ship_city']),
         'address' => $o['ship_address'], 'phone' => $o['phone'], 'email' => $o['email'],
         'courier' => $o['courier_name'], 'payment' => $o['payment_name'], 'comments' => $o['comments'], 'priority' => (int) $o['priority'],
-        'total' => round(array_sum(array_map(static fn($l) => (float) $l['lineval'], $ls)), 2),
+        'total' => $M ? round(array_sum(array_map(static fn($l) => (float) $l['lineval'], $ls)), 2) : null,
         'job' => $jobs[$o['findoc']] ?? null,
         'carrier' => $cc, 'carrierName' => $cc ? Carriers::name($cc) : null, 'carrierMode' => $cc ? $cfg[$cc]['mode'] : null, 'carrierOverride' => !empty($o['carrier']) && !$v,
         'voucher' => $o['voucher'], 'vsrc' => $v['source'] ?? null, 'vparcels' => $v ? (int) $v['parcels'] : null, 'vweight' => $v['weight'] ?? null,
-        'cod' => (float) $o['cod_amount'], 'locker' => $o['locker_id'], 'parcels' => max(1, (int) ($o['parcels'] ?? 1)),
+        'cod' => $M ? (float) $o['cod_amount'] : ((float) $o['cod_amount'] > 0 ? 1 : 0), 'locker' => $o['locker_id'], 'parcels' => max(1, (int) ($o['parcels'] ?? 1)),
         'history' => $history[(string) $o['findoc']] ?? [],
-        'lines' => array_map(static function ($l) use ($o, &$pieces) {
+        'lines' => array_map(static function ($l) use ($o, &$pieces, $M) {
             $q = Execute::qty($o, $l);
             $pieces += $q;
             return ['name' => $l['item_name'], 'code' => $l['item_code'], 'barcode' => $l['barcode'], 'color' => $l['color'], 'size' => $l['size'],
-                'var' => trim(($l['color'] ?? '') . ' · ' . ($l['size'] ?? ''), ' ·'), 'img' => \App\Services\ItemImages::url($l), 'price' => (float) $l['price'],
+                'var' => trim(($l['color'] ?? '') . ' · ' . ($l['size'] ?? ''), ' ·'), 'img' => \App\Services\ItemImages::url($l), 'price' => $M ? (float) $l['price'] : null,
                 'bin' => $l['bin'], 'qty' => $q, 'alloc' => (float) $l['qty_alloc'], 'checked' => (float) $l['qty_checked'], 'short' => (float) $l['qty_short']];
         }, $ls),
     ];
@@ -37,6 +38,7 @@ $js = [
     'auto' => ['voucher' => (bool) App::config('app.voucher_on_execute', true), 'label' => in_array($printAfter, ['label', 'both'], true),
         'slip' => in_array($printAfter, ['slip', 'both'], true), 'doc' => (bool) App::config('app.print_doc', false)],
     'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open',
+    'fields' => \App\Services\ItemFields::forJs('execute'),
 ];
 ?>
 <div class="topbar">

@@ -681,6 +681,27 @@ try {
     Auth::setPref('orders.columns', null);
     check('Επαναφορά στηλών στην προεπιλογή', $OC::visibleColumns() === $def && $OC::visibleColumns('lines') === array_keys(array_filter($OC::LINE_COLUMNS, static fn($c) => $c[1])));
 
+    // Εμφάνιση ειδών (εταιρεία) και δικαίωμα ποσών (ρόλος / χρήστης)
+    $IFc = \App\Services\ItemFields::class;
+    $n = $IFc::normalize(['matrix' => ['picking' => ['color'], 'slips' => ['price', 'bogus']], 'img' => ['picking' => 'xx', 'execute' => 'l']]);
+    check('Εμφάνιση ειδών: προεπιλογή όλα, άγνωστα αγνοούνται, περιγραφή ή κωδικός πάντα ορατά', $IFc::defaults()['matrix']['orders'] === $IFc::MODULES['orders'][2]
+        && $n['matrix']['picking'] === ['name', 'color'] && $n['matrix']['slips'] === ['name', 'price'] && $n['img'] === ['picking' => 'm', 'execute' => 'l'], json_encode($n));
+    \App\Core\Settings::set('app.item_fields', $IFc::fromInput(['if' => ['orders' => ['name', 'sku', 'color', 'size']], 'if_img' => []]));
+    $IFc::reset();
+    check('Εμφάνιση ειδών: η εταιρεία περιορίζει τις στήλες των χρηστών', !$IFc::show('orders', 'image') && $IFc::show('orders', 'sku') && $IFc::variant('orders', ['color' => 'Μαύρο', 'size' => 'M']) === 'Μαύρο · M'
+        && !in_array('image', $OC::visibleColumns('lines'), true) && !array_key_exists('items', $OC::allowedColumns()) && str_contains($IFc::hiddenClasses('orders'), 'hcol-barcode'));
+    \App\Core\Settings::set('app.item_fields', null);
+    $IFc::reset();
+    $pr = $d->one("SELECT perms FROM roles WHERE tenant_id = {T} AND code = 'picker'");
+    $m1 = $IFc::money();
+    $d->update('users', ['perms' => json_encode(['prices.view' => false])], 'id = ?', [$_SESSION['uid']]);
+    (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
+    $m2 = $IFc::money();
+    $noMoneyCols = !array_key_exists('value', $OC::allowedColumns()) && !in_array('price', $OC::visibleColumns('lines'), true) && !$IFc::show('orders', 'price') && $IFc::show('slips', 'price');
+    $d->update('users', ['perms' => null], 'id = ?', [$_SESSION['uid']]);
+    (new ReflectionClass(Auth::class))->setStaticPropertyValue('user', null);
+    check('Ποσά: ο ρόλος τα βλέπει, εξαίρεση χρήστη τα κρύβει παντού εκτός από τα δελτία', in_array('prices.view', (array) json_decode((string) $pr['perms'], true), true) && $m1 && !$m2 && $noMoneyCols && $IFc::money());
+
     echo "▶ Ρόλοι, συνδέσεις, άδεια, audit\n";
     $pk = $d->one("SELECT * FROM users WHERE tenant_id = {T} AND username = 'picker1'");
     check('Ρόλοι στη βάση (προεπιλεγμένοι)', count(Auth::roles()) === 4 && Auth::roles()['admin'][2] === true);

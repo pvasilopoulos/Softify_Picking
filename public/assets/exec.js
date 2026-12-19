@@ -7,6 +7,9 @@
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var money = function (n) { return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' €'; };
+  // Ορατά στοιχεία ειδών και ποσά (Ρυθμίσεις → Εμφάνιση ειδών)
+  var IF = B.fields || {}, sh = function (k) { return IF[k] !== false; }, M = IF.money !== false;
+  (function () { var c = document.querySelector('#current'), w = c && c.closest('.content'); if (w) { w.classList.add('ximg-' + (IF.img_size || 'm')); } })();
   var csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
   var post = function (url, body) {
     return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch', 'Accept': 'application/json' }, body: body || '' })
@@ -54,6 +57,7 @@
   // Μικρογραφίες ειδών στην κάρτα της παραγγελίας (έως 4, +N)
   var qthumbs = function (o) {
     var seen = {}, imgs = [];
+    if (!sh('image')) { return ''; }
     (o.lines || []).forEach(function (l) { if (l.img && !seen[l.img]) { seen[l.img] = 1; imgs.push(l); } });
     if (!imgs.length) { return ''; }
     var more = imgs.length - 4;
@@ -91,12 +95,12 @@
       var sub = o.error ? '<span class="e">⚠ ' + esc(o.error) + '</span>' : esc(o.customer);
       var pc = checkPct(o);
       return '<div class="qitem' + cls + '" data-i="' + i + '"><span class="tote">' + (isDone(o) ? '✓' : o.tote) + '</span>' +
-        '<div class="qi"><div class="qrow"><b>' + esc(o.fincode) + (o.priority ? ' <span class="prio" title="Επείγουσα">●</span>' : '') + '</b><span class="qmeta">' + pieces(o) + ' τεμ. · ' + money(o.total || 0) + '</span></div>' +
+        '<div class="qi"><div class="qrow"><b>' + esc(o.fincode) + (o.priority ? ' <span class="prio" title="Επείγουσα">●</span>' : '') + '</b><span class="qmeta">' + pieces(o) + ' τεμ.' + (M ? ' · ' + money(o.total || 0) : '') + '</span></div>' +
         '<small>' + sub + '</small>' +
         qthumbs(o) +
         (pc > 0 && pc < 100 && !isDone(o) ? '<div class="qprog" title="Έλεγχος με scan"><i style="width:' + pc + '%"></i></div>' : '') +
         '<div class="qchips">' + (c ? '<i style="--c:' + c.color + '">' + esc(c.name) + '</i>' : '') +
-          (o.cod > 0 ? '<i class="warn" title="Αντικαταβολή">💶 ' + money(o.cod) + '</i>' : '') +
+          (o.cod > 0 ? '<i class="warn" title="Αντικαταβολή">💶 ' + (M ? money(o.cod) : 'Αντικ.') + '</i>' : '') +
           (o.voucher ? '<i class="ok" title="' + esc(o.voucher) + '">🎫 ' + esc(String(o.voucher).slice(-6)) + '</i>' : '') + (executed(o) ? '<i class="ok">⇄ ' + esc(o.doc) + '</i>' : o.packed ? '<i class="info">📦</i>' : '') +
           (blocked(o) ? '<i class="bad">🔒</i>' : '') + '</div></div></div>';
     }).join('') || '<div class="qempty">Καμία παραγγελία σε αυτή την προβολή.</div>';
@@ -155,9 +159,12 @@
       var chk = l.qty > 0 && !locked ? '<small class="chk' + (l.checked >= l.qty ? ' full' : '') + '">' + (l.checked >= l.qty ? '✓ ελέγχθηκε' : 'έλεγχος ' + l.checked + '/' + l.qty) + '</small>' : '';
       var warn = l.short > 0 ? '<small class="w">έλλειψη ' + l.short + '</small>' : (short && !locked ? '<small class="b">' + (B.strict ? '🔒 δεσμευμένο σε άλλη' : 'λείπει απόθεμα') + '</small>' : '');
       return '<div class="xline' + (l.qty > 0 && l.checked >= l.qty ? ' ok' : '') + (l.qty <= 0 ? ' zero' : '') + '">' +
-        '<span class="thumb">' + esc((l.size || '•').slice(0, 3)) + (l.img ? '<img src="' + esc(l.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
-        '<div class="xl"><b>' + esc(l.name) + '</b><small>' + esc(l['var']) + (l.code ? ' · <span class="sku-t">SKU ' + esc(l.code) + '</span>' : '') + (l.barcode && l.barcode !== l.code ? ' · <span class="mono">' + esc(l.barcode) + '</span>' : '') + '</small>' +
-          (l.bin ? '<span class="bin">' + esc(l.bin) + '</span>' : '') + '</div>' +
+        '<span class="thumb">' + esc(((sh('size') && l.size) || '•').slice(0, 3)) + (l.img && sh('image') ? '<img src="' + esc(l.img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>' +
+        '<div class="xl"><b>' + esc(sh('name') ? l.name : (l.code || l.name)) + '</b><small>' +
+          [esc([sh('color') ? l.color : '', sh('size') ? l.size : ''].filter(Boolean).join(' · ')),
+           l.code && sh('sku') && sh('name') ? '<span class="sku-t">SKU ' + esc(l.code) + '</span>' : '',
+           l.barcode && l.barcode !== l.code && sh('barcode') ? '<span class="mono">' + esc(l.barcode) + '</span>' : ''].filter(Boolean).join(' · ') + '</small>' +
+          (l.bin && sh('bin') ? '<span class="bin">' + esc(l.bin) + '</span>' : '') + '</div>' +
         '<div class="xq"><b>×' + l.qty + '</b>' + chk + warn + '</div></div>';
     }).join('');
   };
@@ -176,7 +183,7 @@
       '<label class="xcarrier-pick' + (lockC ? ' locked' : '') + '"><span>' + (lockC ? '🔒 Ο μεταφορέας κλείδωσε με το voucher' : 'Αλλαγή μεταφορέα') + '</span>' +
       '<select class="select" data-carrier' + (lockC ? ' disabled title="Ακυρώστε πρώτα το voucher για αλλαγή μεταφορέα"' : '') + ' aria-label="Αλλαγή μεταφορέα">' + opts + '</select></label>';
     var tags = [];
-    if (o.cod > 0) { tags.push('<span class="badge warn">💶 Αντικαταβολή ' + money(o.cod) + '</span>'); }
+    if (o.cod > 0) { tags.push('<span class="badge warn">💶 Αντικαταβολή' + (M ? ' ' + money(o.cod) : '') + '</span>'); }
     if (o.locker) { tags.push('<span class="badge">📍 Locker ' + esc(o.locker) + '</span>'); }
     if (tags.length) { h += '<div class="xtags">' + tags.join('') + '</div>'; }
     if (o.voucher) {
@@ -252,7 +259,7 @@
     }
     card.innerHTML =
       '<div class="xtop"><span class="big-tote">' + o.tote + '</span><div class="xtt"><h2>' + esc(o.fincode) + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
-        '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + ' · <b>' + money(o.total) + '</b> · ' + pieces(o) + ' τεμ.</div>' +
+        '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + (M ? ' · <b>' + money(o.total) + '</b>' : '') + ' · ' + pieces(o) + ' τεμ.</div>' +
         (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') + '</div>' +
         '<div class="xst"><span class="xstatus ' + status[0] + '">' + status[1] + '</span>' +
         (o.status !== 'open' && !o.packed && !executed(o) ? '<button class="btn ghost sm xunb" data-unbatch title="Η παραγγελία βγαίνει από το batch και επιστρέφει στις εκκρεμείς">↩ Αποδέσμευση ' + KB.kbd('unbatch') + '</button>' : '') + '</div></div>' +

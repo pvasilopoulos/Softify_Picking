@@ -197,6 +197,10 @@ final class Schema
                 // Συγχρονισμός: αποτύπωμα παραγγελίας, ώστε να γράφονται μόνο όσες άλλαξαν στο SoftOne
                 'ALTER TABLE orders ADD COLUMN sync_hash VARCHAR(40) NULL',
             ],
+            21 => [
+                // Νέο δικαίωμα «Προβολή ποσών»: δίνεται σε όλους τους υπάρχοντες ρόλους, ώστε να μην αλλάξει τίποτα μέχρι να το ρυθμίσετε
+                [self::class, 'grantPricesView'],
+            ],
         ];
     }
 
@@ -240,6 +244,19 @@ final class Schema
      * Migration 16: στήλη tenant_id σε κάθε πίνακα πελάτη (υπάρχοντα δεδομένα → tenant 1) και μοναδικότητα ανά tenant.
      * Ο tenant 1 γίνεται ο super admin tenant (διαχείριση tenants και έκδοση αδειών).
      */
+    /** Migration 21: prices.view σε κάθε υπάρχοντα ρόλο (όλων των tenants). */
+    public static function grantPricesView(Db $db): void
+    {
+        foreach ($db->pdo->query('SELECT tenant_id, code, perms FROM roles')->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $p = json_decode((string) $r['perms'], true);
+            if (!is_array($p) || in_array('*', $p, true) || in_array('prices.view', $p, true)) {
+                continue;
+            }
+            $p[] = 'prices.view';
+            $db->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = ? AND code = ?')->execute([json_encode(array_values($p)), $r['tenant_id'], $r['code']]);
+        }
+    }
+
     public static function tenantize(Db $db): void
     {
         // πίνακας => [αλλαγή ορισμού στήλης (SQLite), νέο κλειδί]

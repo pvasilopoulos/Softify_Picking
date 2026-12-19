@@ -1,4 +1,5 @@
 <?php
+$M = \App\Services\ItemFields::money();
 $st = ['open' => ['', 'Εκκρεμεί'], 'batched' => !empty($o['packed_at']) ? ['info', 'Συσκευάστηκε · αναμένει SoftOne'] : ['brand', 'Σε picking'], 'executed' => ['ok', 'Εκτελέστηκε'], 'closed' => ['', 'Έκλεισε στο SoftOne']][$o['status']] ?? ['', $o['status']];
 $subtotal = array_sum(array_map(static fn($l) => (float) $l['lineval'], $lines));
 // Τελικό ποσό από το SoftOne (περιλαμβάνει μεταφορικά / επιβάρυνση αντικαταβολής)· αλλιώς το άθροισμα των ειδών
@@ -45,9 +46,9 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
     </div>
     <div class="od-sub"><b<?= cp_attr($o['customer_name'], 'Πελάτης') ?>><?= e($o['customer_name'] ?: '—') ?></b><span class="sep">·</span><?= carrier_tag($o) ?><?php if ($o['ship_city']): ?><span class="sep">·</span><span class="muted"><?= e($o['ship_city']) ?></span><?php endif; ?></div>
   <div class="od-stats">
-      <div><small>Τελικό ποσό</small><b class="num"><?= money($total) ?></b><?php if (abs($extra) >= 0.01): ?><em>είδη <?= money($subtotal) ?></em><?php endif; ?></div>
+      <?php if ($M): ?><div><small>Τελικό ποσό</small><b class="num"><?= money($total) ?></b><?php if (abs($extra) >= 0.01): ?><em>είδη <?= money($subtotal) ?></em><?php endif; ?></div><?php endif; ?>
       <div><small>Τεμάχια</small><b class="num"><?= qty($pcs) ?></b><em><?= count($lines) ?> γραμμ<?= count($lines) === 1 ? 'ή' : 'ές' ?></em></div>
-      <div class="<?= $cod > 0 ? 'od-cod' : '' ?>"><small>Αντικαταβολή</small><b class="num"><?= $cod > 0 ? money($cod) : '—' ?></b><em><?= $cod > 0 ? 'είσπραξη από courier' : 'προπληρωμένη' ?></em></div>
+      <div class="<?= $cod > 0 ? 'od-cod' : '' ?>"><small>Αντικαταβολή</small><b class="num"><?= $cod > 0 ? ($M ? money($cod) : 'Ναι') : '—' ?></b><em><?= $cod > 0 ? 'είσπραξη από courier' : 'προπληρωμένη' ?></em></div>
     </div>
   <?php if ($nShort && $o['status'] === 'open'): ?>
       <div class="od-alert"><?= icon('alert', 15) ?> <span><b><?= $nShort ?></b> από <?= count($lines) ?> γραμμές δεν καλύπτονται πλήρως από το απόθεμα<?= $takers ? ' — υπάρχει απόθεμα, αλλά έχει δοθεί σε παραγγελίες που προηγούνται στη σειρά FIFO' : '' ?>.</span></div>
@@ -60,14 +61,14 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
     <button type="button" data-od-tab="erp" role="tab"><?= icon('database', 14) ?> Πληρωμή &amp; SoftOne</button>
   </nav>
   <div class="od-pane on" data-od-pane="items">
-  <?php $LC = \App\Controllers\OrdersController::LINE_COLUMNS; $lc = \App\Controllers\OrdersController::visibleColumns('lines'); ?>
-  <div class="lines-h od-lines-h"><b>Είδη</b><span class="muted num"><?= count($lines) ?> γραμμές · <?= qty($pcs) ?> τεμ.</span><div class="grow"></div><?= column_picker('lines', $LC, $lc, ['Περιγραφή', 'Ποσότητα']) ?></div>
-  <div class="lines od-lines <?= hidden_col_classes($LC, $lc) ?>" data-cols-table="lines">
+  <?php $LC = \App\Controllers\OrdersController::LINE_COLUMNS; $LA = \App\Controllers\OrdersController::allowedColumns('lines'); $lc = \App\Controllers\OrdersController::visibleColumns('lines'); $showName = \App\Services\ItemFields::show('orders', 'name'); ?>
+  <div class="lines-h od-lines-h"><b>Είδη</b><span class="muted num"><?= count($lines) ?> γραμμές · <?= qty($pcs) ?> τεμ.</span><div class="grow"></div><?= column_picker('lines', $LA, $lc, $showName ? ['Περιγραφή', 'Ποσότητα'] : ['Ποσότητα']) ?></div>
+  <div class="lines od-lines <?= hidden_col_classes($LC, $lc) ?> <?= \App\Services\ItemFields::hiddenClasses('orders') ?>" data-cols-table="lines">
   <?php foreach ($lines as $l): $short = (float) $l['qty_alloc'] < (float) $l['qty_open']; $stock = (float) ($l['stock'] ?? 0); ?>
     <div class="line <?= $short && $o['status'] === 'open' ? 'is-short' : '' ?>">
       <span class="thumb c-image"><?php if ($iu = \App\Services\ItemImages::url($l)): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?><?= icon('box', 18) ?></span>
       <div class="line-main">
-        <b<?= cp_attr($l['item_name'], 'Περιγραφή') ?>><?= e($l['item_name']) ?></b>
+        <b<?= cp_attr($showName ? $l['item_name'] : $l['item_code'], $showName ? 'Περιγραφή' : 'SKU') ?>><?= e($showName ? $l['item_name'] : $l['item_code']) ?></b>
         <span class="line-meta">
           <?php if ($l['color']): ?><span class="c-color"><?= e($l['color']) ?></span><?php endif; ?>
           <?php if ($l['size']): ?><span class="c-size chip-s"><?= e($l['size']) ?></span><?php endif; ?>
@@ -82,8 +83,8 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
       </div>
       <div class="line-qty">
         <span class="od-qty num">×<?= qty($l['qty_open']) ?></span>
-        <small class="c-price num"><?= money($l['price']) ?> / τεμ.</small>
-        <small class="c-value num">αξία <b><?= money($l['lineval']) ?></b></small>
+        <?php if ($M): ?><small class="c-price num"><?= money($l['price']) ?> / τεμ.</small>
+        <small class="c-value num">αξία <b><?= money($l['lineval']) ?></b></small><?php endif; ?>
         <?php if ($o['status'] === 'open' && $short && $stock > 0):
             $tk = $takers[(int) $l['mtrl']] ?? [];
             $tip = 'Απόθεμα αποθήκης ' . qty($stock) . ' — ' . ($tk ? 'δεσμευμένο σε παραγγελίες που προηγούνται (FIFO / σε picking): ' . implode(', ', array_slice($tk, 0, 8)) . (count($tk) > 8 ? ' +' . (count($tk) - 8) : '') : 'δεν φτάνει για αυτή την παραγγελία') . '. Καλύπτονται ' . qty($l['qty_alloc']) . ' από ' . qty($l['qty_open']) . '.'; ?>
@@ -147,11 +148,11 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
     <?php if ($o['comments']): ?><div class="od-note"><?= icon('info', 14) ?> <span><?= nl2br(e($o['comments'])) ?></span></div><?php endif; ?>
   </section>
   </div>
-  <footer class="od-total">
+  <?php if ($M): ?><footer class="od-total">
     <div class="odt-row"><span>Υποσύνολο ειδών <em class="num">(<?= qty($pcs) ?> τεμ.)</em></span><b class="num"><?= money($subtotal) ?></b></div>
     <?php if ($extra >= 0.01): ?><div class="odt-row" title="Διαφορά τελικού ποσού SoftOne από το άθροισμα των ειδών"><span>Μεταφορικά & επιβαρύνσεις<?= $cod > 0 ? ' (αντικαταβολή)' : '' ?></span><b class="num">+<?= money($extra) ?></b></div><?php endif; ?>
     <?php if ($extra <= -0.01): ?><div class="odt-row" title="Διαφορά τελικού ποσού SoftOne από το άθροισμα των ειδών"><span>Έκπτωση</span><b class="num">−<?= money(-$extra) ?></b></div><?php endif; ?>
     <div class="odt-row odt-final"><span>Τελικό ποσό</span><b class="num"><?= money($total) ?></b></div>
     <?php if ($cod > 0): ?><div class="odt-row odt-cod"><span><?= icon('truck', 13) ?> Είσπραξη αντικαταβολής</span><b class="num"><?= money($cod) ?></b></div><?php endif; ?>
-  </footer>
+  </footer><?php endif; ?>
 </div>

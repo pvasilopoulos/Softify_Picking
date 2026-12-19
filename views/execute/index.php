@@ -50,7 +50,7 @@ $ctag = static fn(string $c): string => $c === '' ? '<span class="ctag none"><i>
       <small>Vouchers ανά μεταφορέα</small>
       <div class="xday-carriers">
         <?php foreach ($day['carriers'] as $c): ?>
-          <span class="xdc"><?= $ctag((string) $c['carrier']) ?><b class="num"><?= (int) $c['n'] ?></b><?php if ((int) $c['test']): ?><em title="Δοκιμαστικά vouchers">test <?= (int) $c['test'] ?></em><?php endif; ?><?php if ((float) $c['cod'] > 0): ?><em title="Αντικαταβολές"><?= money($c['cod']) ?></em><?php endif; ?></span>
+          <span class="xdc"><?= $ctag((string) $c['carrier']) ?><b class="num"><?= (int) $c['n'] ?></b><?php if ((int) $c['test']): ?><em title="Δοκιμαστικά vouchers">test <?= (int) $c['test'] ?></em><?php endif; ?><?php if ((float) $c['cod'] > 0 && \App\Services\ItemFields::money()): ?><em title="Αντικαταβολές"><?= money($c['cod']) ?></em><?php endif; ?></span>
         <?php endforeach; ?>
         <?php if (!$day['carriers']): ?><span class="muted">Κανένα voucher ακόμη σήμερα.</span><?php endif; ?>
       </div>

@@ -4,7 +4,16 @@ $rule = $plan['rule'];
 $orderLabel = \App\Services\Fifo::ORDERS[$rule['order']];
 $avLabel = ['full' => ['ok', 'Πλήρης'], 'partial' => ['warn', 'Μερική'], 'none' => ['bad', 'Καμία']];
 $pc = static fn($a, $b) => $b > 0 ? (int) round(100 * $a / $b) : 0;
-$vr = static fn($i) => trim(($i['color'] ?? '') . ' · ' . ($i['size'] ?? ''), ' ·');
+$vr = static fn($i) => \App\Services\ItemFields::variant('stock', $i);
+$IF = static fn(string $k) => \App\Services\ItemFields::show('stock', $k);
+$M = \App\Services\ItemFields::money();
+// Κελί είδους σύμφωνα με τις Ρυθμίσεις → Εμφάνιση ειδών
+$itemCell = static function (array $i, string $extra = '') use ($IF, $vr): string {
+    $iu = $IF('image') ? \App\Services\ItemImages::url($i) : null;
+    $ids = ($IF('sku') && $IF('name') ? '<span class="sku-t">SKU ' . e($i['code']) . '</span>' : '') . ($IF('bin') && $i['bin'] ? '<span class="stk-bin mono">' . e($i['bin']) . '</span>' : '') . $extra;
+    return '<div class="stk-item">' . ($IF('image') ? '<span class="mini-th">' . ($iu ? '<img src="' . e($iu) . '" alt="" loading="lazy" onerror="this.remove()">' : '') . '</span>' : '')
+        . '<div><b>' . e($IF('name') ? $i['name'] : $i['code']) . '</b><small class="muted">' . e($vr($i)) . '</small>' . ($ids !== '' ? '<span class="stk-ids">' . $ids . '</span>' : '') . '</div></div>';
+};
 $cov = $pc($kpi['got'], $kpi['need']);
 $tot = max(1, $kpi['orders']);
 ?>
@@ -30,7 +39,7 @@ $tot = max(1, $kpi['orders']);
         </div>
       </div>
       <div class="stk-kpis">
-        <div><small>Έτοιμα για αποστολή</small><b class="num"><?= money($sum['value_full']) ?></b><span><?= qty($sum['pcs_full']) ?> τεμ.</span></div>
+        <div><small>Έτοιμα για αποστολή</small><b class="num"><?= $M ? money($sum['value_full']) : qty($sum['pcs_full']) ?></b><span><?= $M ? qty($sum['pcs_full']) . ' τεμ.' : 'τεμάχια' ?></span></div>
         <div><small>Είδη σε ζήτηση</small><b class="num"><?= $kpi['items'] ?></b><span><?= qty($kpi['need']) ?> τεμ. ζήτηση</span></div>
         <div class="bad"><small>Είδη με έλλειψη</small><b class="num"><?= $kpi['short'] ?></b><span><?= qty($kpi['short_qty']) ?> τεμ. λείπουν</span></div>
         <div><small>Χωρίς απόθεμα</small><b class="num"><?= $kpi['zero'] ?></b><span>είδη με 0 στο SoftOne</span></div>
@@ -67,13 +76,11 @@ $tot = max(1, $kpi['orders']);
       <div class="tbl-wrap"><table class="tbl stock-tbl">
         <thead><tr><th>Είδος</th><th class="r">Απόθεμα</th><th class="r">Διαθέσιμο</th><th class="r">Ζήτηση</th><th>Κάλυψη</th><th class="r">Έλλειψη</th><th>Κατανομή με τη σειρά</th></tr></thead>
         <tbody data-sbody>
-        <?php foreach ($items as $k => $i): $iu = \App\Services\ItemImages::url($i); $cp = $i['need'] > 0 ? min(100, $pc($i['got'], $i['need'])) : 100;
+        <?php foreach ($items as $k => $i): $cp = $i['need'] > 0 ? min(100, $pc($i['got'], $i['need'])) : 100;
           $txt = mb_strtolower(implode(' ', [$i['code'], $i['name'], $i['color'], $i['size'], $i['bin'], $i['barcode'], $i['model'], implode(' ', array_column($i['trace'], 'fincode'))])); ?>
           <tr class="<?= $i['short'] > 0 ? 'short' : '' ?>" data-k="<?= $k ?>" data-t="<?= e($txt) ?>" data-short="<?= (float) $i['short'] ?>" data-need="<?= (float) $i['need'] ?>" data-stock="<?= (float) $i['stock'] ?>"
               data-blocked="<?= (int) $i['blocked'] ?>" data-code="<?= e($i['code']) ?>" data-bin="<?= e((string) $i['bin']) ?>">
-            <td><div class="stk-item"><span class="mini-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span>
-              <div><b><?= e($i['name']) ?></b><small class="muted"><?= e($vr($i)) ?></small>
-                <span class="stk-ids"><span class="sku-t">SKU <?= e($i['code']) ?></span><?= $i['bin'] ? '<span class="stk-bin mono">' . e($i['bin']) . '</span>' : '' ?><?= !$i['known'] ? '<span class="badge warn">χωρίς εγγραφή αποθέματος</span>' : '' ?></span></div></div></td>
+            <td><?= $itemCell($i, !$i['known'] ? '<span class="badge warn">χωρίς εγγραφή αποθέματος</span>' : '') ?></td>
             <td class="r num"><?= qty($i['stock']) ?></td>
             <td class="r num"><?= qty($i['start']) ?><?= $i['start'] < $i['stock'] ? '<small class="muted">−' . qty($i['stock'] - $i['start']) . ' ασφ.</small>' : '' ?></td>
             <td class="r num"><b><?= qty($i['need']) ?></b><small class="muted"><?= count($i['trace']) ?> παρ.</small></td>
@@ -97,19 +104,18 @@ $tot = max(1, $kpi['orders']);
     <div data-spane="restock" <?= $tab === 'restock' ? '' : 'hidden' ?>>
       <div class="stk-intro"><?= icon('zap', 16) ?><span>Τα είδη που λείπουν, ταξινομημένα κατά <b>όφελος</b>: πόσες παραγγελίες γίνονται αμέσως πλήρεις αν έρθει μόνο αυτό το είδος, και πόση αξία αποδεσμεύεται.</span></div>
       <div class="tbl-wrap"><table class="tbl stock-tbl">
-        <thead><tr><th>#</th><th>Είδος</th><th class="r">Απόθεμα</th><th class="r">Ζήτηση</th><th class="r">Χρειάζονται</th><th class="r">Περιμένουν</th><th class="r">Ξεκλειδώνει</th><th class="r">Αξία</th></tr></thead>
+        <thead><tr><th>#</th><th>Είδος</th><th class="r">Απόθεμα</th><th class="r">Ζήτηση</th><th class="r">Χρειάζονται</th><th class="r">Περιμένουν</th><th class="r">Ξεκλειδώνει</th><?php if ($M): ?><th class="r">Αξία</th><?php endif; ?></tr></thead>
         <tbody>
-        <?php foreach ($restock as $n => $i): $iu = \App\Services\ItemImages::url($i); ?>
+        <?php foreach ($restock as $n => $i): ?>
           <tr class="<?= $i['unlock'] ? 'hot' : '' ?>">
             <td class="muted num"><?= $n + 1 ?></td>
-            <td><div class="stk-item"><span class="mini-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span>
-              <div><b><?= e($i['name']) ?></b><small class="muted"><?= e($vr($i)) ?></small><span class="stk-ids"><span class="sku-t">SKU <?= e($i['code']) ?></span><?= $i['bin'] ? '<span class="stk-bin mono">' . e($i['bin']) . '</span>' : '' ?></span></div></div></td>
+            <td><?= $itemCell($i) ?></td>
             <td class="r num"><?= qty($i['stock']) ?></td>
             <td class="r num"><?= qty($i['need']) ?></td>
             <td class="r num"><b class="bad-t">+<?= qty($i['short']) ?></b></td>
             <td class="r num"><a href="/orders?q=<?= rawurlencode((string) $i['code']) ?>"><?= (int) $i['blocked'] ?> παρ.</a></td>
             <td class="r num"><?= $i['unlock'] ? '<span class="badge ok">' . $i['unlock'] . ' πλήρεις</span>' : '<span class="muted">—</span>' ?></td>
-            <td class="r num"><?= $i['unlock_val'] > 0 ? money($i['unlock_val']) : '<span class="muted">—</span>' ?></td></tr>
+            <?php if ($M): ?><td class="r num"><?= $i['unlock_val'] > 0 ? money($i['unlock_val']) : '<span class="muted">—</span>' ?></td><?php endif; ?></tr>
         <?php endforeach; ?>
         </tbody>
       </table></div>
@@ -129,7 +135,7 @@ $tot = max(1, $kpi['orders']);
         </div>
       </div>
       <div class="tbl-wrap"><table class="tbl stock-tbl">
-        <thead><tr><th>#</th><th>Παραγγελία</th><th>Κατάσταση</th><th>Ημερομηνία</th><th>Πελάτης</th><th class="r">Αξία</th><th>Κάλυψη</th><th>Διαθεσιμότητα</th></tr></thead>
+        <thead><tr><th>#</th><th>Παραγγελία</th><th>Κατάσταση</th><th>Ημερομηνία</th><th>Πελάτης</th><?php if ($M): ?><th class="r">Αξία</th><?php endif; ?><th>Κάλυψη</th><th>Διαθεσιμότητα</th></tr></thead>
         <tbody data-obody>
         <?php foreach ($orders as $o): [$c, $l] = $avLabel[$o['av']]; $cp = $o['need'] > 0 ? min(100, $pc($o['got'], $o['need'])) : 0; ?>
           <tr data-av="<?= e($o['av']) ?>" data-st="<?= e($o['status']) ?>" data-t="<?= e(mb_strtolower($o['fincode'] . ' ' . $o['customer_name'])) ?>">
@@ -137,7 +143,7 @@ $tot = max(1, $kpi['orders']);
             <td><a href="/orders?q=<?= rawurlencode((string) $o['fincode']) ?>"><b><?= e($o['fincode']) ?></b></a><?= $o['priority'] ? ' <span class="badge bad">Επείγον</span>' : '' ?><?= (float) $o['cod_amount'] > 0 ? ' <span class="badge">ΑΤ</span>' : '' ?></td>
             <td><?= $o['packed_at'] ? '<span class="badge info">Συσκευάστηκε</span>' : ($o['status'] === 'batched' ? '<span class="badge">Σε batch</span>' : '<span class="muted">Εκκρεμής</span>') ?></td>
             <td class="muted"><?= e(dt($o['trndate'])) ?></td><td><?= e($o['customer_name']) ?></td>
-            <td class="r num"><?= money((float) $o['val']) ?></td>
+            <?php if ($M): ?><td class="r num"><?= money((float) $o['val']) ?></td><?php endif; ?>
             <td class="stk-cov"><i class="rbar <?= $cp >= 100 ? '' : ($cp > 0 ? 'w' : 'z') ?>"><i style="width:<?= $cp ?>%"></i></i><small class="num"><?= qty($o['got']) ?>/<?= qty($o['need']) ?></small></td>
             <td><span class="badge <?= $c ?>"><?= $l ?></span><?= $o['short_items'] ? ' <small class="muted">λείπ' . ($o['short_items'] === 1 ? 'ει 1 είδος' : 'ουν ' . $o['short_items'] . ' είδη') . '</small>' : '' ?><?= $o['released'] ? ' <small class="muted">↩ επέστρεψε το απόθεμα</small>' : '' ?></td></tr>
         <?php endforeach; ?>

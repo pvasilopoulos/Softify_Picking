@@ -120,10 +120,11 @@ window.KB = (function () {
     var sync = function () {
       if (!form) { return; }
       var boxes = $$('input[name="ids[]"]:checked'), n = boxes.length, pcs = 0, val = 0, cod = 0, nc = 0;
-      boxes.forEach(function (c) { var tr = c.closest('tr'); pcs += +tr.dataset.pcs || 0; val += +tr.dataset.val || 0; var k = +tr.dataset.cod || 0; cod += k; if (k > 0) { nc++; } });
+      var noM = false;
+      boxes.forEach(function (c) { var tr = c.closest('tr'); pcs += +tr.dataset.pcs || 0; if (tr.dataset.val === '') { noM = true; } val += +tr.dataset.val || 0; var k = tr.dataset.cod === 'x' ? 1 : (+tr.dataset.cod || 0); cod += k; if (k > 0) { nc++; } });
       form.hidden = n === 0; $('[data-sel-count]', form).textContent = n;
       var sm = $('[data-sel-sum]', form);
-      if (sm) { sm.textContent = n ? '· ' + fmtN(pcs) + ' τεμ. · ' + fmtN(val, 2) + ' €' + (nc ? ' · ' + nc + ' αντικ. ' + fmtN(cod, 2) + ' €' : '') : ''; }
+      if (sm) { sm.textContent = n ? '· ' + fmtN(pcs) + ' τεμ.' + (noM ? '' : ' · ' + fmtN(val, 2) + ' €') + (nc ? ' · ' + nc + ' αντικ.' + (noM ? '' : ' ' + fmtN(cod, 2) + ' €') : '') : ''; }
     };
     document.addEventListener('click', function (e) {
       if (!e.target.closest('[data-sel-full]')) { return; }
@@ -224,9 +225,17 @@ window.KB = (function () {
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function q(n) { return (Math.round(n * 100) / 100).toString().replace('.', ','); }
   function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
-  function vr(x) { return [x.color, x.size].filter(Boolean).join(' · '); }
+  // Ορατά στοιχεία ειδών (Ρυθμίσεις → Εμφάνιση ειδών)
+  var IF = P.fields || {};
+  function sh(k) { return IF[k] !== false; }
+  function vr(x) { return [sh('color') ? x.color : '', sh('size') ? x.size : ''].filter(Boolean).join(' · '); }
+  function nm(x) { return sh('name') ? x.name : (x.code || x.name); }
+  function skuT(x) { return x.code && sh('sku') && sh('name') ? '<span class="sku-t">SKU ' + esc(x.code) + '</span>' : ''; }
+  function sub(x) { return [esc(vr(x)), skuT(x)].filter(Boolean).join(' · '); }
+  function binS(x) { return sh('bin') ? '<span class="rbin mono">' + esc(x.bin || '—') + '</span>' : ''; }
   function left(x) { return Math.max(0, x.qty - x.picked - x.short); }
   var ctx = null;
+  (function () { var pk = document.querySelector('.content.pick'); if (pk) { pk.classList.add('img-' + (IF.img_size || 'm')); if (!sh('bin')) { pk.classList.add('no-bin'); } } })();
   function beep(ok) {
     if (!sound) { if (!ok && navigator.vibrate) { navigator.vibrate([80, 40, 80]); } return; }
     try {
@@ -274,7 +283,7 @@ window.KB = (function () {
     var rem = st.total.qty - st.total.picked - st.total.short;
     return { rate: r, eta: rem > 0 ? rem / r : 0 };
   }
-  function img(x, cls) { return '<span class="mini-th ' + (cls || '') + '" title="' + esc(x.name) + '">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>'; }
+  function img(x, cls) { if (!sh('image')) { return ''; } return '<span class="mini-th ' + (cls || '') + '" title="' + esc(x.name) + '">' + (x.image ? '<img src="' + esc(x.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>'; }
   function kb(a) { return window.KB ? KB.kbd(a) : ''; }
 
   function render() {
@@ -305,9 +314,9 @@ window.KB = (function () {
         if (!words.every(function (w) { return hay.indexOf(w) >= 0; })) { return ''; }
       }
       var p = x.qty ? Math.round(100 * (x.picked + x.short) / x.qty) : 0;
-      return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + (x.short > 0 ? ' has-short' : '') + '" data-i="' + i + '"><span class="rbin mono">' + esc(x.bin || '—') + '</span>' +
+      return '<div class="rstop' + (i === c ? ' on' : '') + (x.done ? ' done' : '') + (x.short > 0 ? ' has-short' : '') + '" data-i="' + i + '">' + binS(x) +
         img(x, 'rthumb') +
-        '<div class="rinfo"><b>' + esc(x.name) + '</b><small>' + esc(vr(x)) + (x.code ? ' · <span class="sku-t">SKU ' + esc(x.code) + '</span>' : '') + '</small>' +
+        '<div class="rinfo"><b>' + esc(nm(x)) + '</b><small>' + sub(x) + '</small>' +
           '<div class="rtotes">' + x.targets.map(function (t) { return '<span class="' + (t.picked + t.short >= t.qty ? 'ok' : '') + '">T' + t.tote + (t.qty > 1 ? '×' + q(t.qty) : '') + '</span>'; }).join('') + '</div></div>' +
         '<span class="rq">' + (x.done ? (x.short > 0 ? '<span class="badge warn">−' + q(x.short) + '</span>' : '<span class="rok">✓</span>') : '<b class="num">' + q(x.picked) + '/' + q(x.qty) + '</b><i class="rbar"><i style="width:' + p + '%"></i></i>') + '</span></div>';
     }).join('') || '<div class="muted slog-empty">Καμία στάση σε αυτή την προβολή.</div>';
@@ -333,12 +342,12 @@ window.KB = (function () {
       $('#currentStop').innerHTML =
         '<div class="pk-stop-h"><span>Στάση <b>' + pos + '</b> από ' + st.stops.length + '</span>' + (sel !== null && sel === c ? '<span class="badge info">επιλεγμένη</span>' : '') + '<div class="grow"></div>' +
           '<span class="muted">' + s.targets.length + ' παραγγελ' + (s.targets.length === 1 ? 'ία' : 'ίες') + '</span></div>' +
-        '<div class="stop-top"><div class="stop-bin"><small>ΘΕΣΗ</small><b class="mono">' + esc(s.bin || '—') + '</b></div>' +
-        (s.image ? '<img class="stop-img" src="' + esc(s.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
-        '<div class="stop-info"><h2>' + esc(s.name) + '</h2><div class="t2">' + esc(vr(s)) + '</div>' +
-        '<div class="stop-ids">' + (s.code ? '<span class="sku-pill" data-copy-sku="' + esc(s.code) + '" title="Κλικ για αντιγραφή"><small>SKU</small><b class="mono">' + esc(s.code) + '</b></span>' : '') +
-          (s.model && s.model !== s.code ? '<span class="sku-pill alt"><small>Μοντέλο</small><b class="mono">' + esc(s.model) + '</b></span>' : '') +
-          (s.barcode ? '<span class="sku-pill alt"><small>Barcode</small><b class="mono">' + esc(s.barcode) + '</b></span>' : '') + '</div></div>' +
+        '<div class="stop-top">' + (sh('bin') ? '<div class="stop-bin"><small>ΘΕΣΗ</small><b class="mono">' + esc(s.bin || '—') + '</b></div>' : '') +
+        (s.image && sh('image') ? '<img class="stop-img" src="' + esc(s.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
+        '<div class="stop-info"><h2>' + esc(nm(s)) + '</h2><div class="t2">' + esc(vr(s)) + '</div>' +
+        '<div class="stop-ids">' + (s.code && sh('sku') && sh('name') ? '<span class="sku-pill" data-copy-sku="' + esc(s.code) + '" title="Κλικ για αντιγραφή"><small>SKU</small><b class="mono">' + esc(s.code) + '</b></span>' : '') +
+          (s.model && s.model !== s.code && sh('model') ? '<span class="sku-pill alt"><small>Μοντέλο</small><b class="mono">' + esc(s.model) + '</b></span>' : '') +
+          (s.barcode && sh('barcode') ? '<span class="sku-pill alt"><small>Barcode</small><b class="mono">' + esc(s.barcode) + '</b></span>' : '') + '</div></div>' +
         '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small>' + (s.picked > 0 ? '<em>' + q(s.picked) + ' μαζεύτηκαν</em>' : '') + '</div></div>' +
         '<div class="pk-put"><small>ΒΑΛΤΕ ΣΤΟ ΤΕΛΑΡΟ</small><div class="totes">' + s.targets.map(function (t, k) {
           var full = t.picked + t.short >= t.qty, first = !full && s.targets.slice(0, k).every(function (x) { return x.picked + x.short >= x.qty; });
@@ -351,8 +360,8 @@ window.KB = (function () {
       var up = upcoming(c, 4);
       $('#upNext').innerHTML = up.length ? up.map(function (j, k) {
         var n = st.stops[j];
-        return '<div class="un-row" data-i="' + j + '"><span class="un-n">' + (k + 1) + '</span><span class="rbin mono">' + esc(n.bin || '—') + '</span>' + img(n, 'rthumb') +
-          '<div class="rinfo"><b>' + esc(n.name) + '</b><small>' + esc(vr(n)) + (n.code ? ' · <span class="sku-t">SKU ' + esc(n.code) + '</span>' : '') + '</small></div><span class="num">' + q(left(n)) + ' τεμ.</span></div>';
+        return '<div class="un-row" data-i="' + j + '"><span class="un-n">' + (k + 1) + '</span>' + binS(n) + img(n, 'rthumb') +
+          '<div class="rinfo"><b>' + esc(nm(n)) + '</b><small>' + sub(n) + '</small></div><span class="num">' + q(left(n)) + ' τεμ.</span></div>';
       }).join('') : '<div class="muted slog-empty">Αυτή είναι η τελευταία στάση.</div>';
     }
     $('#scanLog').innerHTML = hist.length ? hist.map(function (h) {

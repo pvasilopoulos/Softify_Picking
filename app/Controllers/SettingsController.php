@@ -12,7 +12,7 @@ use App\Soft1\HttpClient;
 final class SettingsController
 {
     private const SOFT1 = ['url', 'username', 'appId', 'company', 'branch', 'module', 'refid', 'timeout', 'pending_sql', 'api', 'auth'];
-    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'keys', 'general'];
+    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'keys', 'items', 'general'];
 
     public function index(): string
     {
@@ -50,6 +50,7 @@ final class SettingsController
             'lastSave' => App::db()->one("SELECT e.at, u.name FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
                                           WHERE e.tenant_id = {T} AND e.type IN ('settings_save', 'settings.change') ORDER BY e.id DESC LIMIT 1"),
             'lastSync' => Settings::meta('last_sync'),
+            'itemFields' => \App\Services\ItemFields::config(), 'money' => self::moneyAccess(),
         ]);
     }
 
@@ -248,6 +249,13 @@ final class SettingsController
             Settings::set($k, $v);
         }
         Settings::set('app.print_doc', (bool) input('print_doc'));
+        if (isset($_POST['if_present'])) {
+            Settings::set('app.item_fields', \App\Services\ItemFields::fromInput($_POST));
+            \App\Services\ItemFields::reset();
+        }
+        if (isset($_POST['money_present']) && can('roles.manage')) {
+            self::saveMoneyAccess();
+        }
         Settings::set('soft1.print', ['endpoint' => $ep['print'],
             'form' => mb_substr(trim((string) input('print_form', '')), 0, 60), 'template' => mb_substr(trim((string) input('print_template', '')), 0, 30)]);
         if ($ruleBefore !== \App\Services\Fifo::rule()) {
@@ -261,6 +269,67 @@ final class SettingsController
         }
         flash('success', 'Οι ρυθμίσεις αποθηκεύτηκαν.');
         redirect('/settings?pane=' . $pane . '#' . $pane);
+    }
+
+    /** Ποιοι βλέπουν ποσά: δικαίωμα prices.view στους ρόλους (money_roles[]) και εξαιρέσεις χρηστών (money_users[id] = ''|1|0). */
+    private static function saveMoneyAccess(): void
+    {
+        $db = App::db();
+        $want = array_map('strval', (array) ($_POST['money_roles'] ?? []));
+        foreach (\App\Core\Auth::roles() as $code => [$label, $perms, $system]) {
+            if ($system || in_array('*', $perms, true)) {
+                continue;
+            }
+            $has = in_array('prices.view', $perms, true);
+            $on = in_array((string) $code, $want, true);
+            if ($has === $on) {
+                continue;
+            }
+            $perms = $on ? array_values(array_merge($perms, ['prices.view'])) : array_values(array_diff($perms, ['prices.view']));
+            $db->update('roles', ['perms' => json_encode($perms)], 'code = ?', [$code]);
+            \App\Core\Audit::log('role.update', (string) $code, ['prices.view' => ['from' => $has, 'to' => $on]],
+                ($on ? 'Ο ρόλος «' . $label . '» βλέπει ποσά' : 'Ο ρόλος «' . $label . '» δεν βλέπει ποσά'), 'security', 'users');
+        }
+        \App\Core\Auth::resetRoles();
+        $in = (array) ($_POST['money_users'] ?? []);
+        foreach ($db->all('SELECT id, name, perms FROM users WHERE tenant_id = {T}') as $u) {
+            if (!array_key_exists((string) $u['id'], $in) && !array_key_exists((int) $u['id'], $in)) {
+                continue;
+            }
+            $v = (string) $in[$u['id']];
+            $p = json_decode((string) ($u['perms'] ?? ''), true);
+            $p = is_array($p) ? $p : [];
+            $before = array_key_exists('prices.view', $p) ? ($p['prices.view'] ? '1' : '0') : '';
+            if ($v === $before || !in_array($v, ['', '1', '0'], true)) {
+                continue;
+            }
+            if ($v === '') {
+                unset($p['prices.view']);
+            } else {
+                $p['prices.view'] = $v === '1';
+            }
+            $db->update('users', ['perms' => $p ? json_encode($p) : null], 'id = ?', [(int) $u['id']]);
+            $txt = ['' => 'όπως ο ρόλος', '1' => 'βλέπει ποσά', '0' => 'δεν βλέπει ποσά'];
+            \App\Core\Audit::log('user.update', (string) $u['id'], ['prices.view' => ['from' => $txt[$before], 'to' => $txt[$v]]],
+                'Ποσά για τον χρήστη «' . $u['name'] . '»: ' . $txt[$v], 'security', 'users');
+        }
+    }
+
+    /** Δεδομένα για την ενότητα «Εμφάνιση ειδών». */
+    private static function moneyAccess(): array
+    {
+        $roles = [];
+        foreach (\App\Core\Auth::roles() as $code => [$label, $perms, $system]) {
+            $all = $system || in_array('*', $perms, true);
+            $roles[$code] = ['label' => $label, 'all' => $all, 'on' => $all || in_array('prices.view', $perms, true)];
+        }
+        $users = [];
+        foreach (App::db()->all('SELECT id, username, name, role, perms, active FROM users WHERE tenant_id = {T} ORDER BY active DESC, name') as $u) {
+            $p = json_decode((string) ($u['perms'] ?? ''), true);
+            $ov = is_array($p) && array_key_exists('prices.view', $p) ? ($p['prices.view'] ? '1' : '0') : '';
+            $users[] = $u + ['ov' => $ov, 'all' => $roles[$u['role']]['all'] ?? false, 'role_on' => $roles[$u['role']]['on'] ?? false];
+        }
+        return ['roles' => $roles, 'users' => $users];
     }
 
     private function saveWorkstations(): void
@@ -348,7 +417,8 @@ final class SettingsController
                 WHERE tenant_id = {T} AND at >= ? GROUP BY service ORDER BY COUNT(*) DESC', [$since = date('Y-m-d H:i:s', time() - 86400)]),
             'calls24' => $db->all('SELECT at, ok FROM soft1_log WHERE tenant_id = {T} AND at >= ?', [$since]),
             'host' => (string) parse_url((string) Settings::get('soft1.url'), PHP_URL_HOST),
-            'lastSync' => Settings::meta('last_sync'), 'mode' => App::soft1()->mode(),
+            'lastSync' => Settings::meta('last_sync'),
+            'mode' => App::soft1()->mode(),
             'diag' => \App\Services\SyncRunner::diagnostics(),
         ]);
     }

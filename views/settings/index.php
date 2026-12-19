@@ -15,6 +15,7 @@ $panes = [
     ['carriers', 'truck', 'Μεταφορείς', 'Voucher · API'],
     ['printing', 'printer', 'Εκτυπωτές', 'Σταθμοί εργασίας'],
     ['keys', 'key', 'Συντομεύσεις', 'Πλήκτρα · κανόνες'],
+    ['items', 'eye', 'Εμφάνιση ειδών', 'Στοιχεία ειδών · ποσά'],
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
 ];
 ?>
@@ -425,7 +426,7 @@ $navWarn = array_filter([
         $base = Carriers::CATALOG[$code] ?? [$name, $color];
         $allowed = $custom || $code === 'STORE' ? ['off', 'simple', 'manual'] : array_values(array_diff(array_keys(Carriers::MODES), in_array($code, Carriers::LIVE, true) ? [] : ['live']));
         $api = in_array($cc['mode'], ['test', 'live'], true); ?>
-        <details class="carrier <?= $api ? 'is-api' : '' ?>" data-carrier="<?= e($code) ?>" <?= $cc['mode'] !== 'off' ? 'open' : '' ?>>
+        <details class="carrier <?= $api ? 'is-api' : '' ?>" data-carrier="<?= e($code) ?>">
           <summary>
             <span class="c-logo" style="background:<?= e($color) ?>" data-c-logo><?= e(mb_substr($name, 0, 2)) ?></span>
             <b data-c-name><?= e($name) ?></b>
@@ -635,6 +636,9 @@ $navWarn = array_filter([
   </div>
   <div class="f-hint">Δεσμευμένα από τον browser και καλύτερα να αποφεύγονται: <kbd>Ctrl</kbd>+<kbd>W</kbd>/<kbd>T</kbd>/<kbd>N</kbd>/<kbd>R</kbd>, <kbd>F5</kbd>, <kbd>F11</kbd>, <kbd>Alt</kbd>+<kbd>F4</kbd>. Τα γράμματα ταιριάζουν με τη θέση του πλήκτρου, άρα δουλεύουν και με ελληνικό πληκτρολόγιο. Οι αλλαγές ισχύουν μετά την αποθήκευση.</div>
 </div>
+
+<!-- ============ Εμφάνιση ειδών ============ -->
+<?= partial('settings/_items', ['itemFields' => $itemFields, 'money' => $money]) ?>
 
 <!-- ============ 7. Γενικά ============ -->
 <div class="set-pane" id="pane-general">

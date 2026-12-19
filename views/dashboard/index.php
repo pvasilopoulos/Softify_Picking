@@ -1,6 +1,9 @@
 <?php
 use App\Controllers\DashboardController;
 
+$M = \App\Services\ItemFields::money();
+$IF = static fn(string $k) => \App\Services\ItemFields::show('dashboard', $k);
+
 $hr = (int) date('G');
 $greet = $hr < 12 ? 'Καλημέρα' : ($hr < 18 ? 'Καλό απόγευμα' : 'Καλησπέρα');
 $first = explode(' ', trim((string) (user()['name'] ?? '')))[0] ?? '';
@@ -54,14 +57,14 @@ if ($kpi['urgent']) { $alerts[] = ['info', 'zap', $kpi['urgent'] . ' επείγ�
   <div class="dk">
     <div class="dkc"><small>Εκτελέσεις</small><b class="num"><?= $cur['executed'] ?></b><span><?= $delta($cur['executed'], $prev['executed']) ?> <em>vs <?= e($cmp) ?> (<?= $prev['executed'] ?>)</em></span></div>
     <div class="dkc"><small>Τεμάχια</small><b class="num"><?= qty($cur['pieces']) ?></b><span><?= $delta($cur['pieces'], $prev['pieces']) ?> <em><?= $cur['executed'] ? qty(round($cur['pieces'] / $cur['executed'], 1)) . ' / παραγγελία' : '' ?></em></span></div>
-    <div class="dkc"><small>Αξία εκτελέσεων</small><b class="num"><?= money($cur['value']) ?></b><span><?= $delta($cur['value'], $prev['value']) ?> <em><?= $cur['executed'] ? 'μ.ό. ' . money($cur['value'] / $cur['executed']) : '' ?></em></span></div>
+    <?php if ($M): ?><div class="dkc"><small>Αξία εκτελέσεων</small><b class="num"><?= money($cur['value']) ?></b><span><?= $delta($cur['value'], $prev['value']) ?> <em><?= $cur['executed'] ? 'μ.ό. ' . money($cur['value'] / $cur['executed']) : '' ?></em></span></div><?php endif; ?>
     <div class="dkc"><small>Vouchers</small><b class="num"><?= $cur['vouchers'] ?></b><span><?= $delta($cur['vouchers'], $prev['vouchers']) ?> <em><?= $cur['batches'] ?> νέα batches</em></span></div>
     <div class="dkc"><small>Scans picking</small><b class="num"><?= $cur['scans'] ?></b><span><?php $acc = $cur['scans'] + $cur['scan_err'] ? round(100 * $cur['scans'] / ($cur['scans'] + $cur['scan_err'])) : null; ?><span class="dl <?= $acc !== null && $acc < 95 ? 'down' : 'up' ?>"><?= $acc !== null ? $acc . '% σωστά' : '—' ?></span> <em><?= $cur['scan_err'] ?> λάθη</em></span></div>
     <a class="dkc link" href="/orders?late=1"><small>Καθυστερημένες</small><b class="num <?= $kpi['late'] ? 'bad-t' : '' ?>"><?= $kpi['late'] ?></b><span><em>παλαιότερη <?= e(ago($kpi['oldest'])) ?></em></span></a>
   </div>
 
   <section class="card dpipe">
-    <div class="card-h"><?= icon('activity', 16) ?><div class="h-t"><b>Ροή παραγγελιών</b><small>Πού βρίσκεται τώρα κάθε παραγγελία</small></div><div class="grow"></div><span class="muted">αξία έτοιμων: <b><?= money($kpi['open_value']) ?></b></span></div>
+    <div class="card-h"><?= icon('activity', 16) ?><div class="h-t"><b>Ροή παραγγελιών</b><small>Πού βρίσκεται τώρα κάθε παραγγελία</small></div><div class="grow"></div><?php if ($M): ?><span class="muted">αξία έτοιμων: <b><?= money($kpi['open_value']) ?></b></span><?php endif; ?></div>
     <div class="pipe-bar">
       <?php foreach ([['none', 'bad', 'Χωρίς απόθεμα', '/orders?av=none'], ['partial', 'warn', 'Μερικώς', '/orders?av=partial'], ['full', 'info', 'Έτοιμες', '/orders?av=full'], ['batched', 'brand', 'Σε picking', '/orders?tab=batched'], ['packed', 'violet', 'Συσκευασμένες', '/execute'], ['executed', 'ok', 'Εκτελέστηκαν σήμερα', '/orders?tab=executed']] as [$k, $tone, $l, $href]): if (!$pipe[$k]) { continue; } ?>
         <a class="pseg tone-<?= $tone ?>" href="<?= $href ?>" style="flex:<?= max(1, $pipe[$k]) ?>" title="<?= e($l) ?>: <?= $pipe[$k] ?>"></a>
@@ -126,8 +129,8 @@ if ($kpi['urgent']) { $alerts[] = ['info', 'zap', $kpi['urgent'] . ' επείγ�
       <div class="ditems">
       <?php foreach ($topItems as $it): $iu = \App\Services\ItemImages::url($it); $q = rawurlencode((string) $it['item_code']); ?>
         <a class="ditem" href="/orders?q=<?= $q ?>" title="Παραγγελίες με το είδος <?= e($it['item_code']) ?>">
-          <span class="mini-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span>
-          <span class="di-main"><b><?= e($it['item_name']) ?></b><small class="muted"><?= e(trim($it['color'] . ' · ' . $it['size'], ' ·')) ?> · <span class="sku-t">SKU <?= e($it['item_code']) ?></span></small></span>
+          <?php if ($IF('image')): ?><span class="mini-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span><?php endif; ?>
+          <span class="di-main"><b><?= e($IF('name') ? $it['item_name'] : $it['item_code']) ?></b><small class="muted"><?= implode(' · ', array_filter([e(\App\Services\ItemFields::variant('dashboard', $it)), $IF('sku') && $IF('name') ? '<span class="sku-t">SKU ' . e($it['item_code']) . '</span>' : ''])) ?></small></span>
           <span class="di-q"><span class="di-n num"><?= qty($it['qty']) ?></span><small class="muted">τεμ. · <?= (int) $it['orders'] ?> παρ.</small></span>
         </a>
       <?php endforeach; ?>
@@ -139,8 +142,8 @@ if ($kpi['urgent']) { $alerts[] = ['info', 'zap', $kpi['urgent'] . ' επείγ�
       <div class="ditems">
       <?php foreach ($shortItems as $it): $iu = \App\Services\ItemImages::url($it); $q = rawurlencode((string) $it['item_code']); $sp = (float) $it['qty'] > 0 ? round(100 * (float) $it['short'] / (float) $it['qty']) : 0; ?>
         <a class="ditem" href="/orders?q=<?= $q ?>" title="Παραγγελίες με το είδος <?= e($it['item_code']) ?>">
-          <span class="mini-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span>
-          <span class="di-main"><b><?= e($it['item_name']) ?></b><small class="muted"><?= e(trim($it['color'] . ' · ' . $it['size'], ' ·')) ?> · <span class="sku-t">SKU <?= e($it['item_code']) ?></span></small>
+          <?php if ($IF('image')): ?><span class="mini-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span><?php endif; ?>
+          <span class="di-main"><b><?= e($IF('name') ? $it['item_name'] : $it['item_code']) ?></b><small class="muted"><?= implode(' · ', array_filter([e(\App\Services\ItemFields::variant('dashboard', $it)), $IF('sku') && $IF('name') ? '<span class="sku-t">SKU ' . e($it['item_code']) . '</span>' : ''])) ?></small>
             <i class="rbar short"><i style="width:<?= $sp ?>%"></i></i></span>
           <span class="di-q"><span class="di-n bad-t num">−<?= qty($it['short']) ?></span><small class="muted">από <?= qty($it['qty']) ?> · <?= (int) $it['orders'] ?> παρ.</small></span>
         </a>

@@ -39,6 +39,7 @@ final class Tenant
         License::reset();
         Auth::resetRoles();
         Sessions::reset();
+        \App\Services\ItemFields::reset();
         if ($resetUser) {
             Auth::reset();
         }

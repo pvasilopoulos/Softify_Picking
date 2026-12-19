@@ -2797,3 +2797,82 @@ body.pick-big .rinfo b,body.pick-big .rstop b{font-size:15px}
 @media (max-width:760px){.ac-nav{display:none}.ac-two{grid-template-columns:1fr}.ac-hero{padding:16px}.ac-av{width:52px!important;height:52px!important;font-size:21px!important}
   .ac-foot{flex-direction:column;align-items:stretch}.ac-foot .btn{width:100%;justify-content:center}.ac-pref{flex-direction:column;align-items:stretch}.ac-theme{min-width:0}}
 .ac-morebtn{margin:8px 0 0 10px}
+
+/* ─────────── Ρυθμίσεις → Εμφάνιση ειδών ─────────── */
+.if-card .card-h{flex-wrap:wrap}
+.if-pre{margin-left:auto;display:flex;gap:6px}
+.if-wrap{overflow-x:auto;padding:4px 12px 8px}
+.if-mx{width:100%;border-collapse:separate;border-spacing:0;min-width:720px}
+.if-mx th,.if-mx td{padding:3px;text-align:center;border-bottom:1px solid var(--line)}
+.if-mx tbody tr:last-child th,.if-mx tbody tr:last-child td{border-bottom:0}
+.if-mx thead th{border-bottom:1px solid var(--line);vertical-align:bottom}
+.if-mx tbody th{text-align:left;width:190px}
+.if-mx tbody tr:hover td,.if-mx tbody tr:hover th{background:var(--surface-2)}
+.if-col,.if-row{border:0;background:none;cursor:pointer;color:var(--text);border-radius:8px;font:inherit}
+.if-col{display:flex;flex-direction:column;align-items:center;width:100%;padding:6px 4px;line-height:1.2}
+.if-col b{font-size:12.5px}.if-col small{font-size:11px;color:var(--muted);font-weight:500}
+.if-row{display:flex;align-items:center;gap:8px;padding:7px 8px;font-weight:600;font-size:13px;width:100%;text-align:left}
+.if-row svg{color:var(--muted)}
+.if-col:hover,.if-row:hover{background:var(--brand-soft);color:var(--brand-ink)}
+.if-money{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:var(--warn-soft);color:var(--warn);font-style:normal}
+.if-cell{display:inline-grid;cursor:pointer}
+.if-cell input{position:absolute;opacity:0;pointer-events:none}
+.if-cell span{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;border:1.5px dashed var(--line);color:transparent;transition:background .15s,border-color .15s,transform .1s}
+.if-cell:hover span{border-color:var(--brand-2)}
+.if-cell input:checked+span{background:var(--brand);border:1.5px solid var(--brand);color:#fff}
+.if-cell input:focus-visible+span{outline:2px solid var(--brand);outline-offset:2px}
+.if-cell:active span{transform:scale(.92)}
+.if-cell input.chg+span,.if-cell input.is-changed+span{box-shadow:0 0 0 2px var(--warn-soft)}
+.if-na{color:var(--line);font-weight:700}
+.if-foot{display:flex;flex-direction:column;gap:6px;padding:10px 18px 14px;font-size:12.5px;border-top:1px solid var(--line)}
+.if-warn{display:flex;align-items:center;gap:6px;color:var(--warn);font-weight:600}
+.if-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.if-two>.card{margin:0}
+.if-pvsel{margin-left:auto;width:auto;height:32px}
+.if-pv{display:flex;align-items:center;gap:12px;margin:16px 18px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.if-pv [hidden]{display:none!important}
+.if-pv-img{width:52px;height:52px;border-radius:10px;display:grid;place-items:center;flex:none;background:linear-gradient(135deg,#e9d5ff,#c7d2fe);color:#6d28d9;transition:width .2s,height .2s}
+.if-pv[data-img="s"] .if-pv-img{width:36px;height:36px}.if-pv[data-img="l"] .if-pv-img{width:76px;height:76px}
+.if-pv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.if-pv-main small{color:var(--text-2);font-size:12.5px}
+.if-pv-main small span+span:not([hidden])::before{content:" · "}
+.if-pv-ids{display:flex;flex-wrap:wrap;gap:8px;font-size:11.5px;color:var(--muted)}
+.if-pv-bin{display:inline-flex;align-items:center;gap:3px;font-size:12px;padding:2px 7px;border-radius:6px;background:var(--surface-2)}
+.if-pv-price{font-weight:700;font-size:13px}
+.if-pv-q{color:var(--muted);font-size:12.5px}
+.if-imgs{display:flex;flex-direction:column;gap:8px;padding:0 18px 16px}
+.if-img{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.if-img .seg{display:grid;grid-template-columns:repeat(3,auto)}
+.if-img .seg label{padding:5px 12px;font-size:12.5px}
+.if-roles{display:flex;flex-wrap:wrap;gap:8px;padding:14px 18px 6px}
+.if-role{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px 0 8px;border:1px solid var(--line);border-radius:10px;font-weight:600;font-size:13px;cursor:pointer;user-select:none}
+.if-role input{position:absolute;opacity:0;pointer-events:none}
+.if-role span{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--line);display:grid;place-items:center;color:transparent}
+.if-role:has(input:checked){background:var(--ok-soft);border-color:transparent;color:var(--ok)}
+.if-role:has(input:checked) span{background:var(--ok);border-color:var(--ok);color:#fff}
+.if-role.lock{cursor:default;opacity:.8}
+.if-users{margin:8px 18px 10px;border:1px solid var(--line);border-radius:12px}
+.if-users summary{display:flex;align-items:center;gap:7px;padding:10px 12px;cursor:pointer;font-weight:650;font-size:13px;flex-wrap:wrap}
+.if-users summary small{font-weight:500;color:var(--muted);font-size:12px;flex-basis:100%;padding-left:21px}
+.if-users summary i{font-style:normal;font-size:11px;background:var(--warn-soft);color:var(--warn);border-radius:9px;padding:0 6px}
+.if-users summary i:empty{display:none}
+.if-ulist{max-height:320px;overflow:auto;border-top:1px solid var(--line);padding:4px 6px}
+.if-u{display:flex;align-items:center;gap:10px;padding:6px;border-radius:9px}
+.if-u:hover{background:var(--surface-2)}
+.if-u.off{opacity:.55}
+.if-u .us-av{width:28px;height:28px;font-size:11px}
+.if-u-n{flex:1;min-width:0;display:flex;flex-direction:column}
+.if-u-n small{font-size:11.5px;color:var(--muted)}
+.if-u select{width:auto;height:30px;font-size:12.5px}
+.if-eff{font-size:11.5px;font-weight:650;min-width:66px;text-align:right}
+.if-eff.ok{color:var(--ok)}.if-eff.no{color:var(--bad)}
+@media (max-width:1500px){.if-two{grid-template-columns:1fr}}
+/* Κρυμμένα στοιχεία ειδών (ρύθμιση εταιρείας) */
+.hcol-barcode .c-barcode,.hcol-name .c-name{display:none}
+/* Μέγεθος εικόνας είδους (Ρυθμίσεις → Εμφάνιση ειδών) */
+.pick.img-s .stop-img{width:72px;height:72px}.pick.img-l .stop-img{width:200px;height:200px;border-radius:18px}
+.pick.img-s .rthumb{width:28px!important;height:28px!important}.pick.img-l .rthumb{width:52px!important;height:52px!important}
+@media (max-width:860px){.pick.img-s .stop-img{width:56px;height:56px}.pick.img-l .stop-img{width:128px;height:128px}}
+.ximg-s .xline{grid-template-columns:34px minmax(0,1fr) auto}.ximg-s .xline .thumb{width:34px;height:34px}
+.ximg-l .xline{grid-template-columns:84px minmax(0,1fr) auto}.ximg-l .xline .thumb{width:84px;height:84px;border-radius:14px}
+.ximg-l .xline .thumb img{width:100%;height:100%;object-fit:cover}

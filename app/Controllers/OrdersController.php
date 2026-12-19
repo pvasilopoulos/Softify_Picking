@@ -73,8 +73,31 @@ final class OrdersController
         'image'    => ['Εικόνα', true],
     ];
 
+    /** Στήλες γραμμών → στοιχείο είδους (Ρυθμίσεις → Εμφάνιση ειδών) */
+    private const LINE_FIELD = ['color' => 'color', 'size' => 'size', 'sku' => 'sku', 'model' => 'model', 'bin' => 'bin', 'price' => 'price', 'value' => 'price', 'image' => 'image'];
+
+    /**
+     * Στήλες που επιτρέπεται να επιλέξει ο χρήστης: ό,τι δείχνει η εταιρεία και, για ποσά, μόνο με το δικαίωμα prices.view.
+     * @return array<string, array{0:string,1:bool}>
+     */
+    public static function allowedColumns(string $which = 'orders'): array
+    {
+        $money = \App\Services\ItemFields::money();
+        if ($which === 'lines') {
+            return array_filter(self::LINE_COLUMNS, static fn($c, $k) => !isset(self::LINE_FIELD[$k]) || \App\Services\ItemFields::show('orders', self::LINE_FIELD[$k]), ARRAY_FILTER_USE_BOTH);
+        }
+        $cols = $money ? self::COLUMNS : array_diff_key(self::COLUMNS, ['cod' => 1, 'value' => 1]);
+        return \App\Services\ItemFields::show('orders', 'image') ? $cols : array_diff_key($cols, ['items' => 1]);
+    }
+
     /** @return list<string> ορατές στήλες του τρέχοντος χρήστη ('orders' ή 'lines') */
     public static function visibleColumns(string $which = 'orders'): array
+    {
+        return array_values(array_intersect(self::savedColumns($which), array_keys(self::allowedColumns($which))));
+    }
+
+    /** Επιλογή του χρήστη, χωρίς τον περιορισμό της εταιρείας. @return list<string> */
+    private static function savedColumns(string $which): array
     {
         $all = $which === 'lines' ? self::LINE_COLUMNS : self::COLUMNS;
         $saved = Auth::pref($which === 'lines' ? 'orders.line_columns' : 'orders.columns');
@@ -93,8 +116,10 @@ final class OrdersController
         $which = input('which') === 'lines' ? 'lines' : 'orders';
         $all = $which === 'lines' ? self::LINE_COLUMNS : self::COLUMNS;
         $key = $which === 'lines' ? 'orders.line_columns' : 'orders.columns';
-        $cols = (array) ($_POST['cols'] ?? []);
-        Auth::setPref($key, input('reset') ? null : array_values(array_intersect(array_keys($all), array_map('strval', $cols))));
+        // στήλες που δεν επιτρέπονται τώρα κρατούν την προηγούμενη επιλογή του χρήστη (αν ξαναεπιτραπούν)
+        $blocked = array_diff(array_keys($all), array_keys(self::allowedColumns($which)));
+        $cols = array_merge(array_diff(array_map('strval', (array) ($_POST['cols'] ?? [])), $blocked), array_intersect(self::savedColumns($which), $blocked));
+        Auth::setPref($key, input('reset') ? null : array_values(array_intersect(array_keys($all), $cols)));
         Auth::setPref($key . '_known', input('reset') ? null : array_keys($all));
         if (is_json_request()) {
             json_out(['ok' => true, 'columns' => self::visibleColumns($which)]);
@@ -258,7 +283,7 @@ final class OrdersController
             'cod' => in_array(input('cod'), ['yes', 'no'], true) ? (string) input('cod') : '',
             'prio' => input('prio') === '1' ? '1' : '', 'city' => mb_substr(trim((string) input('city', '')), 0, 60),
             'late' => input('late') === '1' ? '1' : '',
-            'sort' => array_key_exists((string) input('sort'), self::SORTS) ? (string) input('sort') : '',
+            'sort' => array_key_exists((string) input('sort'), self::SORTS) && (\App\Services\ItemFields::money() || !in_array((string) input('sort'), ['value', 'cod'], true)) ? (string) input('sort') : '',
             'dir' => input('dir') === 'desc' ? 'desc' : (input('dir') === 'asc' ? 'asc' : ''),
         ];
     }
