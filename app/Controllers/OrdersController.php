@@ -365,7 +365,7 @@ final class OrdersController
     {
         $db = App::db();
         $o = $db->one('SELECT o.*, b.code AS batch_code FROM orders o LEFT JOIN batches b ON b.tenant_id = {T} AND b.id = o.batch_id WHERE o.tenant_id = {T} AND o.findoc = ?', [(int) $findoc]) ?? abort(404);
-        $lines = $db->all('SELECT l.*, s.qty AS stock FROM order_lines l LEFT JOIN stock s ON s.tenant_id = {T} AND s.mtrl = l.mtrl WHERE l.tenant_id = {T} AND l.findoc = ? ORDER BY l.linenum', [(int) $findoc]);
+        $lines = $db->all('SELECT l.*, s.qty AS stock, s.stores FROM order_lines l LEFT JOIN stock s ON s.tenant_id = {T} AND s.mtrl = l.mtrl WHERE l.tenant_id = {T} AND l.findoc = ? ORDER BY l.linenum', [(int) $findoc]);
         return partial('orders/_panel', ['o' => $o, 'lines' => $lines]);
     }
 

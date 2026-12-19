@@ -3,6 +3,8 @@
 use App\Controllers\IssuesController as IC;
 use App\Services\StockFix as SF;
 
+$ST = \App\Services\Stores::byMtrl(array_column($items, 'mtrl'));   // ενημερωτικό απόθεμα άλλων χώρων
+
 $CST = ['pending' => ['warn', 'Αναμονή έγκρισης'], 'sending' => ['info', 'Αποστολή…'], 'failed' => ['bad', 'Απέτυχε'], 'uncertain' => ['bad', 'Προς έλεγχο'],
     'sent' => ['ok', 'Στάλθηκε'], 'nochange' => ['ok', 'Χωρίς διαφορά'], 'rejected' => ['', 'Απορρίφθηκε']];
 $sgn = static fn(float $v) => ($v > 0 ? '+' : '') . SF::q($v);
@@ -52,7 +54,7 @@ $waiting = array_sum(array_column($items, 'waiting'));
         </div>
         <div class="iss-nums">
           <div><small>Λείπουν</small><b class="num bad-t"><?= $q($i['missing']) ?></b></div>
-          <div><small>Σύστημα</small><b class="num"><?= $i['stock'] === null ? '—' : $q($i['stock']) ?></b></div>
+          <div><small>Σύστημα</small><b class="num"><?= $i['stock'] === null ? '—' : $q($i['stock']) ?></b><?= \App\Services\Stores::chips($ST[$i['mtrl']] ?? null) ?></div>
           <div><small>Περιμένουν</small><b class="num"><?= (int) $i['waiting'] ?></b></div>
         </div>
       </div>

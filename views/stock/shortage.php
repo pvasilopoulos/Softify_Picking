@@ -33,11 +33,12 @@ $last = $history[0] ?? null;
           <span class="grow"></span>
           <span class="sh-tot"><span>Ζητήθηκαν <b class="num"><?= SF::q($t['open']) ?></b></span><span>Μαζεύτηκαν <b class="num ok-t"><?= SF::q($t['picked']) ?></b></span><span>Λείπουν <b class="num <?= $t['short'] > 0 ? 'bad-t' : '' ?>"><?= SF::q($t['short']) ?></b></span></span></div>
         <ul class="sh-lines">
-          <?php foreach ($lines as $l): $miss = (float) $l['qty_short']; $iu = $IF('image') ? \App\Services\ItemImages::url($l) : null; ?>
+          <?php $ST = \App\Services\Stores::byMtrl(array_column($lines, 'mtrl')); foreach ($lines as $l): $miss = (float) $l['qty_short']; $iu = $IF('image') ? \App\Services\ItemImages::url($l) : null; ?>
           <li class="<?= $miss > 0 ? 'is-short' : '' ?>">
             <?php if ($IF('image')): ?><span class="mini-th"><?php if ($iu): ?><img src="<?= e($iu) ?>" alt="" loading="lazy" onerror="this.remove()"><?php endif; ?></span><?php endif; ?>
             <div class="sh-li"><b><?= e($l['item_name'] ?: $l['item_code']) ?></b>
-              <small class="muted"><?= e(trim(implode(' · ', array_filter([$l['color'], $l['size']])))) ?><?= $IF('sku') ? ' · SKU ' . e($l['item_code']) : '' ?><?= $IF('bin') && $l['bin'] ? ' · ' . e($l['bin']) : '' ?></small></div>
+              <small class="muted"><?= e(trim(implode(' · ', array_filter([$l['color'], $l['size']])))) ?><?= $IF('sku') ? ' · SKU ' . e($l['item_code']) : '' ?><?= $IF('bin') && $l['bin'] ? ' · ' . e($l['bin']) : '' ?></small>
+              <?= (float) $l['qty_short'] > 0 ? \App\Services\Stores::chips($ST[(int) $l['mtrl']] ?? null) : '' ?></div>
             <span class="sh-q"><b class="num"><?= SF::q((float) $l['qty_picked']) ?></b><small>/<?= SF::q((float) $l['qty_open']) ?></small></span>
             <?php if ($miss > 0): ?><span class="badge bad">−<?= SF::q($miss) ?></span><?php elseif ((float) $l['qty_picked'] >= (float) $l['qty_open'] && (float) $l['qty_open'] > 0): ?><span class="badge ok">✓</span><?php else: ?><span></span><?php endif; ?>
           </li>

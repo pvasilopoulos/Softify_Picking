@@ -164,7 +164,7 @@ $navWarn = array_filter([
     <details class="callout contract" data-api="custom">
       <summary><b>Συμβόλαιο κλήσεων</b><span class="muted">τι στέλνεται και τι αναμένεται από κάθε υπηρεσία</span></summary>
       κάθε υπηρεσία καλείται με <code>POST {URL}/{διαδρομή}</code> και σώμα JSON που περιέχει πάντα <code>clientID</code>, <code>appId</code>:<br>
-      • <b>Παραγγελίες</b>: <code>{COMPANY, BRANCH}</code> → λίστα <code>[{FINDOC, HEADER:{TRNDATE, CustomerId, CustomerName, CustomerEmail, CarrierId, PaymentDesc, VoucherPieces, TotalAmount…}, DETAILS:[{MTRL, MTRLINES, MtrDim1, MtrDim2, CODE1, MtrlName, COLORCODE, SIZE, QTY1, PRICE, LINEVAL, Ypol1000}]}]</code>. Για voucher χρειάζονται επίσης στο HEADER: <code>CustomerPhone, ShipAddress, ShipCity, ShipZip</code> (και <code>LockerId</code> για locker). Δεκτή και η παλιά μορφή <code>{success, rows:[…]}</code>.<br>
+      • <b>Παραγγελίες</b>: <code>{COMPANY, BRANCH}</code> → λίστα <code>[{FINDOC, HEADER:{TRNDATE, CustomerId, CustomerName, CustomerEmail, CarrierId, PaymentDesc, VoucherPieces, TotalAmount…}, DETAILS:[{MTRL, MTRLINES, MtrDim1, MtrDim2, CODE1, MtrlName, COLORCODE, SIZE, QTY1, PRICE, LINEVAL, Qty1000, Qty2000…}]}]</code> (Qty1000 = απόθεμα κύριου χώρου· οι υπόλοιποι QtyQTY1, PRICE, LINEVAL, Ypol1000}]}]</code>lt;χώροςQTY1, PRICE, LINEVAL, Ypol1000}]}]</code>gt; ενημερωτικά). Για voucher χρειάζονται επίσης στο HEADER: <code>CustomerPhone, ShipAddress, ShipCity, ShipZip</code> (και <code>LockerId</code> για locker). Δεκτή και η παλιά μορφή <code>{success, rows:[…]}</code>.<br>
       • <b>Απόθεμα</b>: <code>{COMPANY}</code> → <code>{success, rows:[{MTRL, STOCK}]}</code>· αν λείπει, χρησιμοποιείται η στήλη STOCK των παραγγελιών<br>
       • <b>Μετασχηματισμός</b>: <code>{OBJECT, FINDOC, data:{SALDOC, ITELINES, MTRDOC}}</code> → <code>{success, id, fincode}</code><br>
       • <b>Εκτύπωση</b>: <code>{OBJECT, KEY, TEMPLATE, FORM}</code> → <code>{success, url}</code> ή <code>{success, pdf: base64}</code><br>
@@ -292,6 +292,24 @@ $navWarn = array_filter([
       <div class="sim-h"><b><?= icon('activity', 15) ?> Προσομοίωση</b><span class="muted">Δείτε το αποτέλεσμα του κανόνα στις τωρινές παραγγελίες πριν τον αποθηκεύσετε.</span><div class="grow"></div>
         <button type="button" class="btn sm" data-rule-sim><?= icon('play', 14) ?> Προσομοίωση</button></div>
       <div class="sim-out" data-rule-out hidden></div>
+    </div>
+  </section>
+  <?php $stMain = \App\Services\Stores::main(); $stNames = \App\Services\Stores::names(); $stCodes = \App\Services\Stores::seen(); ?>
+  <section class="card" id="stores" data-stores>
+    <div class="card-h"><?= icon('database') ?> Χώροι αποθήκης</div>
+    <div class="st-set">
+      <label class="f"><span>Κύριος χώρος (απόθεμα εφαρμογής)</span><span class="unit-in"><em>Qty</em><input class="input mono" name="stock_main" value="<?= e($stMain) ?>" inputmode="numeric" placeholder="1000"></span>
+        <small class="f-sub">Το πεδίο <code>Qty<?= e($stMain) ?></code> στα DETAILS της υπηρεσίας παραγγελιών είναι το απόθεμα για κατανομή, εκτέλεση και ελλείψεις (δεκτό και το παλιό <code>Ypol<?= e($stMain) ?></code>).</small></label>
+      <div class="st-list">
+        <div class="st-list-h"><b>Ενημερωτικοί χώροι</b><small class="muted">Κάθε άλλο <code>Qty&lt;κωδικός&gt;</code> εμφανίζεται δίπλα στο απόθεμα στις παραγγελίες, στην ανάλυση και στις ελλείψεις — δεν μετρά πουθενά.</small></div>
+        <div data-st-rows>
+          <?php foreach ($stCodes as $sc): if ($sc === $stMain) { continue; } ?>
+            <div class="st-row"><span class="mono st-code">Qty<?= e($sc) ?></span><input class="input sm" name="stock_stores[<?= e($sc) ?>]" value="<?= e($stNames[$sc] ?? '') ?>" placeholder="Όνομα, π.χ. Showroom" aria-label="Όνομα χώρου <?= e($sc) ?>"></div>
+          <?php endforeach; ?>
+        </div>
+        <?php if (!$stCodes): ?><div class="muted st-none" data-st-none>Δεν έχουν έρθει ακόμη άλλοι χώροι από το SoftOne· θα εμφανιστούν μετά τον επόμενο συγχρονισμό.</div><?php endif; ?>
+        <div class="st-add"><input class="input sm mono" data-st-code inputmode="numeric" placeholder="κωδικός, π.χ. 2000" aria-label="Κωδικός νέου χώρου"><button type="button" class="btn sm" data-st-add><?= icon('plus', 14) ?> Χώρος</button></div>
+      </div>
     </div>
   </section>
   <section class="card">
@@ -968,6 +986,18 @@ $navWarn = array_filter([
       });
     });
     count();
+  });
+})();
+// Χώροι αποθήκης: προσθήκη ονόματος για κωδικό χώρου
+(function () {
+  var box = document.querySelector('[data-stores]'); if (!box) { return; }
+  box.querySelector('[data-st-add]').addEventListener('click', function () {
+    var inp = box.querySelector('[data-st-code]'), c = inp.value.replace(/\D/g, '');
+    if (!c || box.querySelector('[name="stock_stores[' + c + ']"]')) { inp.focus(); return; }
+    var row = document.createElement('div'); row.className = 'st-row';
+    row.innerHTML = '<span class="mono st-code">Qty' + c + '</span><input class="input sm" name="stock_stores[' + c + ']" placeholder="Όνομα, π.χ. Showroom">';
+    box.querySelector('[data-st-rows]').appendChild(row); var none = box.querySelector('[data-st-none]'); if (none) { none.remove(); }
+    inp.value = ''; row.querySelector('input').focus(); row.dispatchEvent(new Event('change', { bubbles: true }));
   });
 })();
 // Συντομεύσεις: καταγραφή πλήκτρου, επαναφορά, έλεγχος διπλοεγγραφών (μετά το app.js, που ορίζει το KB)

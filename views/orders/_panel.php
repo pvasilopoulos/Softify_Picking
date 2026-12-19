@@ -74,6 +74,7 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
           <?php if ($l['size']): ?><span class="c-size chip-s"><?= e($l['size']) ?></span><?php endif; ?>
           <?php if ($l['category']): ?><span class="c-category"><?= e($l['category']) ?></span><?php endif; ?>
           <?php if ($l['bin']): ?><span class="c-bin"><?= icon('pin', 12) ?><?= e($l['bin']) ?></span><?php endif; ?>
+          <?= \App\Services\Stores::chips(json_decode((string) ($l['stores'] ?? ''), true) ?: null) ?>
         </span>
         <span class="od-codes">
           <span class="c-sku od-code"<?= cp_attr($l['item_code'], 'SKU') ?>><i>SKU</i><?= e($l['item_code']) ?></span>

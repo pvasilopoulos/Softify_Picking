@@ -3592,3 +3592,20 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
 .pm-moved-b p{flex:1;min-width:240px;margin:0}
 @media(max-width:760px){.ab-row{grid-template-columns:34px minmax(0,1fr) 30px 30px;grid-template-areas:"on path if del" "val val val val" "type type skip skip" "cond cond cond cond"}.ab-if .input:first-of-type{width:100%}.ab-build{padding:12px}}
 .ab-call>.ws-grid{grid-template-columns:minmax(0,1fr)}.ab-call>.ws-grid .ws-block+.ws-block .ws-pre{max-height:180px}
+/* Ενημερωτικό απόθεμα άλλων χώρων */
+.st-chips{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+td .st-chips,.iss-nums .st-chips,.sh-li .st-chips{display:flex;margin-top:3px}
+td.r .st-chips{justify-content:flex-end}
+.st-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:999px;background:var(--info-soft);color:var(--info);font-size:11px;font-weight:500;white-space:nowrap;line-height:1.6}
+.st-chip b{font-weight:700}
+.st-chip.zero{background:var(--surface-2);color:var(--muted)}
+.st-set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px;padding:14px 18px 18px}
+.st-set .unit-in em{left:12px;right:auto}.st-set .unit-in .input{padding-left:42px;padding-right:12px}
+.st-list-h{display:flex;flex-direction:column;gap:2px;margin-bottom:8px}
+.st-list-h small{font-size:12px;line-height:1.45}
+.st-row{display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px;align-items:center;margin-bottom:6px}
+.st-code{font-size:12.5px;font-weight:600;color:var(--text-2)}
+.st-add{display:flex;gap:6px;margin-top:8px}
+.st-add .input{width:150px}
+.st-none{font-size:12.5px;padding:8px 0}
+@media(max-width:900px){.st-set{grid-template-columns:1fr}}

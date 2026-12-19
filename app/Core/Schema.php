@@ -245,6 +245,10 @@ final class Schema
                     msg_at DATETIME NULL, msg_via VARCHAR(12) NULL, msg_by INTEGER NULL)",
                 'CREATE INDEX ix_shortdec_findoc ON short_decisions (tenant_id, findoc)',
             ],
+            26 => [
+                // Ενημερωτικό απόθεμα άλλων χώρων (Qty2000, Qty4000…): JSON {κωδικός: ποσότητα}
+                "ALTER TABLE stock ADD COLUMN stores $txt NULL",
+            ],
         ];
     }
 

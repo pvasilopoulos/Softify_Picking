@@ -8,7 +8,7 @@ namespace App\Soft1;
  * Μετατρέπεται στις «επίπεδες» γραμμές που διαβάζει ο συγχρονισμός (μία ανά γραμμή παραγγελίας).
  *
  * - Διπλές παραγγελίες (ίδιο FINDOC) και διπλές γραμμές (ίδιο MTRLINES) αγνοούνται: προέρχονται από join στο SoftOne.
- * - Το απόθεμα (Ypol1000) είναι ανά παραλλαγή (MTRL + MtrDim1 χρώμα + MtrDim2 μέγεθος + MtrDim3), οπότε η κατανομή
+ * - Το απόθεμα (Qty1000· παλιότερα Ypol1000) είναι ανά παραλλαγή (MTRL + MtrDim1 χρώμα + MtrDim2 μέγεθος + MtrDim3), οπότε η κατανομή
  *   γίνεται ανά παραλλαγή με κλειδί sku(). Στο SoftOne στέλνεται πάντα το πραγματικό MTRL και η γραμμή-πηγή (MTRLINES).
  * - Αντικαταβολή: όταν ο τρόπος πληρωμής είναι αντικαταβολή, εισπράττεται το TotalAmount (περιλαμβάνει τα έξοδα).
  */
@@ -103,6 +103,7 @@ final class OrderFormat
                 [$d1, $d2, $d3] = [(int) ($d['MtrDim1'] ?? 0), (int) ($d['MtrDim2'] ?? 0), (int) ($d['MtrDim3'] ?? 0)];
                 $size = trim((string) ($d['SIZE'] ?? ''));
                 $qty = (float) ($d['QTY1'] ?? 0);
+                $st = \App\Services\Stores::parse($d);
                 $rows[] = $head + [
                     'MTRLINES' => $ml, 'LINENUM' => ++$n,
                     'MTRL' => self::sku($mtrl, $d1, $d2, $d3), 'ERP_MTRL' => $mtrl, 'DIM1' => $d1, 'DIM2' => $d2, 'DIM3' => $d3,
@@ -115,7 +116,9 @@ final class OrderFormat
                     'IMAGE_URL' => self::imageUrl(self::pick($d, ['ImageURL', 'ImageUrl', 'IMAGE_URL', 'IMAGEURL', 'imageUrl', 'image_url'])),
                     'QTY_ORDERED' => $qty, 'QTY_OPEN' => isset($d['QTYOPEN']) ? (float) $d['QTYOPEN'] : $qty,
                     'PRICE' => (float) ($d['PRICE'] ?? 0), 'LINEVAL' => (float) ($d['LINEVAL'] ?? 0),
-                    'STOCK' => isset($d['Ypol1000']) ? (float) $d['Ypol1000'] : null,
+                    'STOCK' => $st[0],
+                    // Άλλοι χώροι (Qty2000, Qty4000…): μόνο ενημερωτικά
+                    'STORES' => $st[1] ?: null,
                 ];
             }
         }

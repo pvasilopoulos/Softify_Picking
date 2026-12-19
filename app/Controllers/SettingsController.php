@@ -301,6 +301,18 @@ final class SettingsController
         Settings::set('app.require_check', (bool) input('require_check'));
         Settings::set('app.pick_multi', (bool) input('pick_multi'));
         Settings::set('app.stock_hold', (bool) input('stock_hold'));
+        if (isset($_POST['stock_main'])) {
+            $main = preg_replace('/\D/', '', (string) input('stock_main', '1000')) ?: '1000';
+            $names = [];
+            foreach ((array) ($_POST['stock_stores'] ?? []) as $code => $name) {
+                $code = preg_replace('/\D/', '', (string) $code);
+                if ($code !== '' && $code !== $main) {
+                    $names[$code] = mb_substr(trim((string) $name), 0, 40);
+                }
+            }
+            Settings::set('app.stock_main', mb_substr($main, 0, 8));
+            Settings::set('app.stock_stores', $names);
+        }
         if (isset($_POST['short_policy'])) {
             $sp = (string) input('short_policy');
             Settings::set('app.short_policy', isset(\App\Services\Shortage::POLICIES[$sp]) ? $sp : 'ask');

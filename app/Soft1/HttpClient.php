@@ -179,7 +179,7 @@ final class HttpClient implements Client
         foreach ((array) ($r['rows'] ?? $r['data'] ?? []) as $row) {
             if (isset($row['MTRL'])) {
                 $sku = OrderFormat::sku((int) $row['MTRL'], (int) ($row['MtrDim1'] ?? $row['DIM1'] ?? 0), (int) ($row['MtrDim2'] ?? $row['DIM2'] ?? 0), (int) ($row['MtrDim3'] ?? $row['DIM3'] ?? 0));
-                $out[$sku] = (float) ($row['STOCK'] ?? $row['Ypol1000'] ?? $row['QTY'] ?? 0);
+                $out[$sku] = (float) ($row['STOCK'] ?? \App\Services\Stores::parse($row)[0] ?? $row['QTY'] ?? 0);
             }
         }
         return $out;

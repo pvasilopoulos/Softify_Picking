@@ -886,6 +886,14 @@ try {
     $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049'));
     check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
         && (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
+    $stZ = $d->value('SELECT stores FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$z[0]['MTRL']]);
+    \App\Core\Settings::set('app.stock_stores', ['2000' => 'Showroom', '4000' => 'Στυμφαλίας']);
+    $chips = \App\Services\Stores::chips(json_decode((string) $stZ, true));
+    check('Απόθεμα από Qty1000 (ή παλιό Ypol1000)· Qty2000 / Qty4000 μόνο ενημερωτικά, με ονόματα χώρων',
+        $z[0]['STOCK'] == 50.0 && $z[0]['STORES'] === ['2000' => 3.0, '4000' => 0.0] && !isset($z[1]['STORES']) && $z[1]['STOCK'] == 2.0
+        && json_decode((string) $stZ, true) === ['2000' => 3, '4000' => 0] && str_contains($chips, 'Showroom') && !str_contains($chips, 'Στυμφαλίας')
+        && str_contains(\App\Services\Stores::chips(json_decode((string) $stZ, true), true), 'Στυμφαλίας') && \App\Services\Stores::label('7000') === 'Χώρος 7000', (string) $stZ);
+    \App\Core\Settings::set('app.stock_stores', []);
     $st2 = (new \App\Services\OrderSync())->run();
     check('Συγχρονισμός: χωρίς αλλαγές στο SoftOne δεν ξαναγράφει παραγγελίες', $st['changed'] === 2 && $st2['changed'] === 0 && $st2['orders'] === 2 && $st2['closed'] === 0
         && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = 2316079') === 'open' && isset($st2['db_ms'], $st2['fetch_ms']), json_encode([$st, $st2]));

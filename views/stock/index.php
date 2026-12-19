@@ -1,4 +1,5 @@
 <?php
+$ST = \App\Services\Stores::byMtrl(array_merge(array_column($items, 'mtrl'), array_column($restock, 'mtrl')));   // ενημερωτικό απόθεμα άλλων χώρων
 /** @var array $plan @var array $items @var array $orders @var array $restock @var array $kpi @var array $sum */
 $rule = $plan['rule'];
 $orderLabel = \App\Services\Fifo::ORDERS[$rule['order']];
@@ -81,7 +82,7 @@ $tot = max(1, $kpi['orders']);
           <tr class="<?= $i['short'] > 0 ? 'short' : '' ?>" data-k="<?= $k ?>" data-t="<?= e($txt) ?>" data-short="<?= (float) $i['short'] ?>" data-need="<?= (float) $i['need'] ?>" data-stock="<?= (float) $i['stock'] ?>"
               data-blocked="<?= (int) $i['blocked'] ?>" data-code="<?= e($i['code']) ?>" data-bin="<?= e((string) $i['bin']) ?>">
             <td><?= $itemCell($i, !$i['known'] ? '<span class="badge warn">χωρίς εγγραφή αποθέματος</span>' : '') ?></td>
-            <td class="r num"><?= qty($i['stock']) ?></td>
+            <td class="r num"><?= qty($i['stock']) ?><?= \App\Services\Stores::chips($ST[(int) ($i['mtrl'] ?? 0)] ?? null) ?></td>
             <td class="r num"><?= qty($i['start']) ?><?= $i['start'] < $i['stock'] ? '<small class="muted">−' . qty($i['stock'] - $i['start']) . ' ασφ.</small>' : '' ?></td>
             <td class="r num"><b><?= qty($i['need']) ?></b><small class="muted"><?= count($i['trace']) ?> παρ.</small></td>
             <td class="stk-cov"><i class="rbar <?= $cp >= 100 ? '' : ($cp > 0 ? 'w' : 'z') ?>"><i style="width:<?= $cp ?>%"></i></i><small class="num"><?= qty($i['got']) ?>/<?= qty($i['need']) ?></small></td>
@@ -110,7 +111,7 @@ $tot = max(1, $kpi['orders']);
           <tr class="<?= $i['unlock'] ? 'hot' : '' ?>">
             <td class="muted num"><?= $n + 1 ?></td>
             <td><?= $itemCell($i) ?></td>
-            <td class="r num"><?= qty($i['stock']) ?></td>
+            <td class="r num"><?= qty($i['stock']) ?><?= \App\Services\Stores::chips($ST[$i['mtrl'] ?? 0] ?? null) ?></td>
             <td class="r num"><?= qty($i['need']) ?></td>
             <td class="r num"><b class="bad-t">+<?= qty($i['short']) ?></b></td>
             <td class="r num"><a href="/orders?q=<?= rawurlencode((string) $i['code']) ?>"><?= (int) $i['blocked'] ?> παρ.</a></td>

@@ -22,11 +22,14 @@ final class OrderSync
         $stats = ['orders' => 0, 'lines' => 0, 'new' => 0, 'closed' => 0];
 
         $byOrder = [];
-        $stock = [];
+        $stock = $stores = [];
         foreach ($rows as $r) {
             $byOrder[(int) $r['FINDOC']][] = $r;
             if (isset($r['STOCK'])) {
                 $stock[(int) $r['MTRL']] = (float) $r['STOCK'];
+            }
+            if (!empty($r['STORES']) && is_array($r['STORES'])) {
+                $stores[(int) $r['MTRL']] = $r['STORES'];   // ενημερωτικά· δεν μπαίνουν στην κατανομή
             }
         }
 
@@ -68,15 +71,18 @@ final class OrderSync
         self::purgeClosed($db, $stats);
         // Απόθεμα: μόνο οι διαφορές
         $cur = [];
-        foreach ($db->all('SELECT mtrl, qty FROM stock WHERE tenant_id = {T}') as $r) {
+        $curSt = [];
+        foreach ($db->all('SELECT mtrl, qty, stores FROM stock WHERE tenant_id = {T}') as $r) {
             $cur[(int) $r['mtrl']] = (float) $r['qty'];
+            $curSt[(int) $r['mtrl']] = $r['stores'];
         }
-        $db->tx(function (Db $db) use ($stock, $cur, $now) {
+        $db->tx(function (Db $db) use ($stock, $stores, $cur, $curSt, $now) {
             foreach ($stock as $mtrl => $q) {
+                $sj = isset($stores[$mtrl]) ? json_encode($stores[$mtrl]) : null;
                 if (!array_key_exists($mtrl, $cur)) {
-                    $db->insert('stock', ['mtrl' => $mtrl, 'qty' => $q, 'updated_at' => $now]);
-                } elseif (abs($cur[$mtrl] - $q) > 0.0005) {
-                    $db->update('stock', ['qty' => $q, 'updated_at' => $now], 'mtrl = ?', [$mtrl]);
+                    $db->insert('stock', ['mtrl' => $mtrl, 'qty' => $q, 'stores' => $sj, 'updated_at' => $now]);
+                } elseif (abs($cur[$mtrl] - $q) > 0.0005 || $curSt[$mtrl] !== $sj) {
+                    $db->update('stock', ['qty' => $q, 'stores' => $sj, 'updated_at' => $now], 'mtrl = ?', [$mtrl]);
                 }
             }
             $gone = array_keys(array_diff_key($cur, $stock));
@@ -186,7 +192,7 @@ final class OrderSync
 
     private static function hash(array $lines): string
     {
-        return sha1('v1|' . json_encode(array_map(static function ($l) { unset($l['STOCK']); ksort($l); return $l; }, $lines), JSON_UNESCAPED_UNICODE));
+        return sha1('v1|' . json_encode(array_map(static function ($l) { unset($l['STOCK'], $l['STORES']); ksort($l); return $l; }, $lines), JSON_UNESCAPED_UNICODE));
     }
 
     /** Εγγραφή μιας παραγγελίας που άλλαξε (ή είναι νέα) με τις γραμμές της. */
