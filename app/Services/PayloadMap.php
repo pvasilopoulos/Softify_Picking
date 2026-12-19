@@ -66,6 +66,9 @@ final class PayloadMap
     /** Εφαρμογή των κανόνων στο payload που έφτιαξε το Execute::payload(). */
     public static function apply(array $data, array $o, ?array $cfg = null): array
     {
+        if ($cfg === null && is_array(App::config('soft1.api_payloads'))) {
+            return $data;   // οι κανόνες έχουν μεταφερθεί στη σύνθεση ανά κλήση (ApiPayload)
+        }
         $cfg = $cfg ?? self::config();
         $ctx = self::context($data, $o);
         foreach ($cfg['rules'] as $r) {

@@ -47,13 +47,13 @@ final class HttpClient implements Client
     public function pendingOrders(): array
     {
         if ($this->api() === 'custom') {
-            $r = $this->custom('orders', ['COMPANY' => (string) $this->c('company'), 'BRANCH' => (string) $this->c('branch')]);
+            $r = $this->custom('orders', \App\Services\ApiPayload::build('orders'));
             $rows = $r['rows'] ?? $r['data'] ?? $r['orders'] ?? [];
             $rows = is_array($rows) ? array_values($rows) : [];
             // Μορφή [{FINDOC, HEADER, DETAILS}] → γραμμές
             return OrderFormat::isNested($rows) ? OrderFormat::flatten($rows) : $rows;
         }
-        $r = $this->call(['service' => 'SqlData', 'SqlName' => (string) $this->c('pending_sql'), 'param1' => (string) $this->c('company')]);
+        $r = $this->call(\App\Services\ApiPayload::build('orders'));
         return $r['rows'] ?? [];
     }
 
@@ -65,13 +65,16 @@ final class HttpClient implements Client
 
     public function setData(string $object, array $data, ?string $key = null): array
     {
+        // Διόρθωση αποθέματος (μπλοκ SOFTIFY.COUNT) ή μετασχηματισμός· το αίτημα συντίθεται από τους κανόνες της κλήσης
+        $call = isset($data['SOFTIFY']['COUNT']) ? 'stockfix' : 'convert';
+        $req = \App\Services\ApiPayload::build($call, ['object' => $object, 'data' => $data, 'custom' => $this->api() === 'custom']);
         if ($this->api() === 'custom') {
             // Η custom υπηρεσία μετασχηματισμού παίρνει την παραγγελία-πηγή και τις γραμμές/ποσότητες
-            $src = (int) ($data['ITELINES'][0]['FINDOCS'] ?? 0);
-            $r = $this->custom('convert', ['OBJECT' => $object, 'FINDOC' => $src, 'data' => \App\Services\PayloadMap::shape($data, false)], true);
+            unset($req['service']);
+            $r = $this->custom('convert', $req, true);
             return ['id' => (string) ($r['id'] ?? $r['FINDOC'] ?? ''), 'fincode' => (string) ($r['fincode'] ?? $r['FINCODE'] ?? $r['data']['FINCODE'] ?? '')];
         }
-        $req = ['service' => 'setData', 'OBJECT' => $object, 'data' => self::standardData($data)];
+        $req['service'] = 'setData';
         if ($key !== null) {
             $req['KEY'] = $key;
         }
@@ -87,7 +90,7 @@ final class HttpClient implements Client
     public function printDoc(string $object, string $key): string
     {
         $p = (array) $this->c('print');
-        $r = $this->custom('print', ['OBJECT' => $object, 'KEY' => $key, 'FORM' => (string) ($p['form'] ?? ''), 'TEMPLATE' => (string) ($p['template'] ?? '')]);
+        $r = $this->custom('print', \App\Services\ApiPayload::build('print', ['object' => $object, 'key' => $key]));
         foreach (['pdf', 'data', 'file', 'base64'] as $k) {
             if (is_string($r[$k] ?? null) && str_starts_with(ltrim($r[$k]), 'JVBER')) {
                 return (string) base64_decode($r[$k]);
@@ -125,7 +128,7 @@ final class HttpClient implements Client
         if (!$this->hasImages()) {
             return null;
         }
-        $r = $this->custom('image', ['MTRL' => $mtrl, 'COMPANY' => (string) $this->c('company')]);
+        $r = $this->custom('image', \App\Services\ApiPayload::build('image', ['mtrl' => $mtrl]));
         return self::decodeImage($r);
     }
 
@@ -171,7 +174,7 @@ final class HttpClient implements Client
         if ($this->api() !== 'custom' || $this->endpoint('stock') === '') {
             return null;
         }
-        $r = $this->custom('stock', ['COMPANY' => (string) $this->c('company')]);
+        $r = $this->custom('stock', \App\Services\ApiPayload::build('stock'));
         $out = [];
         foreach ((array) ($r['rows'] ?? $r['data'] ?? []) as $row) {
             if (isset($row['MTRL'])) {
@@ -185,11 +188,11 @@ final class HttpClient implements Client
     public function series(string $object, ?int $sosource): array
     {
         if ($this->api() === 'custom' && $this->endpoint('series') !== '') {
-            $r = $this->custom('series', ['OBJECT' => $object, 'SOSOURCE' => (string) ($sosource ?? ''), 'COMPANY' => (string) $this->c('company')]);
+            $r = $this->custom('series', \App\Services\ApiPayload::build('series', ['object' => $object, 'sosource' => $sosource, 'custom' => true]));
             return array_values((array) ($r['rows'] ?? $r['data'] ?? []));
         }
         // Τυπική υπηρεσία: λίστα επιλογής του πίνακα SERIES, φιλτραρισμένη στο είδος παραστατικού
-        $r = $this->call(['service' => 'getSelectorData', 'EDITOR' => '1|SERIES|SERIES|' . ($sosource ? 'SOSOURCE=' . $sosource : '') . '|', 'VALUE' => '']);
+        $r = $this->call(\App\Services\ApiPayload::build('series', ['object' => $object, 'sosource' => $sosource]));
         return self::table($r);
     }
 

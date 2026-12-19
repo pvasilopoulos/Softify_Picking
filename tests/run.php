@@ -308,6 +308,44 @@ try {
         && ($mapped['RETAILDOC'][0]['CCCX'] ?? null) === 'ok' && !isset($mapped['SALDOC']), json_encode([$t1, $t2, $t0]));
     \App\Core\Settings::set('soft1.execute', $prevExec);
 
+    echo "▶ Σύνθεση payload ανά κλήση API\n";
+    $AP = \App\Services\ApiPayload::class;
+    $apc = $AP::fromInput(['convert' => [
+        ['on' => 1, 'path' => 'data.SALDOC.WHOUSE', 'value' => '1000', 'type' => 'int'],
+        ['on' => 1, 'path' => 'data.ITELINES.*.COMMENTS1', 'value' => '{LINE.SKU}', 'type' => 'string', 'if_var' => 'LINE.QTY1', 'if_op' => 'ne', 'if_val' => '0'],
+        ['on' => 1, 'path' => 'data.MTRDOC.CCCLOCKER', 'value' => '{SHIPPING.LOCKER_ID}', 'skip' => 1],
+        ['on' => 1, 'path' => 'data.SALDOC.TRDR', 'type' => 'remove'],
+        ['on' => 1, 'path' => 'data.SALDOC.EXTRA', 'value' => '{"A":[1,2]}', 'type' => 'json'],
+        ['on' => 1, 'path' => 'data.SALDOC.PAYMENT', 'value' => '1003', 'type' => 'int', 'if_var' => 'ORDER.FINCODE', 'if_op' => 'in', 'if_val' => 'Χ1, Π-9'],
+        ['path' => 'data.SALDOC.OFF', 'value' => 'x'],
+        ['on' => 1, 'path' => 'clientID', 'value' => 'x'],
+        ['on' => 1, 'path' => ' ', 'value' => 'αγνοείται']]]);
+    $data = ['RETAILDOC' => [['SERIES' => 9001, 'TRDR' => 5]], 'ITELINES' => [['MTRL' => 1, 'QTY1' => 2], ['MTRL' => 2, 'QTY1' => 0]]];
+    $ctx = ['@header' => 'RETAILDOC', '@lines' => [['SKU' => 'A-1', 'QTY1' => 2], ['SKU' => 'B-2', 'QTY1' => 0]], 'ORDER.FINCODE' => 'Π-9', 'SHIPPING.LOCKER_ID' => ''];
+    $chg = [];
+    $out = $AP::apply('convert', ['OBJECT' => 'RETAILDOC', 'data' => $data], $ctx, $apc['convert'], $chg);
+    $h = $out['data']['RETAILDOC'][0];
+    check('Κανόνες κλήσης: διαδρομές JSON, «SALDOC» = κεφαλίδα, * ανά γραμμή με συνθήκη, αφαίρεση, JSON, «αν υπάρχει», ανενεργός, πεδία σύνδεσης κλειδωμένα',
+        count($apc['convert']) === 8 && $apc['convert'][6]['off'] === true && $h['WHOUSE'] === 1000 && !isset($h['TRDR']) && $h['EXTRA'] === ['A' => [1, 2]] && $h['PAYMENT'] === 1003 && !isset($h['OFF'])
+        && $out['data']['ITELINES'][0]['COMMENTS1'] === 'A-1' && !isset($out['data']['ITELINES'][1]['COMMENTS1']) && !isset($out['data']['MTRDOC']) && !isset($out['clientID']) && !isset($out['data']['SALDOC'])
+        && in_array('data.RETAILDOC.0.WHOUSE', $chg, true) && in_array('data.ITELINES.0.COMMENTS1', $chg, true)
+        && $AP::validate(['convert' => [['path' => 'data.X', 'value' => '{bad', 'type' => 'json'] + $apc['convert'][0], ['path' => 'appId'] + $apc['convert'][0]]]) !== [], json_encode([$out, $chg], JSON_UNESCAPED_UNICODE));
+    $prevAp = \App\Core\App::config('soft1.api_payloads');
+    $prevApi = \App\Core\App::config('soft1.api');
+    \App\Core\Settings::set('soft1.api', 'custom');
+    \App\Core\Settings::set('soft1.api_payloads', $AP::fromInput(['orders' => [['on' => 1, 'path' => 'FROM', 'value' => '{CFG.COMPANY}-{TODAY}']],
+        'stockfix' => [['on' => 1, 'path' => 'data.SALDOC.COMMENTS', 'value' => 'Μέτρηση {COUNT.ITEM_CODE}: {COUNT.DIRECTION}'], ['on' => 1, 'path' => 'data.ITELINES.*.COMMENTS1', 'value' => '{COUNT.BIN}']]]));
+    $ord = $AP::build('orders');
+    $sf = $AP::build('stockfix', ['object' => 'ITEDOC', 'data' => ['ITEDOC' => [['SERIES' => 3101]], 'ITELINES' => [['MTRL' => 1, 'QTY1' => 1]], 'SOFTIFY' => ['COUNT' => ['ITEM_CODE' => 'SKU-9', 'DIRECTION' => 'minus', 'BIN' => 'A-01']]]]);
+    $legacyOff = \App\Services\PayloadMap::apply(['SALDOC' => [['SERIES' => 1]], 'ITELINES' => []], ['findoc' => 1]);
+    $pv = $AP::preview('stockfix');
+    check('Αποθηκευμένοι κανόνες στις πραγματικές κλήσεις (παραγγελίες / διόρθωση αποθέματος)· οι παλιοί κανόνες δεν εφαρμόζονται δεύτερη φορά· προεπισκόπηση με επισήμανση',
+        $ord['FROM'] === \App\Core\App::config('soft1.company') . '-' . date('Y-m-d') && isset($ord['COMPANY']) && $sf['data']['ITEDOC'][0]['COMMENTS'] === 'Μέτρηση SKU-9: minus'
+        && $sf['data']['ITELINES'][0]['COMMENTS1'] === 'A-01' && !isset($sf['data']['SOFTIFY']) && $sf['OBJECT'] === 'ITEDOC' && $legacyOff === ['SALDOC' => [['SERIES' => 1]], 'ITELINES' => []]
+        && count(array_filter($pv['lines'], static fn($l) => $l['c'])) >= 1 && str_contains($pv['final'], '"COMMENTS1"'), json_encode([$ord, $sf], JSON_UNESCAPED_UNICODE));
+    \App\Core\Settings::set('soft1.api_payloads', $prevAp);
+    \App\Core\Settings::set('soft1.api', $prevApi);
+
     echo "▶ Εκτέλεση\n";
     $o = $d->one('SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote LIMIT 1', [$b1['id']]);
     $ex = new Execute();

@@ -82,24 +82,21 @@ final class SettingsController
         ];
     }
 
-    /** Προεπισκόπηση payload με τους (μη αποθηκευμένους) κανόνες σύνθεσης, σε πραγματική εκκρεμή παραγγελία. */
-    public function payloadPreview(): never
+    /** Προεπισκόπηση του αιτήματος μιας κλήσης API με τους (μη αποθηκευμένους) κανόνες σύνθεσης — χωρίς αποστολή. */
+    public function apiPreview(): never
     {
-        $cfg = \App\Services\PayloadMap::fromInput((array) ($_POST['pm'] ?? []));
-        $s = \App\Services\WsPayloads::sampleOrder(true);
-        $data = $s['data'];
-        $o = (array) ($data['_order'] ?? ['findoc' => $s['findoc']]);
-        unset($data['_order']);
+        $call = (string) input('call', '');
+        if (!isset(\App\Services\ApiPayload::CALLS[$call])) {
+            json_out(['ok' => false, 'error' => 'Άγνωστη κλήση.']);
+        }
+        $rules = \App\Services\ApiPayload::fromInput((array) ($_POST['apl'] ?? []))[$call];
+        $pm = isset($_POST['pm']) ? \App\Services\PayloadMap::fromInput((array) $_POST['pm']) : null;
         try {
-            $data = \App\Services\PayloadMap::apply($data, $o, $cfg);
+            $p = \App\Services\ApiPayload::preview($call, $rules, $pm);
         } catch (\Throwable $e) {
             json_out(['ok' => false, 'error' => $e->getMessage()]);
         }
-        $object = (string) (((array) \App\Core\App::config('soft1.execute'))['object'] ?? 'SALDOC') ?: 'SALDOC';
-        $flags = JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
-        json_out(['ok' => true, 'order' => $s['fincode'] ?: '(δείγμα)', 'real' => $s['real'], 'api' => \App\Core\App::soft1()->api(),
-            'standard' => json_encode(['service' => 'setData', 'OBJECT' => $object, 'data' => \App\Services\PayloadMap::shape($data, true, $cfg)], $flags),
-            'custom' => json_encode(['OBJECT' => $object, 'FINDOC' => $s['findoc'], 'data' => \App\Services\PayloadMap::shape($data, false, $cfg)], $flags)]);
+        json_out(['ok' => true, 'errors' => \App\Services\ApiPayload::validate([$call => $rules])] + $p);
     }
 
     /** Σειρές ενός object από το SoftOne (για τα dropdown σειρών). */
@@ -228,7 +225,16 @@ final class SettingsController
         if (isset($_POST['kb'])) {
             Settings::set('app.shortcuts', \App\Services\Shortcuts::fromInput((array) $_POST['kb']));
         }
-        if (isset($_POST['pm'])) {
+        if (isset($_POST['apl'])) {
+            // Σύνθεση payload ανά κλήση· οι παλιοί κανόνες του μετασχηματισμού έχουν μεταφερθεί εδώ (εμφανίζονται στη φόρμα)
+            $apl = \App\Services\ApiPayload::fromInput((array) $_POST['apl']);
+            if ($err = \App\Services\ApiPayload::validate($apl)) {
+                flash('error', implode(' ', array_slice($err, 0, 3)));
+                redirect('/settings?pane=payloads#payloads');
+            }
+            Settings::set('soft1.api_payloads', $apl);
+            Settings::set('soft1.payload', ['rules' => []] + \App\Services\PayloadMap::fromInput((array) ($_POST['pm'] ?? [])));
+        } elseif (isset($_POST['pm'])) {
             Settings::set('soft1.payload', \App\Services\PayloadMap::fromInput((array) $_POST['pm']));
         }
         Settings::set('app.voucher_on_execute', (bool) input('voucher_on_execute'));

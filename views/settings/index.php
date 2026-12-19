@@ -98,45 +98,8 @@ $navWarn = array_filter([
 <!-- ============ Payloads Web Services ============ -->
 <div class="set-pane" id="pane-payloads">
   <h2>Payloads Web Services</h2>
-  <p class="lead">Ακριβώς τι στέλνει η εφαρμογή στο SoftOne σε κάθε κλήση, με τις <b>τρέχουσες ρυθμίσεις</b> αυτής της εταιρείας, η αναμενόμενη απάντηση και η <b>τελευταία πραγματική κλήση</b>. Ο κωδικός και το clientID δεν εμφανίζονται ποτέ.</p>
-  <?php $wsAll = \App\Services\WsPayloads::all(); $J = [\App\Services\WsPayloads::class, 'json']; ?>
-  <div class="ws-index">
-    <?php foreach ($wsAll as $i => $w): ?>
-      <a href="#ws-<?= $i ?>" class="ws-chip <?= $w['configured'] ? '' : 'off' ?>" data-ws-jump="ws-<?= $i ?>">
-        <span class="ws-dot <?= $w['log'] ? ($w['log']['ok'] ? 'ok' : 'bad') : '' ?>"></span><?= e($w['title']) ?></a>
-    <?php endforeach; ?>
-  </div>
-  <?php foreach ($wsAll as $i => $w): $rid = 'wsq' . $i; $sid = 'wss' . $i; ?>
-    <section class="card ws-card" id="ws-<?= $i ?>">
-      <div class="card-h"><?= icon('link') ?><div class="h-t"><b><?= e($w['title']) ?></b><small><?= e($w['when']) ?></small></div>
-        <div class="grow"></div>
-        <?php if (!$w['configured']): ?><span class="badge warn">Δεν έχει οριστεί</span><?php endif; ?>
-        <?php if ($w['log']): ?><span class="badge <?= $w['log']['ok'] ? 'ok' : 'bad' ?>" title="Τελευταία κλήση"><span class="dot"></span><?= $w['log']['ok'] ? 'OK' : 'Σφάλμα' ?> · <?= e(dt($w['log']['at'], 'd/m H:i')) ?> · <?= (int) $w['log']['ms'] ?> ms</span><?php else: ?><span class="badge">Καμία κλήση ακόμη</span><?php endif; ?>
-      </div>
-      <div class="ws-url"><span class="ws-method"><?= e($w['method']) ?></span><code class="mono"><?= e($w['url']) ?></code><span class="muted">Content-Type: application/json</span></div>
-      <div class="ws-grid">
-        <div class="ws-block">
-          <div class="ws-bh"><b>Αίτημα (request)</b><button type="button" class="btn ghost sm" data-copy="#<?= $rid ?>"><?= icon('copy', 14) ?> Αντιγραφή</button></div>
-          <pre class="ws-pre" id="<?= $rid ?>"><?= e($J($w['request'])) ?></pre>
-        </div>
-        <div class="ws-block">
-          <div class="ws-bh"><b>Αναμενόμενη απάντηση</b><button type="button" class="btn ghost sm" data-copy="#<?= $sid ?>"><?= icon('copy', 14) ?> Αντιγραφή</button></div>
-          <pre class="ws-pre" id="<?= $sid ?>"><?= e($J($w['response'])) ?></pre>
-        </div>
-      </div>
-      <?php if ($w['note']): ?><div class="ws-note"><?= icon('info', 14) ?> <?= e($w['note']) ?></div><?php endif; ?>
-      <?php if ($w['log']): ?>
-        <details class="ws-last">
-          <summary><?= icon('chevron', 14) ?> Τελευταία πραγματική κλήση · <?= e(dt($w['log']['at'], 'd/m/Y H:i:s')) ?></summary>
-          <?php if ($w['log']['error'] !== ''): ?><div class="ws-err"><?= icon('alert', 14) ?> <?= e($w['log']['error']) ?></div><?php endif; ?>
-          <div class="ws-grid">
-            <div class="ws-block"><div class="ws-bh"><b>Στάλθηκε</b></div><pre class="ws-pre"><?= e($w['log']['request']) ?></pre></div>
-            <div class="ws-block"><div class="ws-bh"><b>Απάντηση</b></div><pre class="ws-pre"><?= e($w['log']['response'] ?: '—') ?></pre></div>
-          </div>
-        </details>
-      <?php endif; ?>
-    </section>
-  <?php endforeach; ?>
+  <p class="lead">Χτίστε το JSON <b>κάθε κλήσης</b> προς το SoftOne: πεδία με σταθερές ή μεταβλητές, τύποι, αφαιρέσεις και συνθήκες, με ζωντανή προεπισκόπηση σε πραγματικά δεδομένα. Για κάθε κλήση φαίνονται και η αναμενόμενη απάντηση και η <b>τελευταία πραγματική κλήση</b>. Ο κωδικός και το clientID δεν εμφανίζονται ποτέ.</p>
+  <?= partial('settings/_api_builder') ?>
 </div>
 <!-- ============ 1. Σύνδεση SoftOne ============ -->
 <div class="set-pane" id="pane-soft1">
@@ -275,80 +238,10 @@ $navWarn = array_filter([
     <?= $seriesBar('fix_object', $FX['object']) ?>
     <div class="f-hint">Στις «Ελλείψεις» ο υπεύθυνος καταχωρεί πόσα μέτρησε στο ράφι. Η διαφορά από το απόθεμα του SoftOne στέλνεται ως παραστατικό αποθήκης με γραμμή <code>MTRL</code> / <code>QTY1</code> (και διαστάσεις χρώματος/μεγέθους όταν υπάρχουν): με τη σειρά μείωσης όταν λείπουν τεμάχια, με τη σειρά αύξησης όταν περισσεύουν. Χωρίς σειρά η μέτρηση καταγράφεται αλλά δεν στέλνεται.</div>
   </section>
-  <?php $PM = \App\Services\PayloadMap::config(); $PMT = \App\Services\PayloadMap::TYPES;
-  $pmRow = static function ($i, array $r) use ($PMT): string {
-      ob_start(); ?>
-      <div class="pm-row" data-pm-row>
-        <span class="pm-grip" title="Σειρά εφαρμογής"><?= icon('menu', 14) ?></span>
-        <input class="input sm mono" name="pm[rules][<?= $i ?>][sec]" value="<?= e($r['sec'] ?? 'SALDOC') ?>" list="pmSecs" placeholder="SALDOC" aria-label="Πίνακας">
-        <input class="input sm mono" name="pm[rules][<?= $i ?>][field]" value="<?= e($r['field'] ?? '') ?>" placeholder="ΠΕΔΙΟ" aria-label="Πεδίο">
-        <input class="input sm mono pm-val" name="pm[rules][<?= $i ?>][value]" value="<?= e($r['value'] ?? '') ?>" placeholder="σταθερά ή {ORDER.FINCODE}" aria-label="Τιμή" data-pm-val>
-        <select class="select sm" name="pm[rules][<?= $i ?>][type]" aria-label="Τύπος"><?php foreach ($PMT as $k => $l): ?><option value="<?= $k ?>" <?= ($r['type'] ?? 'auto') === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
-        <label class="pm-skip" title="Παράλειψη όταν η τιμή βγαίνει κενή"><input type="checkbox" name="pm[rules][<?= $i ?>][skip]" value="1" <?= !empty($r['skip']) ? 'checked' : '' ?>> αν υπάρχει</label>
-        <button type="button" class="icon-btn" data-pm-del title="Αφαίρεση κανόνα"><?= icon('x', 15) ?></button>
-      </div>
-  <?php return (string) ob_get_clean(); }; ?>
-  <section class="card pm-card" data-pm>
-    <div class="card-h"><?= icon('link', 18) ?> Σύνθεση payload (JSON) <div class="grow"></div>
-      <span class="badge info"><?= \App\Core\App::soft1()->api() === 'custom' ? 'Custom web service' : 'Τυπικό setData' ?></span></div>
-    <div class="pm-intro f-hint">Ορίστε δυναμικά τι στέλνεται στο SoftOne: πεδία με σταθερές τιμές ή <b>μεταβλητές</b> της παραγγελίας, ποια πεδία γραμμών περιλαμβάνονται και αν μπαίνει το μπλοκ <code>SOFTIFY</code>. Οι κανόνες εφαρμόζονται με τη σειρά, μετά τα βασικά πεδία (SERIES, TRDR, ITELINES) — ένας κανόνας μπορεί και να τα αντικαταστήσει ή να τα αφαιρέσει.</div>
-
-    <div class="pm-sec">
-      <div class="pm-sec-h"><b>Κανόνες πεδίων</b><span class="muted">Πίνακας · Πεδίο · Τιμή · Τύπος</span><div class="grow"></div>
-        <div class="pm-presets">
-          <span class="muted">Γρήγορα:</span>
-          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"WHOUSE","value":"1000","type":"int"}'>Αποθήκη</button>
-          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"COMMENTS","value":"Softify · {ORDER.FINCODE} · {SHIPPING.VOUCHER}","type":"string"}'>Σχόλια με voucher</button>
-          <button type="button" class="pchip" data-pm-add='{"sec":"MTRDOC","field":"CCCVOUCHER","value":"{SHIPPING.VOUCHER}","type":"string","skip":1}'>Voucher σε MTRDOC</button>
-          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"SHIPMENT","value":"{SHIPPING.SHIPMENT_ID}","type":"int","skip":1}'>Τρόπος αποστολής</button>
-          <button type="button" class="pchip" data-pm-add='{"sec":"SALDOC","field":"TRNDATE","value":"{TODAY}","type":"string"}'>Ημερομηνία σήμερα</button>
-          <button type="button" class="pchip" data-pm-add='{"sec":"ITELINES","field":"COMMENTS1","value":"{LINE.BIN}","type":"string","skip":1}'>Θέση στη γραμμή</button>
-        </div>
-      </div>
-      <div class="pm-head"><span></span><span>Πίνακας</span><span>Πεδίο</span><span>Τιμή</span><span>Τύπος</span><span></span><span></span></div>
-      <div class="pm-rows" data-pm-rows>
-        <?php foreach ($PM['rules'] as $i => $r) { echo $pmRow($i, $r); } ?>
-      </div>
-      <div class="pm-empty muted" data-pm-empty <?= $PM['rules'] ? 'hidden' : '' ?>>Χωρίς κανόνες — στέλνονται τα βασικά πεδία.</div>
-      <button type="button" class="btn sm" data-pm-add='{}'><?= icon('plus', 14) ?> Νέος κανόνας</button>
-      <template data-pm-tpl><?= $pmRow('__I__', []) ?></template>
-      <datalist id="pmSecs"><option value="SALDOC"><option value="MTRDOC"><option value="ITELINES"><option value="SRVLINES"><option value="EXPANAL"><option value="FINDOC"></datalist>
-      <details class="pm-vars">
-        <summary><b>{ }</b> Μεταβλητές <span class="muted">— κλικ για εισαγωγή στο τελευταίο πεδίο τιμής</span></summary>
-        <?php foreach (\App\Services\PayloadMap::VARS as $g => $vs): ?>
-          <div class="pm-vg"><small><?= e($g) ?></small><?php foreach ($vs as $vv): ?><button type="button" class="pm-var" data-pm-var="{<?= e($vv) ?>}"><?= e($vv) ?></button><?php endforeach; ?></div>
-        <?php endforeach; ?>
-      </details>
-    </div>
-
-    <div class="pm-sec pm-two">
-      <div>
-        <div class="pm-sec-h"><b>Πεδία γραμμών (ITELINES)</b></div>
-        <div class="seg-radio">
-          <?php foreach (['standard' => ['Βασικά', 'MTRL, QTY1, FINDOCS, MTRLINESS'], 'custom' => ['Επιλογή', 'βασικά + όσα τσεκάρετε'], 'all' => ['Όλα', 'πλήρη στοιχεία (μόνο custom WS)']] as $k => [$l, $d]): ?>
-            <label><input type="radio" name="pm[lines]" value="<?= $k ?>" <?= $PM['lines'] === $k ? 'checked' : '' ?> data-pm-lines><span><b><?= $l ?></b><small><?= $d ?></small></span></label>
-          <?php endforeach; ?>
-        </div>
-        <div class="pm-fields" data-pm-fields <?= $PM['lines'] === 'custom' ? '' : 'hidden' ?>>
-          <?php foreach (array_diff(\App\Services\PayloadMap::LINE_ALL, \App\Services\PayloadMap::LINE_BASE) as $lf): ?>
-            <label class="pm-fchip"><input type="checkbox" name="pm[line_fields][]" value="<?= $lf ?>" <?= in_array($lf, $PM['line_fields'], true) ? 'checked' : '' ?>><span><?= $lf ?></span></label>
-          <?php endforeach; ?>
-        </div>
-      </div>
-      <div>
-        <div class="pm-sec-h"><b>Επιπλέον στοιχεία</b></div>
-        <label class="f toggle"><input type="checkbox" name="pm[softify]" value="1" <?= $PM['softify'] ? 'checked' : '' ?>><span><b>Μπλοκ SOFTIFY</b><small>Παραγγελία, πελάτης, αποστολή, picking και σύνολα — μόνο στο custom web service· το τυπικό setData δεν το δέχεται.</small></span></label>
-      </div>
-    </div>
-
-    <div class="sim pm-prev">
-      <div class="sim-h"><b><?= icon('activity', 15) ?> Προεπισκόπηση</b><span class="muted">Το payload με τους παραπάνω κανόνες, σε πραγματική εκκρεμή παραγγελία — χωρίς αποστολή.</span><div class="grow"></div>
-        <button type="button" class="btn sm" data-pm-preview><?= icon('play', 14) ?> Προεπισκόπηση</button></div>
-      <div class="sim-out" data-pm-out hidden>
-        <div class="pm-tabs"><button type="button" class="on" data-pm-tab="standard">Τυπικό setData</button><button type="button" data-pm-tab="custom">Custom web service</button><span class="muted" data-pm-meta></span><div class="grow"></div><button type="button" class="btn ghost sm" data-pm-copy><?= icon('copy', 14) ?> Αντιγραφή</button></div>
-        <pre class="ws-pre pm-pre" data-pm-pre></pre>
-      </div>
-    </div>
+  <section class="card pm-moved">
+    <div class="card-h"><?= icon('sliders', 18) ?> Σύνθεση payload (JSON)</div>
+    <div class="pm-moved-b"><p class="f-hint">Το JSON κάθε κλήσης προς το SoftOne — μετασχηματισμός, διόρθωση αποθέματος, εκτύπωση, παραγγελίες, απόθεμα, εικόνες, σειρές — χτίζεται πλέον στα <b>Payloads Web Services</b>, με κανόνες, συνθήκες και ζωντανή προεπισκόπηση.</p>
+      <a class="btn sm" href="#payloads" data-pane="payloads"><?= icon('arrow-r', 14) ?> Άνοιγμα σύνθεσης payload</a></div>
   </section>
 
   <section class="card">
@@ -976,65 +869,105 @@ $navWarn = array_filter([
       }).catch(function (e) { btn.disabled = false; out.innerHTML = '<div class="t-bad">✕ ' + e + '</div>'; });
   });
 })();
-// Σύνθεση payload: κανόνες, μεταβλητές, πεδία γραμμών, προεπισκόπηση
+// Σύνθεση payload ανά κλήση API: κλήσεις, κανόνες, συνθήκες, μεταβλητές, ζωντανή προεπισκόπηση
 (function () {
-  var box = document.querySelector('[data-pm]'); if (!box) { return; }
-  var rows = box.querySelector('[data-pm-rows]'), tpl = box.querySelector('[data-pm-tpl]'), empty = box.querySelector('[data-pm-empty]');
-  var lastVal = null, n = rows.children.length + 1000;
-  var sync = function () { empty.hidden = rows.children.length > 0; };
-  var dirty = function () { box.dispatchEvent(new Event('change', { bubbles: true })); };
-  box.querySelectorAll('[data-pm-add]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var d = JSON.parse(b.dataset.pmAdd || '{}'), wrap = document.createElement('div');
-      wrap.innerHTML = tpl.innerHTML.replace(/__I__/g, String(n++));
-      var row = wrap.firstElementChild;
-      var set = function (k, v) { var el = row.querySelector('[name$="[' + k + ']"]'); if (!el) { return; } if (el.type === 'checkbox') { el.checked = !!v; } else { el.value = v; } };
-      ['sec', 'field', 'value', 'type'].forEach(function (k) { if (d[k] !== undefined) { set(k, d[k]); } });
-      if (d.skip) { set('skip', 1); }
-      rows.appendChild(row); sync(); dirty();
-      (row.querySelector(d.field ? '[data-pm-val]' : '[name$="[field]"]')).focus();
-    });
-  });
-  rows.addEventListener('click', function (e) { var d = e.target.closest('[data-pm-del]'); if (d) { d.closest('[data-pm-row]').remove(); sync(); dirty(); } });
-  rows.addEventListener('focusin', function (e) { if (e.target.matches('[data-pm-val]')) { lastVal = e.target; } });
-  box.querySelectorAll('[data-pm-var]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var inp = lastVal && document.body.contains(lastVal) ? lastVal : rows.querySelector('[data-pm-val]');
-      if (!inp) { box.querySelector('[data-pm-add="{}"]').click(); inp = rows.lastElementChild.querySelector('[data-pm-val]'); }
-      var t = b.dataset.pmVar, s = inp.selectionStart != null ? inp.selectionStart : inp.value.length, en = inp.selectionEnd != null ? inp.selectionEnd : s;
-      inp.value = inp.value.slice(0, s) + t + inp.value.slice(en); inp.focus(); inp.setSelectionRange(s + t.length, s + t.length);
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  });
-  var fields = box.querySelector('[data-pm-fields]');
-  box.querySelectorAll('[data-pm-lines]').forEach(function (r) { r.addEventListener('change', function () { fields.hidden = r.value !== 'custom' || !r.checked; }); });
-  // Προεπισκόπηση
-  var out = box.querySelector('[data-pm-out]'), pre = box.querySelector('[data-pm-pre]'), meta = box.querySelector('[data-pm-meta]'), res = null, tab = 'standard';
+  var ab = document.querySelector('[data-ab]'); if (!ab) { return; }
+  var esc = function (s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
   var hl = function (j) {
-    return j.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi, function (m, str, colon, lit) {
-        if (str) { return colon ? '<span class="j-k">' + str + '</span>' + colon : '<span class="j-s">' + str + '</span>'; }
-        return lit ? '<span class="j-l">' + m + '</span>' : '<span class="j-n">' + m + '</span>';
+    return esc(j).replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi, function (m, str, colon, lit) {
+      if (str) { return colon ? '<span class="j-k">' + str + '</span>' + colon : '<span class="j-s">' + str + '</span>'; }
+      return lit ? '<span class="j-l">' + m + '</span>' : '<span class="j-n">' + m + '</span>';
+    });
+  };
+  var paint = function (pre) { pre.querySelectorAll('.l').forEach(function (l) { l.innerHTML = hl(l.textContent); }); };
+  var go = function (i) {
+    ab.querySelectorAll('[data-ab-go]').forEach(function (b) { b.classList.toggle('on', b.dataset.abGo === String(i)); });
+    ab.querySelectorAll('[data-ab-call]').forEach(function (c) { c.hidden = c.dataset.abCall !== String(i); });
+    try { sessionStorage.setItem('abCall', String(i)); } catch (e) {}
+  };
+  ab.querySelectorAll('[data-ab-go]').forEach(function (b) { b.addEventListener('click', function () { go(b.dataset.abGo); }); });
+  try { var keep = sessionStorage.getItem('abCall'); if (keep && ab.querySelector('[data-ab-go="' + keep + '"]')) { go(keep); } } catch (e) {}
+  var n = 5000;
+  ab.querySelectorAll('[data-call]').forEach(function (card) {
+    var call = card.dataset.call, idx = card.dataset.abCall, rows = card.querySelector('[data-ab-rows]'), tpl = card.querySelector('[data-ab-tpl]'),
+      empty = card.querySelector('[data-ab-empty]'), pre = card.querySelector('[data-ab-pre]'), baseEl = card.querySelector('[data-ab-base]'),
+      meta = card.querySelector('[data-ab-meta]'), cnt = ab.querySelector('[data-ab-cnt="' + idx + '"]'), lastVal = null, timer = null, seq = 0, view = 'final', finalHtml = pre.innerHTML;
+    paint(pre); finalHtml = pre.innerHTML;
+    var count = function () {
+      var c = 0; rows.querySelectorAll('[data-ab-row]').forEach(function (r) { var on = r.querySelector('[data-ab-on]').checked; r.classList.toggle('off', !on); if (on && r.querySelector('[name$="[path]"]').value.trim()) { c++; } });
+      empty.hidden = rows.children.length > 0; if (cnt) { cnt.textContent = c; cnt.classList.toggle('on', c > 0); }
+    };
+    var opSync = function (row) { var op = row.querySelector('[data-ab-op]'); if (op) { row.querySelector('[data-ab-ifval]').hidden = op.value === 'empty' || op.value === 'filled'; } };
+    rows.querySelectorAll('[data-ab-row]').forEach(opSync);
+    var refresh = function () {
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        var body = new URLSearchParams(), my = ++seq;
+        body.append('call', call);
+        card.querySelectorAll('[name^="apl["], [name^="pm["]').forEach(function (el) {
+          if (el.closest('template') || ((el.type === 'checkbox' || el.type === 'radio') && !el.checked)) { return; }
+          body.append(el.name, el.value);
+        });
+        body.append('_csrf', document.querySelector('meta[name=csrf]').content);
+        card.classList.add('ab-busy');
+        fetch('/settings/api-preview', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } })
+          .then(function (r) { return r.json(); }).then(function (j) {
+            if (my !== seq) { return; }
+            card.classList.remove('ab-busy');
+            if (!j.ok) { meta.textContent = '✕ ' + (j.error || 'Σφάλμα'); meta.classList.add('t-bad'); return; }
+            meta.classList.remove('t-bad');
+            pre.innerHTML = j.lines.map(function (l) { return '<span class="l' + (l.c ? ' c' : '') + '">' + esc(l.t) + '</span>'; }).join('\n');
+            paint(pre); finalHtml = pre.innerHTML; baseEl.textContent = j.base;
+            meta.textContent = j.note + (j.changed.length ? ' · ' + j.changed.length + (j.changed.length === 1 ? ' αλλαγή' : ' αλλαγές') : '') + (j.errors.length ? ' · ⚠ ' + j.errors.join(' ') : '');
+            if (view === 'base') { show('base'); }
+          }).catch(function (e) { card.classList.remove('ab-busy'); meta.textContent = '✕ ' + e; });
+      }, 350);
+    };
+    var show = function (v) {
+      view = v;
+      card.querySelectorAll('[data-ab-view]').forEach(function (t) { t.classList.toggle('on', t.dataset.abView === v); });
+      if (v === 'base') { pre.innerHTML = baseEl.textContent.split('\n').map(function (t) { return '<span class="l">' + esc(t) + '</span>'; }).join('\n'); paint(pre); } else { pre.innerHTML = finalHtml; }
+    };
+    card.querySelectorAll('[data-ab-view]').forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.abView); }); });
+    var add = function (d) {
+      var w = document.createElement('div');
+      w.innerHTML = tpl.innerHTML.replace(/__I__/g, String(n++));
+      var row = w.firstElementChild;
+      Object.keys(d).forEach(function (k) {
+        var el = row.querySelector('[name$="[' + k + ']"]'); if (!el) { return; }
+        if (el.type === 'checkbox') { el.checked = !!d[k]; } else { el.value = d[k]; }
       });
-  };
-  var show = function () {
-    box.querySelectorAll('[data-pm-tab]').forEach(function (t) { t.classList.toggle('on', t.dataset.pmTab === tab); });
-    if (res) { pre.innerHTML = hl(res[tab]); }
-  };
-  box.querySelectorAll('[data-pm-tab]').forEach(function (t) { t.addEventListener('click', function () { tab = t.dataset.pmTab; show(); }); });
-  box.querySelector('[data-pm-copy]').addEventListener('click', function () { if (res) { navigator.clipboard.writeText(res[tab]); if (window.toast) { toast('Αντιγράφηκε.', 'ok'); } } });
-  box.querySelector('[data-pm-preview]').addEventListener('click', function () {
-    var body = new URLSearchParams();
-    box.querySelectorAll('[name^="pm["]').forEach(function (el) { if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) { return; } if (el.closest('template')) { return; } body.append(el.name, el.value); });
-    body.append('_csrf', document.querySelector('meta[name=csrf]').content);
-    out.hidden = false; pre.textContent = 'Υπολογισμός…';
-    fetch('/settings/payload-preview', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } })
-      .then(function (r) { return r.json(); }).then(function (j) {
-        if (!j.ok) { pre.textContent = '✕ ' + (j.error || 'Σφάλμα'); return; }
-        res = j; tab = j.api === 'custom' ? 'custom' : 'standard';
-        meta.textContent = 'Παραγγελία ' + j.order + (j.real ? '' : ' (χωρίς εκκρεμείς — δείγμα)') + ' · σε χρήση: ' + (j.api === 'custom' ? 'custom WS' : 'τυπικό setData');
-        show();
-      }).catch(function (e) { pre.textContent = '✕ ' + e; });
+      if (d.if_var) { row.querySelector('[data-ab-if]').hidden = false; row.querySelector('[data-ab-iftoggle]').classList.add('on'); }
+      rows.appendChild(row); opSync(row); count(); refresh();
+      row.dispatchEvent(new Event('change', { bubbles: true }));
+      (row.querySelector(d.path ? '[data-ab-val]' : '[name$="[path]"]')).focus();
+    };
+    card.querySelectorAll('[data-ab-add]').forEach(function (b) { b.addEventListener('click', function () { add(JSON.parse(b.dataset.abAdd || '{}')); }); });
+    rows.addEventListener('click', function (e) {
+      var del = e.target.closest('[data-ab-del]'), tg = e.target.closest('[data-ab-iftoggle]');
+      if (del) { del.closest('[data-ab-row]').remove(); count(); refresh(); card.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (tg) {
+        var box = tg.closest('[data-ab-row]').querySelector('[data-ab-if]'); box.hidden = !box.hidden; tg.classList.toggle('on', !box.hidden);
+        if (box.hidden) { box.querySelectorAll('input').forEach(function (i) { i.value = ''; }); refresh(); } else { box.querySelector('input').focus(); }
+      }
+    });
+    rows.addEventListener('focusin', function (e) { if (e.target.matches('[data-ab-val]')) { lastVal = e.target; } });
+    card.addEventListener('input', function (e) { if (e.target.closest('[data-ab-row], .ab-opts')) { count(); refresh(); } });
+    card.addEventListener('change', function (e) {
+      if (e.target.matches('[data-ab-op]')) { opSync(e.target.closest('[data-ab-row]')); }
+      if (e.target.matches('[data-pm-lines]')) { card.querySelector('[data-pm-fields]').hidden = e.target.value !== 'custom'; }
+      if (e.target.closest('[data-ab-row], .ab-opts')) { count(); refresh(); }
+    });
+    card.querySelectorAll('[data-pm-var]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var inp = lastVal && rows.contains(lastVal) ? lastVal : rows.querySelector('[data-ab-val]');
+        if (!inp) { add({}); inp = rows.lastElementChild.querySelector('[data-ab-val]'); }
+        var t = b.dataset.pmVar, s = inp.selectionStart != null ? inp.selectionStart : inp.value.length, en = inp.selectionEnd != null ? inp.selectionEnd : s;
+        inp.value = inp.value.slice(0, s) + t + inp.value.slice(en); inp.focus(); inp.setSelectionRange(s + t.length, s + t.length);
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    });
+    count();
   });
 })();
 // Συντομεύσεις: καταγραφή πλήκτρου, επαναφορά, έλεγχος διπλοεγγραφών (μετά το app.js, που ορίζει το KB)

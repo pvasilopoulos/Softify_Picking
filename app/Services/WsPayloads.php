@@ -76,7 +76,23 @@ final class WsPayloads
                 'response' => ['success' => true, 'id' => 67890, 'data' => ['FINCODE' => 'ΤΔΑ0001']], 'note' => $sample['real'] ? 'Από την παραγγελία ' . $sample['fincode'] . '.' : 'Ενδεικτικό παράδειγμα.', 'configured' => true];
         }
 
+        // Κλήσεις χωρίς κάρτα παραπάνω: διόρθωση αποθέματος, εικόνες, σειρές
+        $fixObj = (string) (((array) $c('stockfix', []))['object'] ?? 'ITEDOC') ?: 'ITEDOC';
+        $out[] = ['key' => $custom ? 'custom:convert' : 'setData', 'call' => 'stockfix', 'title' => 'Διόρθωση αποθέματος', 'when' => 'Στην έγκριση καταμέτρησης (Ελλείψεις)', 'method' => 'POST',
+            'url' => $custom ? $epUrl('convert') : $base, 'request' => [], 'response' => ['success' => true, 'id' => 67891] + ($custom ? ['fincode' => 'ΔΑΠ0001'] : ['data' => ['FINCODE' => 'ΔΑΠ0001']]),
+            'note' => 'Παραστατικό ' . $fixObj . ' με τη σειρά μείωσης ή αύξησης· στέλνεται από την ίδια υπηρεσία με τον μετασχηματισμό.', 'configured' => true];
+        if ($custom) {
+            $out[] = ['key' => 'custom:image', 'call' => 'image', 'title' => 'Εικόνα είδους', 'when' => 'Μία φορά για κάθε είδος χωρίς εικόνα', 'method' => 'POST', 'url' => $epUrl('image'),
+                'request' => [], 'response' => ['success' => true, 'image' => '‹base64›'], 'note' => 'Γίνεται δεκτό και data: URI ή hex (0x…).', 'configured' => $ep('image') !== ''];
+        }
+        $serCustom = $custom && $ep('series') !== '';
+        $out[] = ['key' => $serCustom ? 'custom:series' : 'getSelectorData', 'call' => 'series', 'title' => 'Σειρές παραστατικών', 'when' => 'Με «Σειρές από SoftOne» στις ρυθμίσεις', 'method' => 'POST',
+            'url' => $serCustom ? $epUrl('series') : $base, 'request' => [],
+            'response' => $serCustom ? ['success' => true, 'rows' => [['SERIES' => 7021, 'CODE' => 'ΤΔΑ', 'NAME' => 'Τιμολόγιο-Δελτίο Αποστολής']]] : ['success' => true, 'model' => [['name' => 'SERIES'], ['name' => 'NAME']], 'data' => [[7021, 'Τιμολόγιο-Δελτίο Αποστολής']]],
+            'note' => '', 'configured' => true];
+        $map = ['custom:orders' => 'orders', 'SqlData' => 'orders', 'custom:convert' => 'convert', 'setData' => 'convert', 'custom:print' => 'print', 'custom:stock' => 'stock'];
         foreach ($out as &$o) {
+            $o['call'] ??= $map[$o['key']] ?? null;
             $o['log'] = self::last($o['key']);
         }
         unset($o);

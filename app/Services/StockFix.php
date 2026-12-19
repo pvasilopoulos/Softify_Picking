@@ -79,6 +79,10 @@ final class StockFix
             $cfg['object'] => [$head],
             'ITELINES' => [array_filter(['MTRL' => (int) ($c['erp_mtrl'] ?: $c['mtrl']), 'QTY1' => abs($diff),
                 'MTRDIM1' => (int) $c['dim1'] ?: null, 'MTRDIM2' => (int) $c['dim2'] ?: null, 'MTRDIM3' => (int) $c['dim3'] ?: null], static fn($v) => $v !== null)],
+            // Μεταβλητές {COUNT.*} για τη σύνθεση payload· δεν στέλνεται στο SoftOne
+            'SOFTIFY' => ['COUNT' => ['ID' => (int) ($c['id'] ?? 0), 'MTRL' => (int) ($c['erp_mtrl'] ?: $c['mtrl']), 'ITEM_CODE' => (string) $c['item_code'], 'ITEM_NAME' => (string) ($c['item_name'] ?? ''),
+                'COLOR' => (string) ($c['color'] ?? ''), 'SIZE' => (string) ($c['size'] ?? ''), 'BIN' => (string) ($c['bin'] ?? ''), 'COUNTED' => (float) $c['counted'], 'SYSTEM' => (float) $c['system_qty'],
+                'DIFF' => $diff, 'QTY' => abs($diff), 'DIRECTION' => $diff < 0 ? 'minus' : 'plus', 'NOTE' => (string) ($c['note'] ?? ''), 'USER_ID' => (int) ($c['created_by'] ?? 0)]],
         ];
     }
 
