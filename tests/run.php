@@ -197,6 +197,98 @@ try {
     $d->run('DELETE FROM stock WHERE tenant_id = {T} AND mtrl = 888001');
     $d->run('DELETE FROM users WHERE tenant_id = {T} AND id = ?', [$other]);
 
+    echo "▶ Παραγγελίες με έλλειψη (απόφαση, αναμονή, αντικατάσταση, υπόλοιπο, μήνυμα)\n";
+    \App\Core\Settings::set('app.short_policy', 'ask');
+    foreach ([777001 => 5, 777002 => 3, 777003 => 0] as $m => $q) {
+        $d->insert('stock', ['mtrl' => $m, 'qty' => $q, 'updated_at' => now()]);
+    }
+    $mk = static function (int $fd, ?int $bid, int $tote, array $ls, string $status = 'batched') use ($d): void {
+        $d->insert('orders', ['findoc' => $fd, 'fincode' => 'S3-' . $fd % 100, 'customer_name' => 'Πελάτης Δοκιμής', 'email' => 'test@example.com', 'phone' => '6900000000',
+            'status' => $status, 'batch_id' => $bid, 'tote' => $tote, 'trndate' => '2026-12-10 10:00:00', 'seen_at' => now(), 'synced_at' => now()]);
+        foreach ($ls as $k => [$m, $q, $picked, $model]) {
+            $d->insert('order_lines', ['findoc' => $fd, 'mtrlines' => $k + 1, 'linenum' => $k + 1, 'mtrl' => $m, 'item_code' => 'SKU' . $m, 'item_name' => 'Φόρεμα ' . $m,
+                'model_code' => $model, 'color' => 'Μαύρο', 'size' => $m === 777002 ? 'L' : 'M', 'qty_ordered' => $q, 'qty_open' => $q, 'qty_picked' => $picked, 'qty_short' => $q - $picked]);
+        }
+    };
+    $sb3 = $d->insert('batches', ['code' => 'PK-TEST-S3', 'status' => 'open', 'created_at' => now()]);
+    $mk(99970001, $sb3, 1, [[777001, 2, 2, 'X1'], [777003, 1, 0, 'MD777']]);
+    $mk(99970002, $sb3, 2, [[777003, 1, 0, 'MD777']]);
+    $mk(99970003, $sb3, 3, [[777002, 1, 1, 'MD777'], [777003, 1, 0, 'MD777']]);
+    $SH = \App\Services\Shortage::class;
+    $o1 = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 99970001');
+    $packErr = '';
+    try {
+        (new \App\Services\Execute())->pack(99970001);
+    } catch (RuntimeException $e) {
+        $packErr = $e->getMessage();
+    }
+    $noPartial = '';
+    try {
+        $SH::decide(99970002, 'partial');
+    } catch (RuntimeException $e) {
+        $noPartial = $e->getMessage();
+    }
+    check('Έλλειψη: η Εκτέλεση περιμένει απόφαση· χωρίς συλλεγμένα δεν επιτρέπεται μερική αποστολή', $SH::blocks($o1) && str_contains($packErr, 'απόφαση')
+        && $noPartial !== '' && $SH::allowed($SH::lines(99970002)) === ['wait', 'replace'], $packErr);
+    $alts = $SH::alternatives($SH::lines(99970001));
+    $SH::decide(99970001, 'partial', 'ok');
+    $w = $SH::decide(99970002, 'wait');
+    check('Μερική αποστολή ξεμπλοκάρει την Εκτέλεση· αναμονή: εκτός batch, μηδενισμένη συλλογή, ιστορικό',
+        !$SH::blocks($d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 99970001')) && $w['back'] == 0
+        && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = 99970002') === 'open' && $d->value('SELECT short_decision FROM orders WHERE tenant_id = {T} AND findoc = 99970002') === 'wait'
+        && (float) $d->value('SELECT SUM(qty_short) FROM order_lines WHERE tenant_id = {T} AND findoc = 99970002') == 0
+        && (int) $d->value('SELECT COUNT(*) FROM short_decisions WHERE tenant_id = {T} AND findoc IN (99970001, 99970002)') === 2);
+    $rp = $SH::decide(99970003, 'replace', '', [777002]);
+    $msg = $SH::message(99970003);
+    $SH::markSent(99970003, 'email');
+    $lineId = (int) $d->value('SELECT id FROM order_lines WHERE tenant_id = {T} AND findoc = 99970001 AND mtrl = 777003');
+    check('Αντικατάσταση: εναλλακτικές ίδιου μοντέλου με απόθεμα, μήνυμα από πρότυπο, σημείωση ενημέρωσης',
+        array_column($alts[$lineId] ?? [], 'mtrl') === [777002] && $rp['back'] == 1 && str_contains($msg['body'], 'Φόρεμα 777002 (Μαύρο · L)') && str_contains($msg['body'], 'Πελάτης Δοκιμής')
+        && str_contains($msg['subject'], 'S3-3') && !str_contains($msg['body'], '{') && $msg['email'] === 'test@example.com'
+        && $d->value('SELECT msg_at FROM orders WHERE tenant_id = {T} AND findoc = 99970003') !== null, json_encode($msg, JSON_UNESCAPED_UNICODE));
+    // Μερική αποστολή εκτελέστηκε· το SoftOne δίνει ακόμη υπόλοιπο → backorder, χωρίς το voucher της πρώτης αποστολής
+    $d->run("UPDATE orders SET status = 'executed', executed_at = ?, erp_doc = 'ΔΑ-1', packed_at = ? WHERE tenant_id = {T} AND findoc = 99970001", [now(), now()]);
+    $d->insert('vouchers', ['findoc' => 99970001, 'carrier' => 'ACS', 'number' => 'V1', 'status' => 'active', 'created_at' => date('Y-m-d H:i:s', time() - 60)]);
+    $d->run('UPDATE order_lines SET qty_open = CASE WHEN mtrl = 777001 THEN 0 ELSE 1 END WHERE tenant_id = {T} AND findoc = 99970001');
+    $SH::onSync($d, ['status' => 'executed', 'short_decision' => 'partial', 'fincode' => 'S3-1', 'erp_doc' => 'ΔΑ-1'], 99970001, [], now());
+    $bo = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 99970001');
+    check('Υπόλοιπο μετά από μερική αποστολή: ξανά εκκρεμής (backorder), χωρίς παλιό voucher και παραστατικό',
+        $bo['status'] === 'open' && (int) $bo['backorder'] === 1 && $bo['reopened_at'] && $bo['erp_doc'] === null && $bo['packed_at'] === null
+        && (new \App\Services\Vouchers())->active(99970001) === null && (float) $d->value('SELECT SUM(qty_picked) FROM order_lines WHERE tenant_id = {T} AND findoc = 99970001') == 0);
+    // Ακύρωση υπολοίπου → προς κλείσιμο στο SoftOne, μέχρι να μην είναι πια εκκρεμής
+    $mk(99970004, null, 0, [[777003, 1, 0, 'MD777']], 'executed');
+    $d->run("UPDATE orders SET short_decision = 'cancel' WHERE tenant_id = {T} AND findoc = 99970004");
+    $SH::onSync($d, ['status' => 'executed', 'short_decision' => 'cancel', 'fincode' => 'S3-4', 'erp_doc' => null], 99970004, [], now());
+    $att = $SH::attention();
+    $rem = $d->value('SELECT remainder FROM orders WHERE tenant_id = {T} AND findoc = 99970004');
+    $d->run('UPDATE orders SET seen_at = ? WHERE tenant_id = {T} AND findoc = 99970004', [date('Y-m-d H:i:s', time() - 600)]);
+    $SH::afterSync($d, now());
+    // Αντικατάσταση: άλλαξαν τα είδη στο SoftOne → η πρόταση ολοκληρώθηκε
+    $d->run('UPDATE order_lines SET mtrl = 777002 WHERE tenant_id = {T} AND findoc = 99970003 AND mtrl = 777003');
+    $SH::onSync($d, ['status' => 'open', 'short_decision' => 'replace', 'fincode' => 'S3-3', 'erp_doc' => null], 99970003, [777002, 777003], now());
+    check('Ακύρωση υπολοίπου: «προς κλείσιμο στο SoftOne» μέχρι να φύγει από τις εκκρεμείς· αλλαγή ειδών κλείνει την πρόταση αντικατάστασης',
+        $rem === 'close' && $att >= 1 && $d->value('SELECT remainder FROM orders WHERE tenant_id = {T} AND findoc = 99970004') === null
+        && $d->value('SELECT short_decision FROM orders WHERE tenant_id = {T} AND findoc = 99970003') === null);
+    // Αυτόματη πολιτική στο τέλος του picking· νέο picking καθαρίζει την παλιά απόφαση
+    \App\Core\Settings::set('app.short_policy', 'partial');
+    $sb4 = $d->insert('batches', ['code' => 'PK-TEST-S4', 'status' => 'open', 'created_at' => now()]);
+    $mk(99970005, $sb4, 1, [[777001, 1, 1, 'X1'], [777003, 1, 0, 'MD777']]);
+    $mk(99970006, $sb4, 2, [[777003, 1, 0, 'MD777']]);
+    $p->finish($sb4);
+    $nb = (new Batches())->create([99970002]);
+    check('Αυτόματα: μερική αποστολή όπου μαζεύτηκε κάτι, αλλιώς αναμονή· νέο picking καθαρίζει την προηγούμενη απόφαση',
+        $d->value('SELECT short_decision FROM orders WHERE tenant_id = {T} AND findoc = 99970005') === 'partial'
+        && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = 99970006') === 'open'
+        && (int) $d->value('SELECT auto FROM short_decisions WHERE tenant_id = {T} AND findoc = 99970006') === 1
+        && $d->value('SELECT short_decision FROM orders WHERE tenant_id = {T} AND findoc = 99970002') === null);
+    \App\Core\Settings::set('app.short_policy', null);
+    $d->run('DELETE FROM vouchers WHERE tenant_id = {T} AND findoc = 99970001');
+    $d->run('DELETE FROM short_decisions WHERE tenant_id = {T} AND findoc >= 99970001 AND findoc <= 99970006');
+    $d->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc >= 99970001 AND findoc <= 99970006');
+    $d->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc >= 99970001 AND findoc <= 99970006');
+    $d->run('DELETE FROM batches WHERE tenant_id = {T} AND id IN (?, ?, ?)', [$sb3, $sb4, $nb['id']]);
+    $d->run('DELETE FROM stock WHERE tenant_id = {T} AND mtrl IN (777001, 777002, 777003)');
+
     echo "▶ Εκτέλεση\n";
     $o = $d->one('SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote LIMIT 1', [$b1['id']]);
     $ex = new Execute();

@@ -6,7 +6,7 @@ $u = user();
 $db = App::db();
 $nOpen = (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open'");
 $nBatches = (int) $db->value("SELECT COUNT(*) FROM batches WHERE tenant_id = {T} AND status = 'open'");
-$nIssues = can('stock.issues') ? (int) $db->value("SELECT COUNT(DISTINCT mtrl) FROM stock_issues WHERE tenant_id = {T} AND status = 'open'") : 0;
+$nIssues = can('stock.issues') ? (int) $db->value("SELECT COUNT(DISTINCT mtrl) FROM stock_issues WHERE tenant_id = {T} AND status = 'open'") + \App\Services\Shortage::attention() : 0;
 $nav = $nav ?? '';
 $problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND status IN ('failed','uncertain')");
 $items = [

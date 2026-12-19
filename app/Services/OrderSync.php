@@ -64,6 +64,7 @@ final class OrderSync
         }
         // Ό,τι δεν είναι πια εκκρεμές στο SoftOne (σβήστηκε / εκτελέστηκε αλλού / ακυρώθηκε) κλείνει
         self::closeGone($db, $now, $stats);
+        Shortage::afterSync($db, $now);
         self::purgeClosed($db, $stats);
         // Απόθεμα: μόνο οι διαφορές
         $cur = [];
@@ -206,7 +207,13 @@ final class OrderSync
             'parcels' => isset($h['PARCELS']) ? (int) $h['PARCELS'] : null, 'total' => isset($h['TOTAL']) ? (float) $h['TOTAL'] : null,
             'synced_at' => $now, 'seen_at' => $now, 'sync_hash' => $hash,
         ];
+        $prev = null;
+        $prevMtrl = [];
         if ($exists) {
+            $prev = $db->one('SELECT status, short_decision, fincode, erp_doc FROM orders WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
+            if ($prev && $prev['short_decision']) {
+                $prevMtrl = array_map('intval', $db->column('SELECT mtrl FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$findoc]));
+            }
             // Τοπική κατάσταση (batch, τελάρο, εκτέλεση) δεν αλλάζει από τον συγχρονισμό
             $db->update('orders', $data, 'findoc = ?', [$findoc]);
             // Ξαναεμφανίστηκε στο SoftOne: επιστρέφει στις εκκρεμείς, εκτός batch, με μηδενισμένη συλλογή
@@ -232,5 +239,7 @@ final class OrderSync
             ], ['findoc', 'mtrlines']);
         }
         $db->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrlines NOT IN (' . Db::in($ids) . ')', [$findoc, ...$ids]);
+        // Υπόλοιπο μετά από μερική αποστολή / απάντηση σε πρόταση αντικατάστασης
+        Shortage::onSync($db, $prev, $findoc, $prevMtrl, $now);
     }
 }

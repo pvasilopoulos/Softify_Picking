@@ -11,6 +11,7 @@ foreach ($orders as $o) {
     $ls = $lines[$o['findoc']] ?? [];
     $v = $vouchers[$o['findoc']] ?? null;
     $cc = Carriers::forOrder($o);
+    $shortQ = array_sum(array_map(static fn($l) => (float) $l['qty_short'], $ls));
     $data[] = [
         'findoc' => (int) $o['findoc'], 'fincode' => $o['fincode'], 'tote' => (int) $o['tote'], 'status' => $o['status'], 'packed' => !empty($o['packed_at']), 'picked' => array_sum(array_map(static fn($l) => (float) $l['qty_picked'], $ls)),
         'doc' => $o['erp_doc'], 'hasErpId' => !empty($o['erp_findoc']), 'date' => dt($o['trndate']),
@@ -23,6 +24,8 @@ foreach ($orders as $o) {
         'voucher' => $o['voucher'], 'vsrc' => $v['source'] ?? null, 'vparcels' => $v ? (int) $v['parcels'] : null, 'vweight' => $v['weight'] ?? null,
         'cod' => $M ? (float) $o['cod_amount'] : ((float) $o['cod_amount'] > 0 ? 1 : 0), 'locker' => $o['locker_id'], 'parcels' => max(1, (int) ($o['parcels'] ?? 1)),
         'history' => $history[(string) $o['findoc']] ?? [],
+        'short' => $shortQ, 'decision' => $o['short_decision'], 'decisionLabel' => $o['short_decision'] ? (\App\Services\Shortage::DECISIONS[$o['short_decision']][0] ?? null) : null,
+        'needsDecision' => \App\Services\Shortage::blocks($o, $shortQ),
         'lines' => array_map(static function ($l) use ($o, &$pieces, $M) {
             $q = Execute::qty($o, $l);
             $pieces += $q;
@@ -37,7 +40,7 @@ $js = [
     'orders' => $data, 'requireCheck' => Execute::requireCheck(), 'convertMode' => Execute::convertMode(), 'strict' => Execute::reserveMode() === 'strict',
     'auto' => ['voucher' => (bool) App::config('app.voucher_on_execute', true), 'label' => in_array($printAfter, ['label', 'both'], true),
         'slip' => in_array($printAfter, ['slip', 'both'], true), 'doc' => (bool) App::config('app.print_doc', false)],
-    'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open',
+    'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open', 'batchId' => (int) $b['id'], 'canDecide' => can('stock.issues'),
     'fields' => \App\Services\ItemFields::forJs('execute'),
 ];
 ?>

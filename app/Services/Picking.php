@@ -177,6 +177,10 @@ final class Picking
             $db->run('UPDATE batches SET picked_at = ? WHERE tenant_id = {T} AND id = ?', [now(), $batchId]);
         });
         event('pick_finish', (string) $batchId);
+        // Παραγγελίες με έλλειψη: αυτόματη μερική αποστολή ή αναμονή, αν το ορίζουν οι ρυθμίσεις
+        if (Shortage::policy() !== 'ask') {
+            Shortage::applyPolicy($batchId);
+        }
     }
 
     private function touch(Db $db, int $batchId): void

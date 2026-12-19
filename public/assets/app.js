@@ -1319,3 +1319,31 @@ document.addEventListener('input', function (e) {
     : d === 0 ? '<b class="ok-t">Σωστό απόθεμα</b> · η απόκλιση κλείνει χωρίς παραστατικό'
     : 'Σύστημα ' + q(sys) + ' → διόρθωση <b class="' + (d < 0 ? 'bad-t' : 'ok-t') + '">' + (d > 0 ? '+' : '') + q(d) + '</b> (' + (d < 0 ? 'μείωση' : 'αύξηση') + ' αποθέματος στο SoftOne)';
 });
+
+// Παραγγελία με έλλειψη: εναλλακτικές για «αντικατάσταση» και ενημέρωση πελάτη (email / SMS / Viber / αντιγραφή)
+(function () {
+  var form = document.querySelector('[data-sh-form]');
+  if (form) {
+    var alts = form.querySelector('[data-sh-alts]');
+    var sync = function () { var c = form.querySelector('[data-sh-opt]:checked'); alts.hidden = !c || c.value !== 'replace'; };
+    form.addEventListener('change', sync); sync();
+  }
+  var box = document.querySelector('[data-sh-msg]');
+  if (!box) { return; }
+  var csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  box.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sh-via]'); if (!b) { return; }
+    e.preventDefault();
+    var via = b.dataset.shVia, subj = box.querySelector('[data-sh-subj]').value, body = box.querySelector('[data-sh-body]').value;
+    if (via === 'email') { window.location.href = 'mailto:' + encodeURIComponent(b.dataset.to) + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body); }
+    else if (via === 'sms') { window.location.href = 'sms:' + b.dataset.to + '?&body=' + encodeURIComponent(body); }
+    else if (via === 'viber') { window.location.href = 'viber://forward?text=' + encodeURIComponent(body); }
+    else if (via === 'copy') { navigator.clipboard.writeText(subj + '\n\n' + body); b.textContent = '✓ Αντιγράφηκε'; }
+    var p = new URLSearchParams({ via: via, _csrf: csrf });
+    fetch('/shortages/' + box.dataset.shMsg + '/sent', { method: 'POST', body: p, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRF-Token': csrf } })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        var st = box.querySelector('[data-sh-st]');
+        if (j.ok) { st.className = 'badge ok'; st.textContent = 'Ενημερώθηκε ' + j.at + ' · ' + b.textContent.replace('✓ ', '').trim(); }
+      });
+  });
+})();

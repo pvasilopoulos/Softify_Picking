@@ -230,6 +230,21 @@ final class Schema
                     created_by INTEGER NULL, created_at DATETIME NOT NULL, decided_by INTEGER NULL, decided_at DATETIME NULL)",
                 'CREATE INDEX ix_counts_status ON stock_counts (tenant_id, status, mtrl)',
             ],
+            25 => [
+                // Αποφάσεις για παραγγελίες με έλλειψη (μερική / ακύρωση υπολοίπου / αναμονή / αντικατάσταση), υπόλοιπα (backorder) και μήνυμα πελάτη
+                'ALTER TABLE orders ADD COLUMN short_decision VARCHAR(12) NULL',
+                'ALTER TABLE orders ADD COLUMN short_at DATETIME NULL',
+                'ALTER TABLE orders ADD COLUMN short_by INTEGER NULL',
+                'ALTER TABLE orders ADD COLUMN msg_at DATETIME NULL',
+                'ALTER TABLE orders ADD COLUMN backorder INTEGER NOT NULL DEFAULT 0',
+                'ALTER TABLE orders ADD COLUMN reopened_at DATETIME NULL',
+                'ALTER TABLE orders ADD COLUMN remainder VARCHAR(10) NULL',
+                "CREATE TABLE short_decisions (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, findoc BIGINT NOT NULL, fincode VARCHAR(40) NULL, decision VARCHAR(12) NOT NULL,
+                    auto INTEGER NOT NULL DEFAULT 0, snapshot $txt NULL, alts $txt NULL, note VARCHAR(255) NULL, user_id INTEGER NULL, created_at DATETIME NOT NULL,
+                    msg_at DATETIME NULL, msg_via VARCHAR(12) NULL, msg_by INTEGER NULL)",
+                'CREATE INDEX ix_shortdec_findoc ON short_decisions (tenant_id, findoc)',
+            ],
         ];
     }
 

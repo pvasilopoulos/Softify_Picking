@@ -273,6 +273,21 @@ final class SettingsController
         Settings::set('app.require_check', (bool) input('require_check'));
         Settings::set('app.pick_multi', (bool) input('pick_multi'));
         Settings::set('app.stock_hold', (bool) input('stock_hold'));
+        if (isset($_POST['short_policy'])) {
+            $sp = (string) input('short_policy');
+            Settings::set('app.short_policy', isset(\App\Services\Shortage::POLICIES[$sp]) ? $sp : 'ask');
+            Settings::set('app.short_shop', mb_substr(trim((string) input('short_shop', '')), 0, 80));
+            $def = \App\Services\Shortage::defaults();
+            $tpl = [];
+            foreach (array_keys(\App\Services\Shortage::DECISIONS) as $k) {
+                $m = (array) ($_POST['short_msg'][$k] ?? []);
+                $s = mb_substr(trim((string) ($m['subject'] ?? '')), 0, 200);
+                $b = mb_substr(str_replace("\r\n", "\n", trim((string) ($m['body'] ?? ''))), 0, 3000);
+                // Ίδιο με το προεπιλεγμένο = δεν αποθηκεύεται (ακολουθεί μελλοντικές βελτιώσεις του κειμένου)
+                $tpl[$k] = ['subject' => $s === $def[$k]['subject'] ? '' : $s, 'body' => $b === $def[$k]['body'] ? '' : $b];
+            }
+            Settings::set('app.short_msg', $tpl);
+        }
         Settings::set('app.ws_detect', (bool) input('ws_detect'));
         Settings::set('app.ws_autocreate', (bool) input('ws_autocreate'));
         Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));

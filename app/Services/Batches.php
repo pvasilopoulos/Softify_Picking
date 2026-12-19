@@ -35,7 +35,8 @@ final class Batches
             $code = sprintf('PK-%s-%03d', $day, $n);
             $id = $db->insert('batches', ['code' => $code, 'user_id' => $userId ?? Auth::id(), 'status' => 'open', 'created_by' => Auth::id(), 'created_at' => now()]);
             foreach (array_values($free) as $i => $f) {
-                $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ? WHERE tenant_id = {T} AND findoc = ? AND status = 'open'", [$id, $i + 1, $f]);
+                // Νέο picking: η προηγούμενη απόφαση για έλλειψη (π.χ. αναμονή) δεν ισχύει πια — μένει στο ιστορικό
+                $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ?, short_decision = NULL, short_at = NULL, short_by = NULL, msg_at = NULL WHERE tenant_id = {T} AND findoc = ? AND status = 'open'", [$id, $i + 1, $f]);
             }
             return ['id' => $id, 'code' => $code, 'taken' => array_values(array_diff($findocs, array_map('intval', $free)))];
         });

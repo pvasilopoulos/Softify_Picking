@@ -203,6 +203,9 @@ final class Execute
         if (self::reserveMode() === 'strict') {
             $this->assertReserved($o);
         }
+        if (Shortage::blocks($o)) {
+            throw new \RuntimeException('Η παραγγελία έχει έλλειψη και περιμένει απόφαση (μερική αποστολή, αναμονή ή αντικατάσταση) στις «Ελλείψεις».');
+        }
         $lines = $db->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = ? ORDER BY linenum', [$findoc]);
         if (self::requireCheck()) {
             foreach ($lines as $l) {

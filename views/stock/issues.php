@@ -32,6 +32,8 @@ $waiting = array_sum(array_column($items, 'waiting'));
     <div class="card"><small>Πάγωμα ειδών</small><b class="iss-hold <?= $hold ? 'on' : '' ?>"><?= $hold ? 'Ενεργό' : 'Ανενεργό' ?></b><em><?= $hold ? 'δεν δεσμεύονται σε νέες παραγγελίες' : 'δεσμεύονται κανονικά' ?></em></div>
   </div>
 
+  <?= partial('stock/_short_board', ['board' => $board]) ?>
+
   <?php if ($noSeries && can('settings.manage')): ?>
     <div class="flash warning"><?= icon('alert', 17) ?><span>Δεν έχει οριστεί <?= !$fix['series_minus'] && !$fix['series_plus'] ? 'σειρά' : (!$fix['series_minus'] ? 'σειρά μείωσης' : 'σειρά αύξησης') ?> για τη διόρθωση αποθέματος στο SoftOne· οι μετρήσεις καταγράφονται αλλά δεν στέλνονται.</span> <a class="btn sm" href="/settings?pane=docs#stockfix">Ρυθμίσεις</a></div>
   <?php endif; ?>

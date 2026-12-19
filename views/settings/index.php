@@ -423,6 +423,25 @@ $navWarn = array_filter([
       <label class="f toggle"><input type="checkbox" name="stock_hold" value="1" <?= $chk($app['stock_hold']) ?>><span><b>Πάγωμα ειδών με απόκλιση</b><small>Όταν ο picker δηλώνει ότι κάτι λείπει από το ράφι, το είδος δεν δεσμεύεται σε νέες παραγγελίες μέχρι να ελεγχθεί στις «Ελλείψεις».</small></span></label>
     </div>
   </section>
+  <?php $SH = \App\Services\Shortage::class; $SHT = $SH::templates(); ?>
+  <section class="card" id="shortages">
+    <div class="card-h"><?= icon('alert') ?> Παραγγελίες με έλλειψη</div>
+    <div class="fgrid">
+      <label class="f"><span>Όταν λείπει κάτι μετά το picking</span><select class="select" name="short_policy"><?php foreach ($SH::POLICIES as $k => $l): ?><option value="<?= $k ?>" <?= $sel($SH::policy() === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <label class="f"><span>Όνομα καταστήματος στα μηνύματα</span><input class="input" name="short_shop" maxlength="80" value="<?= e((string) \App\Core\App::config('app.short_shop', '')) ?>" placeholder="<?= e((string) \App\Core\App::config('app.company_name', '')) ?>"></label>
+    </div>
+    <div class="f-hint"><b>Αποφασίζει ο υπεύθυνος:</b> η παραγγελία δεν εκτελείται μέχρι να επιλεγεί μερική αποστολή, ακύρωση υπολοίπου, αναμονή ή πρόταση αντικατάστασης στις «Ελλείψεις». Με τις αυτόματες επιλογές η απόφαση παίρνεται στο τέλος του picking (παραγγελία χωρίς κανένα τεμάχιο μπαίνει πάντα σε αναμονή). Μετά από μερική αποστολή, το υπόλοιπο επιστρέφει στις εκκρεμείς όταν το SoftOne το δώσει ξανά ως εκκρεμές.</div>
+    <div class="sh-tpls">
+      <small class="muted">Πρότυπα μηνυμάτων προς τον πελάτη · μεταβλητές: <?php foreach ($SH::PLACEHOLDERS as $k => $l): ?><code title="<?= e($l) ?>"><?= e($k) ?></code> <?php endforeach; ?></small>
+      <?php foreach ($SH::DECISIONS as $k => [$lbl]): ?>
+      <details class="sh-tpl"><summary><?= e($lbl) ?></summary>
+        <label class="f"><span>Θέμα</span><input class="input" name="short_msg[<?= $k ?>][subject]" value="<?= e($SHT[$k]['subject']) ?>" maxlength="200"></label>
+        <label class="f"><span>Κείμενο</span><textarea class="input" rows="9" name="short_msg[<?= $k ?>][body]" maxlength="3000"><?= e($SHT[$k]['body']) ?></textarea></label>
+      </details>
+      <?php endforeach; ?>
+      <small class="muted">Κενό πεδίο = το προεπιλεγμένο κείμενο.</small>
+    </div>
+  </section>
   <?php $P = $app['picklist']; $PL = \App\Services\PickList::class; ?>
   <section class="card" id="picklist">
     <div class="card-h"><?= icon('printer') ?> Picking list (αναφορά)

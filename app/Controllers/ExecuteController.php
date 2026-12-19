@@ -112,7 +112,8 @@ final class ExecuteController
             }
         }
         $vouchers = [];
-        foreach ($db->all("SELECT * FROM vouchers WHERE tenant_id = {T} AND status = 'active' AND findoc IN (SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ?)", [$b['id']]) as $v) {
+        foreach ($db->all("SELECT v.* FROM vouchers v JOIN orders o ON o.tenant_id = {T} AND o.findoc = v.findoc
+                               WHERE v.tenant_id = {T} AND v.status = 'active' AND o.batch_id = ? AND v.created_at >= COALESCE(o.reopened_at, '1900-01-01') ORDER BY v.id", [$b['id']]) as $v) {
             $vouchers[$v['findoc']] = $v;
         }
         return view('execute/batch', ['title' => 'Batch ' . $b['code'], 'nav' => 'execute', 'b' => $b, 'orders' => $orders, 'lines' => $lines, 'jobs' => $jobs,

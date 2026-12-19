@@ -28,6 +28,8 @@
   var nothing = function (o) { return o.lines.every(function (l) { return l.qty <= 0; }); };
   var allChecked = function (o) { return o.lines.every(function (l) { return l.qty <= 0 || l.checked >= l.qty; }); };
   var pieces = function (o) { return o.lines.reduce(function (a, l) { return a + l.qty; }, 0); };
+  var undecided = function (o) { return !!o.needsDecision && o.status === 'batched' && !o.packed; };
+  var shortUrl = function (o) { return '/shortages/' + o.findoc + '?back=' + encodeURIComponent('/execute/batch/' + B.batchId); };
   var blocked = function (o) { return B.strict && !o.packed && o.status === 'batched' && o.lines.some(function (l) { return l.qty > 0 && l.alloc < l.qty; }); };
   var firstOpen = function (from) {
     for (var k = 0; k < orders.length; k++) { var i = ((from || 0) + k) % orders.length; if (orders[i].status === 'batched' && !(batchMode && orders[i].packed)) { return i; } }
@@ -67,7 +69,7 @@
     }).join('') + (more > 0 ? '<span class="mini-more">+' + more + '</span>' : '') + '</div>';
   };
   // ---- ουρά ------------------------------------------------------------------------------
-  var stateOf = function (o) { return away(o) ? 4 : o.error ? 0 : blocked(o) ? 3 : isDone(o) ? 5 : o.packed ? 2 : 1; };
+  var stateOf = function (o) { return away(o) ? 4 : o.error ? 0 : blocked(o) || undecided(o) ? 3 : isDone(o) ? 5 : o.packed ? 2 : 1; };
   var order = function () {
     var idx = orders.map(function (o, i) { return i; });
     var key = {
@@ -91,7 +93,7 @@
     q.innerHTML = order().map(function (i) {
       var o = orders[i];
       if (!visible(o)) { return ''; }
-      var cls = (i === cur ? ' on' : '') + (isDone(o) ? ' done' : '') + (o.error ? ' err' : '') + (away(o) ? ' gone' : '') + (o.status === 'closed' ? ' erpgone' : '') + (blocked(o) ? ' lock' : '');
+      var cls = (i === cur ? ' on' : '') + (isDone(o) ? ' done' : '') + (o.error ? ' err' : '') + (away(o) ? ' gone' : '') + (o.status === 'closed' ? ' erpgone' : '') + (blocked(o) || undecided(o) ? ' lock' : '');
       var c = o.carrier && carriers[o.carrier];
       var sub = o.error ? '<span class="e">⚠ ' + esc(o.error) + '</span>' : esc(o.customer);
       var pc = checkPct(o);
@@ -103,7 +105,7 @@
         '<div class="qchips">' + (c ? '<i style="--c:' + c.color + '">' + esc(c.name) + '</i>' : '') +
           (o.cod > 0 ? '<i class="warn" title="Αντικαταβολή">💶 ' + (M ? money(o.cod) : 'Αντικ.') + '</i>' : '') +
           (o.voucher ? '<i class="ok" title="' + esc(o.voucher) + '">🎫 ' + esc(String(o.voucher).slice(-6)) + '</i>' : '') + (executed(o) ? '<i class="ok">⇄ ' + esc(o.doc) + '</i>' : o.packed ? '<i class="info">📦</i>' : '') +
-          (blocked(o) ? '<i class="bad">🔒</i>' : '') + '</div></div></div>';
+          (blocked(o) ? '<i class="bad">🔒</i>' : '') + (undecided(o) ? '<i class="bad" title="Έλλειψη: χρειάζεται απόφαση">⚠ −' + o.short + '</i>' : (o.decision && o.short > 0 && !executed(o) ? '<i class="warn" title="' + esc(o.decisionLabel || '') + '">½</i>' : '')) + '</div></div></div>';
     }).join('') || '<div class="qempty">Καμία παραγγελία σε αυτή την προβολή.</div>';
     var on = q.querySelector('.on'); if (on) { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     var done = orders.filter(isDone).length;
@@ -248,12 +250,16 @@
     var o = orders[cur];
     if (!o) { card.innerHTML = '<div class="empty">Το batch είναι κενό.</div>'; return; }
     var locked = isDone(o) || away(o);
-    var status = o.status === 'closed' ? ['bad', '✕ Έκλεισε στο SoftOne'] : o.status === 'open' ? ['', 'Επέστρεψε στις εκκρεμείς'] : executed(o) ? ['ok', '✓ Εκτελέστηκε'] : o.packed ? ['info', '📦 Συσκευάστηκε'] : blocked(o) ? ['bad', '🔒 Δεσμευμένο απόθεμα'] : ['brand', 'Προς εκτέλεση'];
+    var status = o.status === 'closed' ? ['bad', '✕ Έκλεισε στο SoftOne'] : o.status === 'open' ? ['', 'Επέστρεψε στις εκκρεμείς'] : executed(o) ? ['ok', '✓ Εκτελέστηκε'] : o.packed ? ['info', '📦 Συσκευάστηκε'] : blocked(o) ? ['bad', '🔒 Δεσμευμένο απόθεμα'] : undecided(o) ? ['bad', '⚠ Έλλειψη — χρειάζεται απόφαση'] : ['brand', 'Προς εκτέλεση'];
     var main;
     if (o.status === 'closed') { main = '<span class="t2 bad-t">Η παραγγελία δεν είναι πια εκκρεμής στο SoftOne (σβήστηκε, ακυρώθηκε ή εκτελέστηκε αλλού) και δεν εκτελείται.' + (o.picked > 0 ? ' Είχαν μαζευτεί <b>' + o.picked + '</b> τεμάχια στο τελάρο T' + o.tote + ': επιστρέψτε τα στο ράφι.' : '') + '</span>'; }
     else if (o.status === 'open') { main = '<span class="t2">Η παραγγελία επέστρεψε στις εκκρεμείς.</span>'; }
     else if (isDone(o) && executed(o)) { main = '<span class="t2">✓ Ολοκληρώθηκε' + (KB.key('run') && KB.rule('auto_next') ? ' — ' + KB.kbd('run') + ' για την επόμενη' : '') + '</span>'; }
     else if (o.packed && batchMode) { main = '<span class="t2">Συσκευάστηκε· ο μετασχηματισμός γίνεται στο τέλος του batch (ή «Αποστολή στο SoftOne»).</span>'; }
+    else if (undecided(o)) {
+      main = B.canDecide ? '<a class="btn primary xl" href="' + shortUrl(o) + '"><span>⚠ Λείπ' + (o.short === 1 ? 'ει 1 τεμ.' : 'ουν ' + o.short + ' τεμ.') + ' — απόφαση</span><small>μερική αποστολή · αναμονή · αντικατάσταση</small></a>'
+        : '<span class="t2 bad-t">Λείπ' + (o.short === 1 ? 'ει 1 τεμάχιο' : 'ουν ' + o.short + ' τεμάχια') + ': η παραγγελία εκτελείται μόλις αποφασίσει ο υπεύθυνος στις «Ελλείψεις».</span>';
+    }
     else if (nothing(o)) { main = '<button class="btn lg" data-unbatch>↩ Επιστροφή στις εκκρεμείς</button><span class="t2">Δεν μαζεύτηκε κανένα τεμάχιο.</span>'; }
     else {
       var dis = blocked(o) ? ' disabled title="Το απόθεμα κρατιέται για προηγούμενη παραγγελία"' : (B.requireCheck && !allChecked(o) ? ' disabled title="Ελέγξτε πρώτα όλα τα τεμάχια με scan"' : '');
@@ -262,7 +268,8 @@
     card.innerHTML =
       '<div class="xtop"><span class="big-tote">' + o.tote + '</span><div class="xtt"><h2>' + esc(o.fincode) + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
         '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + (M ? ' · <b>' + money(o.total) + '</b>' : '') + ' · ' + pieces(o) + ' τεμ.</div>' +
-        (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') + '</div>' +
+        (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') +
+        (o.decision && o.short > 0 ? '<div class="xcomment">½ ' + esc(o.decisionLabel || '') + ' · λείπουν ' + o.short + ' τεμ.' + (B.canDecide ? ' · <a href="' + shortUrl(o) + '">ενημέρωση πελάτη / αλλαγή</a>' : '') + '</div>' : '') + '</div>' +
         '<div class="xst"><span class="xstatus ' + status[0] + '">' + status[1] + '</span>' +
         (!away(o) && !o.packed && !executed(o) ? '<button class="btn ghost sm xunb" data-unbatch title="Η παραγγελία βγαίνει από το batch και επιστρέφει στις εκκρεμείς">↩ Αποδέσμευση ' + KB.kbd('unbatch') + '</button>' : '') + '</div></div>' +
       stepsHtml(o) +
@@ -292,6 +299,7 @@
     var o = orders[cur];
     if (!o || busy) { return; }
     if (isDone(o) || away(o)) { var nx0 = firstOpen(cur); if (nx0 >= 0) { select(nx0); } return; }
+    if (undecided(o)) { if (B.canDecide) { window.location.href = shortUrl(o); } return; }
     if (nothing(o) || blocked(o) || (B.requireCheck && !allChecked(o))) { return; }
     setBusy('[data-run]', batchMode ? 'Συσκευασία…' : 'Αποστολή…');
     post('/execute/' + o.findoc, shipBody()).then(function (r) {

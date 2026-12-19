@@ -12,7 +12,9 @@ final class Vouchers
 {
     public function active(int $findoc): ?array
     {
-        $v = App::db()->one("SELECT * FROM vouchers WHERE tenant_id = {T} AND findoc = ? AND status = 'active' ORDER BY id DESC LIMIT 1", [$findoc]);
+        // Μετά από μερική αποστολή η παραγγελία ξαναγίνεται εκκρεμής: το voucher της πρώτης αποστολής δεν ξαναχρησιμοποιείται
+        $v = App::db()->one("SELECT * FROM vouchers WHERE tenant_id = {T} AND findoc = ? AND status = 'active'
+            AND created_at >= COALESCE((SELECT reopened_at FROM orders WHERE tenant_id = {T} AND findoc = ?), '1900-01-01') ORDER BY id DESC LIMIT 1", [$findoc, $findoc]);
         if ($v) {
             $v['parcel_list'] = json_decode((string) $v['parcel_numbers'], true) ?: [$v['number']];
         }

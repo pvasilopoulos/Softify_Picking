@@ -67,7 +67,8 @@ final class IssuesController
             }
         }
         return view('stock/issues', ['title' => 'Ελλείψεις & αποκλίσεις', 'nav' => 'issues', 'items' => $items, 'done' => $done, 'week' => $week,
-            'hold' => (bool) App::config('app.stock_hold', true), 'counts' => $counts, 'live' => $live, 'fix' => StockFix::config()]);
+            'hold' => (bool) App::config('app.stock_hold', true), 'counts' => $counts, 'live' => $live, 'fix' => StockFix::config(),
+            'board' => \App\Services\Shortage::board()]);
     }
 
     /** Καταμέτρηση στο ράφι: η διαφορά από το απόθεμα του SoftOne γίνεται διόρθωση (με έγκριση ή αυτόματα). */
