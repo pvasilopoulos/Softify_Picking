@@ -135,6 +135,8 @@ try {
     check('Κλείδωμα: άλλος ενεργός picker κλειδώνει, όχι μετά από αδράνεια ή με «πολλοί picker»· ανάληψη', ($lk['name'] ?? '') === 'Άλλος Picker' && $idle === null && $multi === null
         && $p->lockedBy($sb) === null && (int) $d->value('SELECT picker_id FROM batches WHERE tenant_id = {T} AND id = ?', [$sb]) === Auth::id());
     echo "▶ Καταμέτρηση & διόρθωση αποθέματος στο SoftOne\n";
+    $flat = \App\Services\Series::normalize(\App\Soft1\HttpClient::table(['success' => true, 'model' => [['name' => 'SERIES', 'type' => 'Smallint'], ['name' => 'CODE'], ['name' => 'NAME']],
+        'data' => [['4000', 'ΔΙΟ', 'Διόρθωση Αποθέματος'], ['1012', 'ΑΝΑΛ', 'Ελλείματα']]]));
     $tbl = \App\Soft1\HttpClient::table(['success' => true, 'model' => [[['name' => 'SERIES.SERIES'], ['name' => 'SERIES.NAME'], ['name' => 'ISACTIVE']]],
         'data' => [[3102, 'Αύξηση', 1], [3101, 'Μείωση', 1], [3101, 'Διπλή', 1], [3190, 'Ανενεργή', 0]]]);
     $norm = \App\Services\Series::normalize($tbl);
@@ -143,7 +145,7 @@ try {
     $_POST = [];
     $demoSer = \App\Services\Series::refresh('itedoc');
     check('Σειρές από SoftOne: model+data → λίστα (ταξινομημένη, χωρίς διπλές/ανενεργές), «Άλλη» από φόρμα, cache ανά object',
-        $norm === [['code' => 3101, 'name' => 'Μείωση'], ['code' => 3102, 'name' => 'Αύξηση']] && $inp === [3155, 3101, 0]
+        $norm === [['code' => 3101, 'name' => 'Μείωση'], ['code' => 3102, 'name' => 'Αύξηση']] && $flat === [['code' => 1012, 'name' => 'ΑΝΑΛ · Ελλείματα'], ['code' => 4000, 'name' => 'ΔΙΟ · Διόρθωση Αποθέματος']] && $inp === [3155, 3101, 0]
         && count($demoSer) === 4 && \App\Services\Series::cached('ITEDOC')['list'] === $demoSer && \App\Services\Series::cached('PURDOC')['list'] === []);
     $fx = new \App\Services\StockFix();
     $iss = fn() => $d->insert('stock_issues', ['mtrl' => 888001, 'item_code' => 'SKU888001', 'expected' => 2, 'found' => 0, 'reason' => 'missing', 'status' => 'open', 'created_at' => now()]);

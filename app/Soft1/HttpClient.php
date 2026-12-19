@@ -197,7 +197,11 @@ final class HttpClient implements Client
     public static function table(array $r): array
     {
         $data = $r['data'] ?? $r['rows'] ?? [];
-        $model = $r['model'][0] ?? $r['fields'] ?? null;
+        // model: [{name,type}…] ή [[{name,type}…]] (ανάλογα με την έκδοση του SoftOne)
+        $model = $r['model'] ?? $r['fields'] ?? null;
+        if (is_array($model) && isset($model[0]) && is_array($model[0]) && array_is_list($model[0])) {
+            $model = $model[0];
+        }
         if (!is_array($data)) {
             return [];
         }

@@ -51,7 +51,9 @@ final class Series
             if (isset($u['ISACTIVE']) && (string) $u['ISACTIVE'] === '0') {
                 continue;
             }
-            $out[$code] = ['code' => $code, 'name' => trim((string) ($u['NAME'] ?? $u['DESCR'] ?? ''))];
+            $name = trim((string) ($u['NAME'] ?? $u['DESCR'] ?? ''));
+            $abbr = isset($u['SERIES']) ? trim((string) ($u['CODE'] ?? '')) : '';   // σύντομος κωδικός σειράς (π.χ. «ΔΙΟ»)
+            $out[$code] = ['code' => $code, 'name' => $abbr !== '' && $abbr !== $name ? $abbr . ' · ' . $name : $name];
         }
         ksort($out);
         return array_values($out);
