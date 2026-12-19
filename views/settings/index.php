@@ -30,6 +30,13 @@ $cards = [
     ['general', 'sync', 'Συγχρονισμός', 'κάθε ' . (int) $app['sync_seconds'] . '″', 'ok', $lastSync ? 'τελευταίος ' . ago($lastSync) : 'δεν έχει γίνει ακόμα'],
 ];
 ?>
+<?php
+$navWarn = array_filter([
+    'soft1' => $s1ok ? null : ($mode === 'live' ? 'Ελλιπής σύνδεση SoftOne' : 'Δοκιμαστικά δεδομένα — όχι live σύνδεση'),
+    'carriers' => $activeC ? null : 'Κανένας ενεργός μεταφορέας',
+    'printing' => $wsActive ? null : 'Κανένας ενεργός σταθμός εργασίας',
+]);
+?>
 <div class="topbar"><div><h1>Ρυθμίσεις</h1><div class="sub">Σύνδεση με SoftOne και λειτουργία της εφαρμογής<?php if ($lastSave): ?> · <span class="muted">τελευταία αλλαγή <?= e(dt($lastSave['at'], 'd/m/Y H:i')) ?><?= $lastSave['name'] ? ' από ' . e($lastSave['name']) : '' ?></span><?php endif; ?></div></div>
   <div class="grow"></div>
   <a class="btn" href="/settings/export" title="Αντίγραφο όλων των ρυθμίσεων σε JSON, χωρίς κωδικούς, κλειδιά και tokens"><?= icon('upload', 16) ?><span class="hide-m"> Εξαγωγή ρυθμίσεων</span></a>
@@ -55,7 +62,7 @@ $cards = [
         <div class="set-nohit" data-set-nohit hidden>Καμία ρύθμιση δεν ταιριάζει.</div>
         <?php foreach ($panes as $i => [$k, $ic, $t, $s]): ?>
           <?php if ($i === 5): ?><div class="sep"></div><?php endif; ?>
-          <a href="#<?= $k ?>" data-pane="<?= $k ?>"><?= icon($ic, 17) ?><span><?= e($t) ?><small><?= e($s) ?></small></span><i class="nav-dirty" title="Μη αποθηκευμένες αλλαγές"></i><b class="nav-hits" hidden></b></a>
+          <a href="#<?= $k ?>" data-pane="<?= $k ?>"><?= icon($ic, 17) ?><span><?= e($t) ?><small><?= e($s) ?></small></span><?php if (isset($navWarn[$k])): ?><i class="nav-st" title="<?= e($navWarn[$k]) ?>"></i><?php endif; ?><b class="nav-chg num" data-nav-chg hidden></b><i class="nav-dirty" title="Μη αποθηκευμένες αλλαγές"></i><b class="nav-hits" hidden></b></a>
         <?php endforeach; ?>
       </nav>
       <div>
@@ -661,6 +668,7 @@ $cards = [
 
         <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span>
           <span class="save-keys muted hide-m"><kbd>Ctrl</kbd> + <kbd>S</kbd></span>
+          <button type="button" class="btn ghost sm" data-save-next hidden title="Μετάβαση στην επόμενη αλλαγμένη ρύθμιση">Εμφάνιση αλλαγών →</button>
           <button type="button" class="btn ghost" data-save-undo hidden><?= icon('undo', 16) ?> Αναίρεση</button>
           <button class="btn primary"><?= icon('check', 16) ?> Αποθήκευση</button></div>
       </div>
@@ -668,24 +676,107 @@ $cards = [
   </form>
 </div>
 <script>
-// Μη αποθηκευμένες αλλαγές: ένδειξη ανά ενότητα, Αναίρεση, Ctrl+S, προειδοποίηση πριν την έξοδο
+// Μη αποθηκευμένες αλλαγές: σύγκριση κάθε πεδίου με την αρχική τιμή, μετρητής ανά ενότητα,
+// σήμανση πεδίων, μετάβαση στις αλλαγές, Αναίρεση, Ctrl+S, προειδοποίηση πριν την έξοδο
 (function () {
   var f = document.querySelector('form.settings'), st = document.querySelector('[data-save-state]');
   if (!f || !st) { return; }
-  var undo = document.querySelector('[data-save-undo]'), dirty = false, saving = false;
-  var mark = function (e) {
-    if (e.target.closest('.colpick,[data-no-dirty]')) { return; }
-    dirty = true; st.classList.add('dirty'); st.querySelector('span').textContent = 'Υπάρχουν μη αποθηκευμένες αλλαγές';
-    if (undo) { undo.hidden = false; }
-    var pane = e.target.closest('.set-pane');
-    if (pane) { var a = document.querySelector('.set-nav [data-pane="' + pane.id.replace('pane-', '') + '"]'); if (a) { a.classList.add('dirty'); } }
+  var undo = document.querySelector('[data-save-undo]'), next = document.querySelector('[data-save-next]'), saving = false, dirty = false;
+  var isTog = function (el) { return el.type === 'checkbox' || el.type === 'radio'; };
+  var val = function (el) { return isTog(el) ? el.checked : el.value; };
+  var paneOf = function (el) { var p = el.closest('.set-pane'); return p ? p.id.replace('pane-', '') : ''; };
+  var fields = function () {
+    return [].slice.call(f.elements).filter(function (el) {
+      return el.name && el.name !== '_csrf' && el.name !== '_pane' && !/^(file|submit|button|reset)$/.test(el.type) && !el.closest('[data-no-dirty],.colpick');
+    });
   };
-  f.addEventListener('input', mark); f.addEventListener('change', mark);
+  var init = new Map(), base = {};
+  var snap = function () {
+    init = new Map(); base = {};
+    fields().forEach(function (el) { init.set(el, val(el)); var k = paneOf(el); base[k] = (base[k] || 0) + 1; });
+  };
+  var boxOf = function (el) {
+    return el.closest('[data-kb-row], [data-pm-row], .seg, label.f, .f, label.chk, tr, details.carrier > summary') || (el.type === 'hidden' ? null : el.parentElement);
+  };
+  var changedEls = [];
+  var scan = function () {
+    var names = {}, cnt = {}, struct = {};
+    document.querySelectorAll('.chg').forEach(function (b) { b.classList.remove('chg'); });
+    changedEls = [];
+    fields().forEach(function (el) {
+      var k = paneOf(el); cnt[k] = (cnt[k] || 0) + 1;
+      if (init.has(el) && init.get(el) === val(el)) { return; }
+      (names[k] = names[k] || {})[el.name + (el.type === 'checkbox' && /\[\]$/.test(el.name) ? '=' + el.value : '')] = 1;
+      var b = boxOf(el); if (b) { b.classList.add('chg'); changedEls.push(b); }
+    });
+    Object.keys(base).forEach(function (k) { if ((cnt[k] || 0) !== base[k]) { struct[k] = 1; } });   // γραμμές που προστέθηκαν / αφαιρέθηκαν
+    var total = 0, panes = 0;
+    document.querySelectorAll('.set-nav a[data-pane]').forEach(function (a) {
+      var k = a.dataset.pane, n = Object.keys(names[k] || {}).length + (struct[k] && !names[k] ? 1 : 0);
+      total += n; if (n) { panes++; }
+      a.classList.toggle('dirty', n > 0);
+      var c = a.querySelector('[data-nav-chg]'); if (c) { c.hidden = !n; c.textContent = n; c.title = n + (n === 1 ? ' αλλαγή' : ' αλλαγές') + ' χωρίς αποθήκευση'; }
+      var h = document.querySelector('[data-chg-pane="' + k + '"]'); if (h) { h.hidden = !n; h.textContent = n + (n === 1 ? ' αλλαγή' : ' αλλαγές'); }
+    });
+    dirty = total > 0;
+    st.classList.toggle('dirty', dirty);
+    st.querySelector('span').textContent = dirty ? total + (total === 1 ? ' αλλαγή' : ' αλλαγές') + (panes > 1 ? ' σε ' + panes + ' ενότητες' : '') + ' χωρίς αποθήκευση' : 'Όλες οι αλλαγές είναι αποθηκευμένες';
+    if (undo) { undo.hidden = !dirty; }
+    if (next) { next.hidden = !changedEls.length; }
+  };
+  var t = null;
+  var later = function (e) { if (e && e.target.closest && e.target.closest('.colpick,[data-no-dirty]')) { return; } clearTimeout(t); t = setTimeout(scan, 60); };
+  f.addEventListener('input', later); f.addEventListener('change', later); f.addEventListener('click', later);
+  document.addEventListener('keyup', later);
+  // Μετάβαση στην επόμενη αλλαγμένη ρύθμιση (αλλάζει και ενότητα)
+  var idx = -1;
+  var goTo = function (b) {
+    var p = b.closest('.set-pane'), link = p && document.querySelector('.set-nav a[data-pane="' + p.id.replace('pane-', '') + '"]');
+    if (p && !p.classList.contains('on') && link) { link.click(); }
+    var d = b.closest('details'); if (d && !d.open) { d.open = true; }
+    setTimeout(function () { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); b.classList.remove('chg-flash'); void b.offsetWidth; b.classList.add('chg-flash'); }, 60);
+  };
+  if (next) { next.addEventListener('click', function () { if (!changedEls.length) { return; } idx = (idx + 1) % changedEls.length; goTo(changedEls[idx]); }); }
+  document.addEventListener('click', function (e) {
+    var h = e.target.closest('[data-chg-pane]'); if (!h) { return; }
+    var first = changedEls.filter(function (b) { return b.closest('#pane-' + h.dataset.chgPane); })[0]; if (first) { goTo(first); }
+  });
   f.addEventListener('submit', function () { saving = true; st.classList.remove('dirty'); st.querySelector('span').textContent = 'Αποθήκευση…'; });
-  if (undo) { undo.addEventListener('click', function () { if (confirm('Αναίρεση όλων των μη αποθηκευμένων αλλαγών;')) { dirty = false; location.reload(); } }); }
+  if (undo) { undo.addEventListener('click', function () { if (confirm('Αναίρεση όλων των μη αποθηκευμένων αλλαγών;')) { dirty = false; saving = true; location.reload(); } }); }
   window.addEventListener('beforeunload', function (e) { if (dirty && !saving) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); if (f.requestSubmit) { f.requestSubmit(); } else { f.submit(); } }
+  });
+  // Αρχικές τιμές μετά την προετοιμασία των widgets (κανόνες, payloads, συντομεύσεις)
+  window.addEventListener('load', function () { setTimeout(function () { snap(); scan(); }, 50); });
+  snap();
+})();
+// Κεφαλίδα ενότητας: εικονίδιο, μετρητής αλλαγών και γρήγορη μετάβαση στις κάρτες της
+(function () {
+  document.querySelectorAll('.set-pane').forEach(function (p) {
+    var k = p.id.replace('pane-', ''), a = document.querySelector('.set-nav a[data-pane="' + k + '"]'), h = p.querySelector(':scope > h2');
+    if (!h) { return; }
+    var ph = document.createElement('div'); ph.className = 'set-ph';
+    var ic = a && a.querySelector('svg'); if (ic) { var s = document.createElement('span'); s.className = 'set-ph-ic'; s.appendChild(ic.cloneNode(true)); ph.appendChild(s); }
+    var tx = document.createElement('div'); tx.className = 'set-ph-t';
+    p.insertBefore(ph, h); tx.appendChild(h);
+    var lead = p.querySelector(':scope > .lead'); if (lead) { tx.appendChild(lead); }
+    ph.appendChild(tx);
+    var chg = document.createElement('button'); chg.type = 'button'; chg.className = 'set-ph-chg'; chg.hidden = true; chg.dataset.chgPane = k; chg.title = 'Μετάβαση στην πρώτη αλλαγή'; ph.appendChild(chg);
+    var heads = [].slice.call(p.querySelectorAll(':scope > section.card > .card-h'));
+    if (heads.length < 2) { return; }
+    var toc = document.createElement('div'); toc.className = 'set-toc';
+    heads.forEach(function (hd, i) {
+      var sec = hd.closest('section'); if (!sec.id) { sec.id = 'sec-' + k + '-' + i; }
+      var label = [].slice.call(hd.childNodes).filter(function (n) { return n.nodeType === 3; }).map(function (n) { return n.textContent; }).join(' ').replace(/\s+/g, ' ').trim();
+      if (!label) { return; }
+      var b = document.createElement('a'); b.href = '#'; b.dataset.tocGo = sec.id; b.textContent = label; toc.appendChild(b);
+    });
+    ph.after(toc);
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-toc-go]'); if (!b) { return; }
+    e.preventDefault(); var sec = document.getElementById(b.dataset.tocGo); if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
 })();
 // Αναζήτηση ρύθμισης: ψάχνει σε τίτλους, ετικέτες και περιγραφές όλων των ενοτήτων

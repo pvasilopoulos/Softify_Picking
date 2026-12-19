@@ -2163,3 +2163,27 @@ body.pick-big .rinfo b,body.pick-big .rstop b{font-size:15px}
 .od-total .odt-final b{font-size:20px;font-weight:800;letter-spacing:-.02em}
 .od-total .odt-cod span,.od-total .odt-cod b{color:var(--warn)}
 .od-total .odt-cod span{display:inline-flex;align-items:center;gap:5px}
+/* ===== Ρυθμίσεις v3 ===== */
+.set-ph{display:flex;align-items:flex-start;gap:14px;margin-bottom:10px}
+.set-ph-ic{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:13px;background:linear-gradient(135deg,var(--brand-2),var(--brand));color:#fff;box-shadow:0 8px 18px -8px rgba(91,91,240,.65)}
+.set-ph-ic svg{width:22px;height:22px}
+.set-ph-t{flex:1;min-width:0}.set-ph-t h2{margin:0 0 3px}.set-ph-t .lead{margin:0}
+.set-ph-chg{flex:none;margin-top:4px;border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);background:var(--warn-soft);color:var(--warn);font-weight:700;font-size:12px;border-radius:999px;padding:4px 11px;cursor:pointer}
+.set-ph-chg:hover{filter:brightness(.97)}
+.set-toc{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px 58px}
+.set-toc a{font-size:12px;font-weight:600;color:var(--text-2);text-decoration:none;padding:4px 10px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
+.set-toc a:hover{border-color:var(--brand);color:var(--brand-ink);background:var(--brand-soft)}
+.settings .set-pane>section.card,.settings .set-pane>details{scroll-margin-top:96px}
+/* πεδία που άλλαξαν */
+.settings .chg{position:relative;border-radius:10px;background:color-mix(in srgb,var(--warn-soft) 55%,transparent);box-shadow:inset 3px 0 0 var(--warn)}
+.settings label.f.chg,.settings .f.chg{padding:6px 8px 6px 12px;margin:-6px -8px -6px -12px}
+.settings tr.chg>td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.settings .chg-flash{animation:chgFlash 1.2s ease}
+@keyframes chgFlash{0%,40%{box-shadow:inset 3px 0 0 var(--warn),0 0 0 4px color-mix(in srgb,var(--warn) 35%,transparent)}100%{box-shadow:inset 3px 0 0 var(--warn),0 0 0 0 transparent}}
+/* μενού: μετρητής αλλαγών & κατάσταση */
+.set-nav .nav-chg{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--warn);color:#fff;font-size:11px;font-weight:800;display:inline-grid;place-items:center}
+.set-nav a.dirty .nav-dirty{display:none}
+.set-nav .nav-st{position:absolute;left:34px;top:9px;width:9px;height:9px;border-radius:50%;background:var(--warn);border:2px solid var(--surface)}
+.save-bar [data-save-next]{margin-left:auto}
+@media (max-width:900px){.set-toc{margin-left:0}.set-ph-ic{width:38px;height:38px}}
+.save-state span{white-space:nowrap}
