@@ -420,7 +420,7 @@ final class OrdersController
             $f['av'] = 'full';
         }
         [$w, $p] = self::where($f, 'open');
-        $p[] = max(1, min((int) App::config('app.batch_max', 30), (int) input('n', 10)));
+        $p[] = max(1, min(\App\Services\Totes::capacity(), (int) input('n', 10)));
         $ids = array_map('intval', App::db()->column('SELECT o.findoc FROM orders o WHERE o.tenant_id = {T} AND ' . implode(' AND ', $w) . ' ORDER BY COALESCE(o.fifo_rank, 999999), o.findoc LIMIT ?', $p));
         if (!$ids) {
             flash('warning', 'Δεν βρέθηκαν εξυπηρετήσιμες παραγγελίες με αυτά τα κριτήρια.');

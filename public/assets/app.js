@@ -284,11 +284,13 @@ window.KB = (function () {
     for (var i = 1; i < st.stops.length && out.length < n; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done && j !== c) { out.push(j); } }
     return out;
   }
+  function one() { return st.totes === 'single'; }
   function totes() {
     var m = {};
     st.stops.forEach(function (s) {
       s.targets.forEach(function (t) {
-        var k = t.tote; m[k] = m[k] || { tote: t.tote, fincode: t.fincode, qty: 0, picked: 0, short: 0, items: 0 };
+        var k = t.tote; m[k] = m[k] || { tote: t.tote, fincode: t.fincode, orders: [], qty: 0, picked: 0, short: 0, items: 0 };
+        if (m[k].orders.indexOf(t.fincode) < 0) { m[k].orders.push(t.fincode); m[k].fincode = m[k].orders.length > 1 ? m[k].orders.length + ' παραγγελίες' : t.fincode; }
         m[k].qty += t.qty; m[k].picked += t.picked; m[k].short += t.short; m[k].items++;
       });
     });
@@ -368,7 +370,7 @@ window.KB = (function () {
     $('#toteGrid').innerHTML = T.map(function (t) {
       var full = t.picked + t.short >= t.qty, p = t.qty ? Math.round(100 * (t.picked + t.short) / t.qty) : 0;
       var here = s && s.targets.some(function (x) { return x.tote === t.tote && x.picked + x.short < x.qty; });
-      return '<div class="tg' + (full ? ' full' : '') + (here ? ' here' : '') + (t.short > 0 ? ' short' : '') + '"><b>T' + t.tote + '</b><small>' + esc(t.fincode) + '</small>' +
+      return '<div class="tg' + (full ? ' full' : '') + (here ? ' here' : '') + (t.short > 0 ? ' short' : '') + '" title="' + esc(t.orders.join(', ')) + '"><b>T' + t.tote + '</b><small>' + esc(t.fincode) + '</small>' +
         '<span class="num">' + q(t.picked) + '/' + q(t.qty) + (t.short > 0 ? ' · <em>−' + q(t.short) + '</em>' : '') + '</span><i class="rbar"><i style="width:' + p + '%"></i></i></div>';
     }).join('');
 
@@ -391,9 +393,9 @@ window.KB = (function () {
           (s.model && s.model !== s.code && sh('model') ? '<span class="sku-pill alt"><small>Μοντέλο</small><b class="mono">' + esc(s.model) + '</b></span>' : '') +
           (s.barcode && sh('barcode') ? '<span class="sku-pill alt"><small>Barcode</small><b class="mono">' + esc(s.barcode) + '</b></span>' : '') + '</div>' + stores(s) + '</div>' +
         '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small>' + (s.picked > 0 ? '<em>' + q(s.picked) + ' μαζεύτηκαν</em>' : '') + '</div></div>' +
-        '<div class="pk-put"><small>ΒΑΛΤΕ ΣΤΟ ΤΕΛΑΡΟ</small><div class="totes">' + s.targets.map(function (t, k) {
+        '<div class="pk-put"><small>' + (one() ? 'ΟΛΑ ΣΤΟ ΙΔΙΟ ΤΕΛΑΡΟ · ΓΙΑ ΤΙΣ ΠΑΡΑΓΓΕΛΙΕΣ' : 'ΒΑΛΤΕ ΣΤΟ ΤΕΛΑΡΟ') + '</small><div class="totes">' + s.targets.map(function (t, k) {
           var full = t.picked + t.short >= t.qty, first = !full && s.targets.slice(0, k).every(function (x) { return x.picked + x.short >= x.qty; });
-          return '<div class="tote-chip' + (full ? ' full' : '') + (first ? ' next' : '') + '"><b>T' + t.tote + '</b><span class="num">' + q(t.picked) + '/' + q(t.qty) + '</span><small>' + esc(t.fincode) + '</small></div>';
+          return '<div class="tote-chip' + (full ? ' full' : '') + (first ? ' next' : '') + '">' + (one() ? '' : '<b>T' + t.tote + '</b>') + '<span class="num">' + q(t.picked) + '/' + q(t.qty) + '</span><small>' + esc(t.fincode) + '</small></div>';
         }).join('') + '</div></div>' +
         '<div class="exec-actions pk-actions">' +
           (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan ' + kb('pick_manual') + '</button>' + (need > 1 ? '<button class="btn" data-all title="Όλα τα τεμάχια στα τελάρα τους, χωρίς scan">Όλα (' + q(need) + ')</button>' : '') : '') +
@@ -438,7 +440,8 @@ window.KB = (function () {
     busy = true; scanState('έλεγχος…', 'busy');
     post('/pick/' + P.id + '/scan', { code: code }).then(function (r) {
       busy = false; beep(r.ok);
-      if (r.ok) { picks.push(Date.now()); toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode, r.tote); log(true, 'T' + r.tote + ' · ' + r.item, r.fincode); sel = null; scanState('✓ T' + r.tote, 'ok'); }
+      if (r.ok && one()) { picks.push(Date.now()); toast(true, '✓ Στο τελάρο', r.item + ' · ' + r.fincode); log(true, r.item, r.fincode); sel = null; scanState('✓', 'ok'); }
+      else if (r.ok) { picks.push(Date.now()); toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode, r.tote); log(true, 'T' + r.tote + ' · ' + r.item, r.fincode); sel = null; scanState('✓ T' + r.tote, 'ok'); }
       else if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); scanState('κλειδωμένο', 'err'); }
       else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); log(false, (r.result === 'extra' ? 'Ήδη μαζεμένο: ' : 'Λάθος είδος: ') + code, r.message); scanState('✕ ' + code, 'err'); }
       flash(r.ok);

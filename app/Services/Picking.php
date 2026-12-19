@@ -62,6 +62,8 @@ final class Picking
         $pickers = $db->all('SELECT DISTINCT u.id, u.name FROM pick_events e JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id WHERE e.tenant_id = {T} AND e.batch_id = ? AND e.at >= ?',
             [$batchId, date('Y-m-d H:i:s', time() - 300)]);
         return ['batch' => $b, 'stops' => array_values($stops), 'total' => $tot, 'complete' => $tot['qty'] > 0 && $tot['picked'] + $tot['short'] >= $tot['qty'], 'gone' => $gone,
+            'totes' => Totes::modeOf((int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND batch_id = ?", [$batchId]),
+                (int) $db->value("SELECT COUNT(DISTINCT tote) FROM orders WHERE tenant_id = {T} AND batch_id = ?", [$batchId])),
             'multi' => self::multi(), 'lock' => $this->lockInfo($b), 'pickers' => array_map(static fn($p) => ['id' => (int) $p['id'], 'name' => $p['name']], $pickers),
             'sig' => md5(json_encode([$tot, count($gone)]))];
     }

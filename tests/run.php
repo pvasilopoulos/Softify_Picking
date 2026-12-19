@@ -887,6 +887,30 @@ try {
     $bins = $d->column('SELECT bin FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049 ORDER BY mtrlines');
     $ord = [['bin' => 'A-10', 'code' => 'x'], ['bin' => null, 'code' => 'y'], ['bin' => 'A-2', 'code' => 'z'], ['bin' => 'B-1', 'code' => 'w']];
     usort($ord, static fn($a, $b) => \App\Services\PickList::binCmp($a['bin'], $b['bin']));
+    // Τελάρα: ένα ανά παραγγελία / κοινά / όλα σε ένα, σειρά ανάθεσης, χωρητικότητα batch
+    $TO = \App\Services\Totes::class;
+    $tos = [['findoc' => 30, 'priority' => 0, 'courier_code' => 'ACS'], ['findoc' => 10, 'priority' => 0, 'courier_code' => 'GT'], ['findoc' => 20, 'priority' => 1, 'courier_code' => 'ACS'], ['findoc' => 40, 'priority' => 0, 'courier_code' => 'GT']];
+    $t1 = $TO::assign($tos, ['mode' => 'order', 'max' => 10, 'per' => 2, 'order' => 'findoc']);
+    $t2 = $TO::assign($tos, ['mode' => 'order', 'max' => 10, 'per' => 2, 'order' => 'priority']);
+    $t3 = $TO::assign($tos, ['mode' => 'shared', 'max' => 10, 'per' => 3, 'order' => 'findoc']);
+    $t4 = $TO::assign($tos, ['mode' => 'shared', 'max' => 10, 'per' => 3, 'order' => 'carrier']);
+    $t5 = $TO::assign($tos, ['mode' => 'single', 'max' => 1, 'per' => 2, 'order' => 'findoc']);
+    $tErr = '';
+    try {
+        $TO::assign($tos, ['mode' => 'order', 'max' => 3, 'per' => 2, 'order' => 'findoc']);
+    } catch (\RuntimeException $e) {
+        $tErr = $e->getMessage();
+    }
+    \App\Core\Settings::set('app.totes', ['mode' => 'shared', 'max' => 4, 'per' => 3]);
+    $cap = $TO::capacity();
+    \App\Core\Settings::set('app.totes', ['mode' => 'single', 'max' => 4]);
+    $capS = $TO::capacity();
+    \App\Core\Settings::set('app.totes', null);
+    check('Τελάρα: ανά παραγγελία, πρώτα τα επείγοντα, κοινά (N ανά τελάρο, χωρίς ανάμειξη μεταφορέων), όλα σε ένα, όριο τελάρων',
+        $t1 === [10 => 1, 20 => 2, 30 => 3, 40 => 4] && $t2[20] === 1 && $t2[10] === 2 && $t3 === [10 => 1, 20 => 1, 30 => 1, 40 => 2]
+        && $t4 === [20 => 1, 30 => 1, 10 => 2, 40 => 2] && array_values(array_unique($t5)) === [1] && str_contains($tErr, '4 τελάρα')
+        && $cap === 12 && $capS === (int) \App\Core\App::config('app.batch_max', 30) && $TO::config()['mode'] === 'order'
+        && $TO::modeOf(5, 1) === 'single' && $TO::modeOf(5, 2) === 'shared' && $TO::modeOf(5, 5) === 'order' && $TO::modeOf(1, 1) === 'order', json_encode([$t3, $t4, $tErr, $cap], JSON_UNESCAPED_UNICODE));
     // Picking list: QR (test vectors ISO 18004), ζώνες, «Χωρίς θέση», μόνο εκκρεμή
     $qrM = (new \App\Core\Qr())->encode('https://picking.example.gr/pick/12');
     $PLs = [

@@ -16,7 +16,18 @@ $compact = $tpl === 'compact';
 $opt = ['zones' => $cfg['zones'], 'zone_by' => $cfg['zone_by'], 'nobin_section' => $cfg['nobin_section']];
 $groups = PickList::groups($stops, $cfg['group'], $cfg['sort'], $opt);
 $byBin = $cfg['group'] === 'bin';
-$cols = array_values(array_filter($cfg['columns'], static fn($c) => !(($compact || $thermal) && $c === 'image')));
+// Τελάρα του batch: ένα ανά παραγγελία, κοινά, ή όλα σε ένα (τότε η στήλη «Βάλε στο τελάρο» δεν χρειάζεται)
+$tmode = \App\Services\Totes::modeOf(count($orders), count(array_unique(array_map('intval', array_column($orders, 'tote')))));
+$cols = array_values(array_filter($cfg['columns'], static fn($c) => !(($compact || $thermal) && $c === 'image') && !($tmode === 'single' && $c === 'totes')));
+// Ίδιο τελάρο για πολλές παραγγελίες: μία ετικέτα με το άθροισμα
+$byTote = static function (array $targets): array {
+    $m = [];
+    foreach ($targets as $t) {
+        $m[(int) $t['tote']] = ($m[(int) $t['tote']] ?? 0.0) + (float) $t['qty'];
+    }
+    ksort($m);
+    return $m;
+};
 $col = static fn(string $k) => in_array($k, $cols, true);
 $ncols = count($cols);
 $qtyIdx = array_search('qty', $cols, true);
@@ -157,7 +168,7 @@ $printed = date('d/m/Y H:i');
           <div class="th-r1"><?php if ($col('stop')): ?><span class="no">#<?= (int) $st['no'] ?></span><?php endif; ?><?php if ($col('bin')): ?><span><?= $binHtml($st['bin']) ?></span><?php endif; ?><span class="q">×<?= qty($st['qty']) ?></span></div>
           <div class="th-n"><?= $col('check') ? '☐ ' : '' ?><?= e($st['name']) ?></div>
           <div class="muted"><?= e($var) ?><?= $col('code') ? ' · ' . e($st['code']) : '' ?><?= $col('barcode') && $st['barcode'] ? ' · ' . e($st['barcode']) : '' ?></div>
-          <?php if ($col('totes')): ?><div class="th-tot"><?php foreach ($st['targets'] as $t): ?><?= $tote((int) $t['tote'], (float) $t['qty']) ?><?php endforeach; ?></div><?php endif; ?>
+          <?php if ($col('totes')): ?><div class="th-tot"><?php foreach ($byTote($st['targets']) as $tn => $tqn): ?><?= $tote($tn, $tqn) ?><?php endforeach; ?></div><?php endif; ?>
           <?php if ($col('stores') && ($sh = $storesHtml($st)) !== ''): ?><div><?= $sh ?></div><?php endif; ?>
           <?php if ($col('linebc') && ($st['barcode'] || $st['code'])): ?><div class="lbc"><?= Barcode::svg((string) ($st['barcode'] ?: $st['code']), 30) ?></div><?php endif; ?>
         </div>
@@ -190,7 +201,7 @@ $printed = date('d/m/Y H:i');
             case 'code': ?><td style="font-family:monospace"><?= e($st['code']) ?></td><?php break;
             case 'model': ?><td style="font-family:monospace"><?= e($st['model']) ?></td><?php break;
             case 'qty': ?><td class="r qt"><b><?= qty($st['qty']) ?></b></td><?php break;
-            case 'totes': ?><td><?php foreach ($st['targets'] as $t): ?><?= $tote((int) $t['tote'], (float) $t['qty']) ?><?php endforeach; ?></td><?php break;
+            case 'totes': ?><td><?php foreach ($byTote($st['targets']) as $tn => $tqn): ?><?= $tote($tn, $tqn) ?><?php endforeach; ?></td><?php break;
             case 'stores': ?><td><?= $storesHtml($st) ?></td><?php break;
             case 'linebc': ?><td class="lbc"><?= $st['barcode'] || $st['code'] ? Barcode::svg((string) ($st['barcode'] ?: $st['code']), 34) : '' ?></td><?php break;
           endswitch; ?>
@@ -207,7 +218,7 @@ $printed = date('d/m/Y H:i');
 
   <?php if ($si === $nSheets - 1): ?>
     <?php if ($cfg['totes_table'] && $orders): ?>
-    <h3>Τελάρα</h3>
+    <h3><?= $tmode === 'single' ? 'Παραγγελίες · όλες στο ίδιο τελάρο, διαλογή στη συσκευασία' : ($tmode === 'shared' ? 'Τελάρα · κοινά, οι παραγγελίες χωρίζονται στη συσκευασία' : 'Τελάρα') ?></h3>
     <?php if ($thermal): ?>
       <table class="th-tl"><tbody>
       <?php foreach ($orders as $o): ?>

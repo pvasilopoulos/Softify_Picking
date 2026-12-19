@@ -376,15 +376,50 @@ $navWarn = array_filter([
   <section class="card" id="picking">
     <div class="card-h"><?= icon('scan') ?> Picking</div>
     <div class="fgrid">
-      <label class="f"><span>Μέγιστο παραγγελιών ανά batch</span><input class="input" name="batch_max" value="<?= (int) $app['batch_max'] ?>" inputmode="numeric"></label>
+      <label class="f"><span>Μέγιστο παραγγελιών ανά batch</span><input class="input" name="batch_max" value="<?= (int) $app['batch_max'] ?>" inputmode="numeric" data-tote-calc></label>
       <label class="f"><span>Γρήγορη επιλογή παραγγελιών</span><span class="unit-in"><input class="input" type="number" min="0" max="500" name="quick_select" value="<?= (int) $app['quick_select'] ?>" inputmode="numeric"><em>παραγγελίες</em></span>
         <small class="f-sub">Κουμπί «Πρώτες N» στις Παραγγελίες: τσεκάρει τις πρώτες N της λίστας (με τη σειρά και τα φίλτρα που φαίνονται) για νέο batch. 0 = χωρίς κουμπί.</small></label>
+    </div>
+    <?php $TO = $app['totes']; $TS = \App\Services\Totes::class; ?>
+    <div class="tote-cfg" data-tote-cfg>
+      <div class="tote-cfg-h"><b>Τελάρα</b><span class="muted">Πώς μοιράζονται οι παραγγελίες του batch στο καρότσι του picker.</span></div>
+      <div class="plt">
+        <?php foreach ($TS::MODES as $k => [$t, $d]): ?>
+          <label class="plt-o"><input type="radio" name="tote_mode" value="<?= $k ?>" <?= $chk($TO['mode'] === $k) ?> data-tote-calc><b><?= e($t) ?></b><small><?= e($d) ?></small></label>
+        <?php endforeach; ?>
+      </div>
+      <div class="fgrid">
+        <label class="f" data-tote-show="order shared"><span>Μέγιστος αριθμός τελάρων ανά batch</span><span class="unit-in"><input class="input" type="number" min="1" max="200" name="tote_max" value="<?= (int) $TO['max'] ?>" inputmode="numeric" data-tote-calc><em>τελάρα</em></span>
+          <small class="f-sub">Όσες θέσεις έχει το καρότσι.</small></label>
+        <label class="f" data-tote-show="shared"><span>Παραγγελίες ανά τελάρο</span><span class="unit-in"><input class="input" type="number" min="2" max="50" name="tote_per" value="<?= (int) $TO['per'] ?>" inputmode="numeric" data-tote-calc><em>παραγγελίες</em></span></label>
+        <label class="f" data-tote-show="order shared"><span>Σειρά ανάθεσης τελάρων</span><select class="select" name="tote_order"><?php foreach ($TS::ORDER as $k => $l): ?><option value="<?= $k ?>" <?= $sel($TO['order'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select>
+          <small class="f-sub">Ανά μεταφορέα: σε κοινά τελάρα δεν μπαίνουν μαζί παραγγελίες διαφορετικού μεταφορέα.</small></label>
+      </div>
+      <p class="tote-sum" data-tote-sum></p>
     </div>
     <div class="fgrid" style="margin-top:12px">
       <label class="f toggle"><input type="checkbox" name="pick_multi" value="1" <?= $chk($app['pick_multi']) ?>><span><b>Πολλοί picker στο ίδιο batch</b><small>Δύο ή περισσότεροι μαζεύουν ταυτόχρονα το ίδιο picking και βλέπουν ζωντανά ο ένας τις κινήσεις του άλλου. Αλλιώς το batch κλειδώνει σε όποιον το ξεκίνησε (ελευθερώνεται μετά από <?= \App\Services\Picking::LOCK_MINUTES ?>′ αδράνειας ή με «Ανάληψη»).</small></span></label>
       <label class="f toggle"><input type="checkbox" name="stock_hold" value="1" <?= $chk($app['stock_hold']) ?>><span><b>Πάγωμα ειδών με απόκλιση</b><small>Όταν ο picker δηλώνει ότι κάτι λείπει από το ράφι, το είδος δεν δεσμεύεται σε νέες παραγγελίες μέχρι να ελεγχθεί στις «Ελλείψεις».</small></span></label>
     </div>
   </section>
+  <script>
+  (function () {
+    var box = document.querySelector('[data-tote-cfg]'); if (!box) { return; }
+    var form = box.closest('form') || document, val = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? el.value : ''; };
+    var calc = function () {
+      var m = (form.querySelector('[name="tote_mode"]:checked') || {}).value || 'order';
+      var bm = Math.max(1, parseInt(val('batch_max'), 10) || 30), mx = Math.max(1, parseInt(val('tote_max'), 10) || 1), per = Math.max(2, parseInt(val('tote_per'), 10) || 2);
+      box.querySelectorAll('[data-tote-show]').forEach(function (el) { el.hidden = el.dataset.toteShow.split(' ').indexOf(m) < 0; });
+      var cap = m === 'single' ? bm : Math.min(bm, m === 'shared' ? mx * per : mx);
+      box.querySelector('[data-tote-sum]').innerHTML = m === 'single'
+        ? 'Ένα τελάρο για όλο το batch · έως <b>' + cap + '</b> παραγγελίες (όριο παραγγελιών ανά batch).'
+        : 'Ένα batch χωράει έως <b>' + cap + '</b> παραγγελίες' + (cap < (m === 'shared' ? mx * per : mx) ? ' (όριο παραγγελιών ανά batch)' : (m === 'shared' ? ' (' + mx + ' τελάρα × ' + per + ')' : ' (' + mx + ' τελάρα)')) + (cap < bm ? ' · περιορίζει το όριο των ' + bm + ' παραγγελιών.' : '.');
+    };
+    form.addEventListener('input', function (e) { if (e.target.matches('[data-tote-calc]')) { calc(); } });
+    form.addEventListener('change', function (e) { if (e.target.matches('[data-tote-calc]')) { calc(); } });
+    calc();
+  })();
+  </script>
   <?php $SH = \App\Services\Shortage::class; $SHT = $SH::templates(); ?>
   <section class="card" id="shortages">
     <div class="card-h"><?= icon('alert') ?> Παραγγελίες με έλλειψη</div>

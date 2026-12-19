@@ -3714,3 +3714,7 @@ body.pick-big .stop-bin.multi b{font-size:24px}
 .pl-prev-h{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--surface);border-bottom:1px solid var(--line-2);flex-wrap:wrap}
 .pl-prev iframe{display:block;width:100%;height:620px;border:0;background:#f3f4f6}
 @media(max-width:700px){.plt{grid-template-columns:1fr}}
+/* Τελάρα (Ρυθμίσεις → Picking) */
+.tote-cfg{margin-top:16px;padding-top:14px;border-top:1px solid var(--line-2)}
+.tote-cfg-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
+.tote-sum{margin:10px 0 0;padding:9px 12px;border-radius:10px;background:var(--brand-soft);color:var(--brand-ink);font-size:13px}

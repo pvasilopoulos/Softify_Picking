@@ -20,13 +20,15 @@ final class Batches
         if (!$findocs) {
             throw new \RuntimeException('Δεν επιλέχθηκαν παραγγελίες.');
         }
-        $max = (int) (App::config('app.batch_max', 30));
+        $tc = Totes::config();
+        $max = Totes::capacity($tc);
         if (count($findocs) > $max) {
-            throw new \RuntimeException("Το batch μπορεί να έχει μέχρι $max παραγγελίες.");
+            throw new \RuntimeException("Το batch μπορεί να έχει μέχρι $max παραγγελίες" . ($tc['mode'] === 'single' ? '' : " ({$tc['max']} τελάρα" . ($tc['mode'] === 'shared' ? " × {$tc['per']} παραγγελίες" : '') . ')') . '.');
         }
-        return App::db()->tx(function (Db $db) use ($findocs, $userId) {
+        return App::db()->tx(function (Db $db) use ($findocs, $userId, $tc) {
             // Μέσα στη συναλλαγή: μόνο όσες είναι ακόμη ελεύθερες
-            $free = $db->column("SELECT findoc FROM orders WHERE tenant_id = {T} AND status = 'open' AND findoc IN (" . Db::in($findocs) . ') ORDER BY findoc', $findocs);
+            $freeRows = $db->all("SELECT findoc, priority, courier_code FROM orders WHERE tenant_id = {T} AND status = 'open' AND findoc IN (" . Db::in($findocs) . ') ORDER BY findoc', $findocs);
+            $free = array_map('intval', array_column($freeRows, 'findoc'));
             if (!$free) {
                 throw new \RuntimeException('Οι παραγγελίες έχουν ήδη μπει σε άλλο batch ή δεν είναι πια εκκρεμείς.');
             }
@@ -34,9 +36,10 @@ final class Batches
             $n = 1 + (int) $db->value('SELECT COUNT(*) FROM batches WHERE tenant_id = {T} AND code LIKE ?', ["PK-$day-%"]);
             $code = sprintf('PK-%s-%03d', $day, $n);
             $id = $db->insert('batches', ['code' => $code, 'user_id' => $userId ?? Auth::id(), 'status' => 'open', 'created_by' => Auth::id(), 'created_at' => now()]);
-            foreach (array_values($free) as $i => $f) {
+            $totes = Totes::assign($freeRows, $tc);
+            foreach ($totes as $f => $tote) {
                 // Νέο picking: η προηγούμενη απόφαση για έλλειψη (π.χ. αναμονή) δεν ισχύει πια — μένει στο ιστορικό
-                $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ?, short_decision = NULL, short_at = NULL, short_by = NULL, msg_at = NULL WHERE tenant_id = {T} AND findoc = ? AND status = 'open'", [$id, $i + 1, $f]);
+                $db->run("UPDATE orders SET status = 'batched', batch_id = ?, tote = ?, short_decision = NULL, short_at = NULL, short_by = NULL, msg_at = NULL WHERE tenant_id = {T} AND findoc = ? AND status = 'open'", [$id, $tote, $f]);
             }
             return ['id' => $id, 'code' => $code, 'taken' => array_values(array_diff($findocs, array_map('intval', $free)))];
         });
