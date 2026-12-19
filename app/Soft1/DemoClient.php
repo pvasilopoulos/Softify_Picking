@@ -34,6 +34,11 @@ final class DemoClient implements Client
         return 'demo';
     }
 
+    public function api(): string
+    {
+        return \App\Core\App::config('soft1.api') === 'standard' ? 'standard' : 'custom';
+    }
+
     private function stateFile(): string
     {
         return \App\Core\Tenant::dir() . '/demo-soft1.json';

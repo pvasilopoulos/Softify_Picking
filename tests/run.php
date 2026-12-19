@@ -578,6 +578,7 @@ try {
         public function hasImages(): bool { return true; }
         public function test(): array { return ['ok' => true]; }
         public function mode(): string { return 'live'; }
+        public function api(): string { return 'custom'; }
     };
     (new \ReflectionProperty(App::class, 'soft1'))->setValue(null, $imgFake);
     \App\Services\ItemImages::clear();
@@ -621,6 +622,7 @@ try {
         public function hasImages(): bool { return false; }
         public function test(): array { return ['ok' => true]; }
         public function mode(): string { return 'live'; }
+        public function api(): string { return 'custom'; }
     };
     $prop = new \ReflectionProperty(App::class, 'soft1');
     $prop->setValue(null, $fake);

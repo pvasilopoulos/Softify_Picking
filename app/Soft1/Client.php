@@ -49,4 +49,7 @@ interface Client
     public function test(): array;
 
     public function mode(): string;
+
+    /** Τρόπος κλήσης: «custom» (δικές μας υπηρεσίες) ή «standard» (setData). */
+    public function api(): string;
 }
