@@ -64,12 +64,33 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
         <button class="icon-btn" data-theme-toggle title="Φωτεινό / σκούρο" aria-label="Αλλαγή θέματος"><?= icon('moon', 17) ?></button>
         <form method="post" action="/logout"><?= csrf_field() ?><button class="icon-btn" title="Αποσύνδεση" aria-label="Αποσύνδεση"><?= icon('logout', 17) ?></button></form>
       </div>
-      <?php $tAcc = \App\Services\TenantAccess::available(); if (count($tAcc) > 1): ?>
-        <form method="post" action="/switch-tenant" class="tsw" title="Αλλαγή εταιρείας">
-          <?= csrf_field() ?><?= icon('link', 14) ?>
-          <select name="tenant" onchange="this.form.submit()" aria-label="Εταιρεία">
-            <?php foreach ($tAcc as $ta): ?><option value="<?= $ta['id'] ?>" <?= $ta['current'] ? 'selected' : '' ?>><?= e($ta['name']) ?><?= $ta['home'] ? ' (κύρια)' : '' ?></option><?php endforeach; ?>
-          </select>
+      <?php $tAcc = \App\Services\TenantAccess::available(); if (count($tAcc) > 1):
+          $tCur = array_values(array_filter($tAcc, static fn($t) => $t['current']))[0] ?? $tAcc[0];
+          $tHue = static fn(string $s): int => crc32($s) % 360;
+          $tIni = static fn(string $n): string => mb_strtoupper(mb_substr(trim($n) !== '' ? trim($n) : '?', 0, 1)); ?>
+        <form method="post" action="/switch-tenant" class="tsw" data-tsw>
+          <?= csrf_field() ?><input type="hidden" name="tenant" value="" data-tsw-val>
+          <button type="button" class="tsw-btn" data-tsw-btn aria-haspopup="listbox" aria-expanded="false" title="Αλλαγή εταιρείας (Alt+E)">
+            <span class="tsw-av" style="--h:<?= $tHue($tCur['code'] . $tCur['name']) ?>"><?= e($tIni($tCur['name'])) ?></span>
+            <span class="tsw-t"><small>Εταιρεία<?= $tCur['home'] ? ' · κύρια' : '' ?></small><b><?= e($tCur['name']) ?></b></span>
+            <span class="tsw-n" title="<?= count($tAcc) ?> εταιρείες"><?= count($tAcc) ?></span>
+            <span class="tsw-chev"><?= icon('chevron', 14) ?></span>
+          </button>
+          <div class="tsw-pop" data-tsw-pop hidden>
+            <div class="tsw-h"><b>Αλλαγή εταιρείας</b><small><?= count($tAcc) ?> διαθέσιμες</small></div>
+            <label class="tsw-q"><?= icon('search', 14) ?><input type="search" placeholder="Όνομα ή κωδικός εταιρείας…" data-tsw-q autocomplete="off" spellcheck="false" aria-label="Αναζήτηση εταιρείας"></label>
+            <ul class="tsw-list" role="listbox" data-tsw-list aria-label="Εταιρείες">
+              <?php foreach ($tAcc as $ta): ?>
+                <li role="option" class="<?= $ta['current'] ? 'cur' : '' ?>" data-id="<?= (int) $ta['id'] ?>" aria-selected="<?= $ta['current'] ? 'true' : 'false' ?>" data-q="<?= e(mb_strtolower($ta['name'] . ' ' . $ta['code'])) ?>">
+                  <span class="tsw-av" style="--h:<?= $tHue($ta['code'] . $ta['name']) ?>"><?= e($tIni($ta['name'])) ?></span>
+                  <span class="tsw-it"><b data-tsw-name><?= e($ta['name']) ?></b><small><span class="mono" data-tsw-code><?= e($ta['code']) ?></span><?= $ta['home'] ? ' · κύρια' : ($ta['role'] !== '' ? ' · ' . e(Auth::roleLabel($ta['role'])) : '') ?></small></span>
+                  <?php if ($ta['current']): ?><span class="tsw-tag"><?= icon('check', 12) ?> Τώρα</span><?php elseif ($ta['home']): ?><span class="tsw-tag home"><?= icon('home', 11) ?> Κύρια</span><?php endif; ?>
+                </li>
+              <?php endforeach; ?>
+            </ul>
+            <div class="tsw-empty" data-tsw-empty hidden>Καμία εταιρεία δεν ταιριάζει.</div>
+            <div class="tsw-f"><span><kbd>↑</kbd><kbd>↓</kbd> επιλογή</span><span><kbd>Enter</kbd> αλλαγή</span><span><kbd>Esc</kbd> κλείσιμο</span></div>
+          </div>
         </form>
       <?php endif; ?>
       <?php $ws = \App\Services\Workstations::current(); ?>
