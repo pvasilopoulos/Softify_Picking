@@ -13,12 +13,30 @@ $parts = $multi ? array_diff_key($all, ['m' => 1]) : $all;   // για μπάρ�
 $tone = static function (string $k) use ($all): int {
     return array_search($k, array_keys($all), true) % 5;
 };
+// Ενδοδιακίνηση: διαθέσιμο ανά χώρο προέλευσης και έλλειψη (μείον ό,τι είναι ήδη σε μεταφορά) για κάθε είδος
+$tr = $tr ?? null; $trByMtrl = $trByMtrl ?? []; $trRecent = $trRecent ?? [];
+$TRD = [];
+if ($tr) {
+    foreach ($rows as $i) {
+        $av = [];
+        foreach ($tr['sources'] as $c) {
+            if (($q = (float) ($i['stores'][$c] ?? 0)) > 0) { $av[$c] = $q; }
+        }
+        if ($av) {
+            arsort($av);
+            $TRD[$i['mtrl']] = ['c' => $i['code'], 'n' => $i['name'], 'v' => $vr($i), 'b' => (string) $i['bin'], 'short' => max(0.0, $i['short'] - ($tr['fly'][$i['mtrl']] ?? 0.0)), 'av' => $av];
+        }
+    }
+}
+$trOk = static fn(int $m) => isset($TRD[$m]) && ($tr['cfg']['qty'] === 'all' || $TRD[$m]['short'] > 0);
+$trSt = ['sent' => ['ok', 'Δημιουργήθηκε'], 'sending' => ['warn', 'Σε αποστολή'], 'uncertain' => ['warn', 'Προς έλεγχο'], 'failed' => ['bad', 'Απέτυχε'], 'pending' => ['', 'Σε αναμονή'], 'cancelled' => ['', 'Ακυρώθηκε']];
 $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $parts)));
 ?>
 <div class="topbar">
   <div><h1>Απόθεμα ανά χώρο</h1><div class="sub">Κάθε χώρος χωριστά, με τη ζήτηση των εκκρεμών παραγγελιών · από SoftOne, ενημέρωση <?= e(ago($lastSync)) ?></div></div>
   <div class="grow"></div>
   <a class="btn" href="/stock"><?= icon('box', 16) ?> Ανάλυση αποθέματος</a>
+  <?php if ($tr): ?><button type="button" class="btn primary" data-tr-open="all" <?= $TRD ? '' : 'disabled' ?> title="Ενδοδιακίνηση για όλα τα είδη με έλλειψη που υπάρχουν σε άλλον χώρο"><?= icon('truck', 16) ?> Ενδοδιακίνηση</button><?php endif; ?>
   <a class="btn" href="/stock/stores/export"><?= icon('download', 16) ?> CSV</a>
   <?php if (can('settings.manage')): ?><a class="btn" href="/settings#stores"><?= icon('settings', 16) ?> Χώροι</a><?php endif; ?>
 </div>
@@ -64,6 +82,8 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $parts)))
       <div class="grow"></div>
       <span class="muted num" data-sr-count></span>
     </div>
+    <?php if ($tr): ?><div class="tr-selbar" data-tr-bar hidden><b class="num" data-tr-n>0</b> επιλεγμένα είδη<div class="grow"></div>
+      <button type="button" class="btn sm ghost" data-tr-clear>Καθαρισμός</button><button type="button" class="btn sm primary" data-tr-open="sel"><?= icon('truck', 14) ?> Ενδοδιακίνηση επιλεγμένων</button></div><?php endif; ?>
     <div class="tbl-wrap"><table class="tbl sr-tbl">
       <thead><tr>
         <th data-sort="code">Είδος</th>
@@ -89,8 +109,11 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $parts)))
             <?php if ($i['total'] > 0): ?><span class="sr-mini"><?php foreach ($parts as $k => $x): $v = $k === 'm' ? max(0, $i['main']) : ($i['stores'][substr($k, 1)] ?? 0); if ($v <= 0) { continue; } ?><span class="t<?= $tone($k) ?>" style="flex:<?= $v ?>"></span><?php endforeach; ?></span><?php endif; ?></td>
           <td class="r num"><?= $i['need'] > 0 ? '<b>' . qty($i['need']) . '</b><small class="muted">' . $i['orders'] . ' παρ.</small>' : '<span class="muted">—</span>' ?></td>
           <td class="r num"><?= $i['short'] > 0 ? '<b class="bad-t">−' . qty($i['short']) . '</b>' : ($i['need'] > 0 ? '<span class="ok-t">✓</span>' : '<span class="muted">—</span>') ?></td>
-          <td><?php if ($i['transfer'] > 0): ?><span class="sr-move"><?= icon('truck', 13) ?> <b class="num"><?= qty($i['transfer']) ?></b> τεμ. από <?= e(implode(', ', array_map(static fn($c) => \App\Services\Stores::label((string) $c) . ' (' . qty($from[$c]) . ')', array_keys($from)))) ?></span>
-            <?php elseif ($i['main'] <= 0 && $i['other'] > 0): ?><span class="muted">μόνο εκτός αποθήκης</span><?php endif; ?></td>
+          <td><div class="tr-cell"><?php if ($tr && $trOk($i['mtrl'])): ?><input type="checkbox" class="tr-pick" data-tr-pick value="<?= (int) $i['mtrl'] ?>" aria-label="Επιλογή για ενδοδιακίνηση"><?php endif; ?><div>
+            <?php if ($i['transfer'] > 0): ?><span class="sr-move"><?= icon('truck', 13) ?> <b class="num"><?= qty($i['transfer']) ?></b> τεμ. από <?= e(implode(', ', array_map(static fn($c) => \App\Services\Stores::label((string) $c) . ' (' . qty($from[$c]) . ')', array_keys($from)))) ?></span>
+            <?php elseif ($i['main'] <= 0 && $i['other'] > 0): ?><span class="muted">μόνο εκτός αποθήκης</span><?php endif; ?>
+            <?php foreach ($trByMtrl[$i['mtrl']] ?? [] as $x): [$tn, $tl] = $trSt[$x['status']] ?? ['', $x['status']]; ?><a class="tr-badge " href="#transfers"><span class="badge <?= $tn ?>"><?= e($tl) ?></span> <?= $x['doc'] ? '<b class="mono">' . e($x['doc']) . '</b> · ' : 'T' . $x['id'] . ' · ' ?><?= qty($x['qty']) ?> τεμ. από <?= e(\App\Services\Stores::label($x['from'])) ?></a><?php endforeach; ?>
+            </div><?php if ($tr && $trOk($i['mtrl'])): ?><button type="button" class="btn sm ghost tr-one" data-tr-open="<?= (int) $i['mtrl'] ?>" title="Ενδοδιακίνηση για αυτό το είδος"><?= icon('truck', 14) ?></button><?php endif; ?></div></td>
         </tr>
       <?php endforeach; ?>
       </tbody>
@@ -99,7 +122,131 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $parts)))
     <div class="sr-more" data-sr-more hidden><button type="button" class="btn sm">Εμφάνιση περισσότερων</button></div>
     <div class="f-hint sr-hint">Ο χώρος <b><?= e(\App\Services\Stores::mainName()) ?></b> (Qty<?= e($main) ?>) είναι το απόθεμα της κατανομής και της εκτέλεσης. Οι άλλοι χώροι είναι ενημερωτικοί: η στήλη «Από άλλο χώρο» δείχνει πόσα τεμάχια μιας έλλειψης θα κάλυπτε μια μεταφορά. Τα είδη είναι όσα εμφανίζονται στις παραγγελίες που συγχρονίζονται<?= ((array) \App\Core\App::config('soft1.endpoints'))['stock'] ?? '' ? ' και στην υπηρεσία αποθέματος' : '' ?>.</div>
   </div>
+
+  <?php if ($trRecent || $tr): ?>
+  <div class="card sr-card" id="transfers">
+    <div class="card-h"><?= icon('truck') ?> Ενδοδιακινήσεις <span class="muted" style="font-weight:500">· τελευταίες</span><div class="grow"></div>
+      <?php if (can('settings.manage')): ?><a class="btn sm ghost" href="/settings?pane=docs#transfer"><?= icon('settings', 14) ?> Ρυθμίσεις</a><?php endif; ?></div>
+    <?php if ($tr && $tr['blocker']): ?><div class="notice warn" style="margin:12px 18px 0"><?= icon('alert', 16) ?> <?= e($tr['blocker']) ?></div><?php endif; ?>
+    <?php if ($trRecent): ?>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>#</th><th>Διαδρομή</th><th class="r">Τεμ.</th><th>Κατάσταση</th><th>Παραστατικό</th><th class="hide-m">Από</th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($trRecent as $t): [$tn, $tl] = $trSt[$t['status']] ?? ['', $t['status']]; $nl = count((array) json_decode((string) $t['items'], true)); ?>
+        <tr>
+          <td class="muted num">T<?= (int) $t['id'] ?></td>
+          <td><b><?= e(\App\Services\Stores::label((string) $t['from_store'])) ?></b> → <?= e(\App\Services\Stores::label((string) $t['to_store'])) ?><small class="muted" style="display:block"><?= $nl ?> είδη<?= $t['note'] ? ' · ' . e($t['note']) : '' ?></small></td>
+          <td class="r num"><b><?= qty((float) $t['qty']) ?></b></td>
+          <td><span class="badge <?= $tn ?>"><?= e($tl) ?></span><?php if ($t['error'] && $t['status'] !== 'sent'): ?><small class="err-clamp" title="<?= e($t['error']) ?>"><span><?= e($t['error']) ?></span></small><?php endif; ?></td>
+          <td class="mono"><?= e((string) ($t['doc'] ?? '—')) ?></td>
+          <td class="hide-m muted"><?= e((string) ($t['user_name'] ?? '')) ?><small style="display:block"><?= e(dt($t['created_at'], 'd/m H:i')) ?></small></td>
+          <td class="r tr-act">
+            <a class="btn sm ghost" href="/stock/transfers/<?= (int) $t['id'] ?>/print" target="_blank" title="Λίστα συλλογής για το προσωπικό του χώρου"><?= icon('printer', 14) ?> Λίστα</a>
+            <?php if ($tr && $t['status'] === 'failed'): ?>
+              <form method="post" action="/stock/transfers/<?= (int) $t['id'] ?>/resend" style="display:inline"><?= csrf_field() ?><button class="btn sm"><?= icon('sync', 14) ?> Ξανά</button></form>
+              <form method="post" action="/stock/transfers/<?= (int) $t['id'] ?>/cancel" style="display:inline" onsubmit="return confirm('Ακύρωση της ενδοδιακίνησης T<?= (int) $t['id'] ?>;')"><?= csrf_field() ?><button class="btn sm ghost"><?= icon('x', 14) ?></button></form>
+            <?php elseif ($t['status'] === 'uncertain'): ?><a class="btn sm" href="/soft1" title="Ελέγξτε στο SoftOne αν δημιουργήθηκε">Επίλυση</a><?php endif; ?>
+          </td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+    <?php else: ?><div class="empty sm">Δεν έχουν γίνει ακόμη ενδοδιακινήσεις. Επιλέξτε είδη με έλλειψη στον πίνακα και πατήστε «Ενδοδιακίνηση».</div><?php endif; ?>
+  </div>
+  <?php endif; ?>
 </div>
+
+<?php if ($tr): ?>
+<dialog class="s1-dlg tr-dlg" data-tr-dlg>
+  <form method="post" action="/stock/transfers" data-tr-form>
+    <?= csrf_field() ?>
+    <div class="s1-dlg-h"><div><small>Προεπισκόπηση πριν σταλεί στο SoftOne</small><b>Ενδοδιακίνηση προς <?= e(\App\Services\Stores::label($tr['cfg']['to'])) ?></b></div><div class="grow"></div>
+      <div class="tr-mode" role="group" aria-label="Ποσότητα"><button type="button" data-tr-mode="short">Μόνο την έλλειψη</button><button type="button" data-tr-mode="all">Όλο το απόθεμα</button></div>
+      <button type="button" class="btn sm ghost" data-tr-close aria-label="Κλείσιμο"><?= icon('x', 16) ?></button></div>
+    <div class="tr-dlg-b" data-tr-body></div>
+    <div class="tr-dlg-f">
+      <input class="input" name="note" maxlength="120" placeholder="Σημείωση (προαιρετικά) — μπαίνει στα σχόλια του παραστατικού">
+      <span class="muted" data-tr-sum></span>
+      <button type="button" class="btn" data-tr-close>Άκυρο</button>
+      <button class="btn primary" data-tr-go <?= $tr['blocker'] ? 'disabled title="' . e($tr['blocker']) . '"' : '' ?>><?= icon('truck', 15) ?> <span data-tr-go-t>Δημιουργία</span></button>
+    </div>
+    <?php if ($tr['blocker']): ?><div class="notice warn" style="margin:0 16px 14px"><?= icon('alert', 16) ?> <?= e($tr['blocker']) ?></div><?php endif; ?>
+  </form>
+</dialog>
+<script type="application/json" data-tr-data><?= json_encode(['items' => $TRD, 'mode' => $tr['cfg']['qty'], 'names' => array_combine($tr['sources'], array_map([\App\Services\Stores::class, 'label'], $tr['sources'])) ?: new stdClass()], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script>
+(function () {
+  var D = JSON.parse(document.querySelector('[data-tr-data]').textContent), dlg = document.querySelector('[data-tr-dlg]'), body = dlg.querySelector('[data-tr-body]'),
+    sum = dlg.querySelector('[data-tr-sum]'), go = dlg.querySelector('[data-tr-go]'), goT = dlg.querySelector('[data-tr-go-t]'), bar = document.querySelector('[data-tr-bar]'),
+    mode = D.mode, picked = [];
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var fmt = function (n) { return (Math.round(n * 1000) / 1000).toLocaleString('el-GR'); };
+  var picks = function () { return [].slice.call(document.querySelectorAll('[data-tr-pick]:checked')).map(function (c) { return c.value; }); };
+  var syncBar = function () { var n = picks().length; bar.hidden = !n; bar.querySelector('[data-tr-n]').textContent = n; };
+  document.addEventListener('change', function (e) { if (e.target.matches('[data-tr-pick]')) { syncBar(); } });
+  bar.querySelector('[data-tr-clear]').addEventListener('click', function () { document.querySelectorAll('[data-tr-pick]').forEach(function (c) { c.checked = false; }); syncBar(); });
+  // Γραμμές ανά χώρο προέλευσης: με «μόνο την έλλειψη» πρώτα από όποιον χώρο έχει περισσότερα
+  var render = function () {
+    dlg.querySelectorAll('[data-tr-mode]').forEach(function (b) { b.classList.toggle('on', b.dataset.trMode === mode); });
+    var groups = {}, i = 0;
+    picked.forEach(function (m) {
+      var it = D.items[m]; if (!it) { return; }
+      var left = mode === 'all' ? Infinity : it.short;
+      Object.keys(it.av).sort(function (a, b) { return it.av[b] - it.av[a]; }).forEach(function (c) {
+        if (left <= 0) { return; }
+        var q = Math.min(it.av[c], left); left -= q;
+        (groups[c] = groups[c] || []).push({ m: m, it: it, q: q, max: it.av[c] });
+      });
+    });
+    var h = '';
+    Object.keys(groups).forEach(function (c) {
+      h += '<section class="tr-grp"><div class="tr-grp-h"><b>' + esc(D.names[c] || ('Χώρος ' + c)) + '</b> <span class="mono muted">' + esc(c) + '</span> → <b>' + <?= json_encode(\App\Services\Stores::label($tr['cfg']['to']), JSON_UNESCAPED_UNICODE) ?> + '</b><span class="muted" data-g-sum></span></div>'
+        + '<table class="tbl tr-tbl"><thead><tr><th></th><th>Είδος</th><th>Θέση</th><th class="r">Έλλειψη</th><th class="r">Στον χώρο</th><th class="r">Μεταφορά</th></tr></thead><tbody>';
+      groups[c].forEach(function (x) {
+        var n = 'tl[' + (i++) + ']';
+        h += '<tr data-g="' + esc(c) + '"><td><input type="checkbox" name="' + n + '[on]" value="1" checked data-tr-on></td>'
+          + '<td><b>' + esc(x.it.n || x.it.c) + '</b><small class="muted" style="display:block">' + esc(x.it.v) + ' · <span class="mono">' + esc(x.it.c) + '</span></small>'
+          + '<input type="hidden" name="' + n + '[mtrl]" value="' + esc(x.m) + '"><input type="hidden" name="' + n + '[from]" value="' + esc(c) + '"></td>'
+          + '<td class="mono">' + esc(x.it.b || '—') + '</td><td class="r num">' + (x.it.short > 0 ? '<b class="bad-t">−' + fmt(x.it.short) + '</b>' : '<span class="muted">—</span>') + '</td>'
+          + '<td class="r num">' + fmt(x.max) + '</td>'
+          + '<td class="r"><input class="input sm num tr-q" type="number" name="' + n + '[qty]" min="0" max="' + x.max + '" step="1" value="' + x.q + '" data-tr-q></td></tr>';
+      });
+      h += '</tbody></table></section>';
+    });
+    body.innerHTML = h || '<div class="empty sm">Δεν υπάρχει ποσότητα για μεταφορά' + (mode === 'short' ? ' — η έλλειψη είναι ήδη σε μεταφορά ή δεν υπάρχει. Δοκιμάστε «Όλο το απόθεμα».' : '.') + '</div>';
+    total();
+  };
+  var total = function () {
+    var docs = {}, q = 0, n = 0;
+    body.querySelectorAll('tr[data-g]').forEach(function (r) {
+      var on = r.querySelector('[data-tr-on]').checked, inp = r.querySelector('[data-tr-q]'), v = Math.max(0, Math.min(+inp.value || 0, +inp.max));
+      r.classList.toggle('off', !on || !v);
+      if (on && v > 0) { docs[r.dataset.g] = (docs[r.dataset.g] || 0) + v; q += v; n++; }
+    });
+    body.querySelectorAll('.tr-grp').forEach(function (g) { var c = g.querySelector('tr[data-g]').dataset.g; g.querySelector('[data-g-sum]').textContent = docs[c] ? ' · ' + fmt(docs[c]) + ' τεμ.' : ' · δεν θα σταλεί'; });
+    var k = Object.keys(docs).length;
+    sum.textContent = n ? n + ' γραμμές · ' + fmt(q) + ' τεμ.' : 'Τίποτα για αποστολή';
+    goT.textContent = k ? 'Δημιουργία ' + k + (k === 1 ? ' παραστατικού' : ' παραστατικών') : 'Δημιουργία';
+    if (!go.hasAttribute('title')) { go.disabled = !k; }
+  };
+  body.addEventListener('input', total); body.addEventListener('change', total);
+  dlg.querySelectorAll('[data-tr-mode]').forEach(function (b) { b.addEventListener('click', function () { mode = b.dataset.trMode; render(); }); });
+  dlg.querySelectorAll('[data-tr-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+  document.querySelectorAll('[data-tr-open]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var w = b.dataset.trOpen;
+      picked = w === 'sel' ? picks() : (w === 'all' ? [].slice.call(document.querySelectorAll('[data-tr-pick]')).map(function (c) { return c.value; }) : [w]);
+      mode = D.mode; render(); dlg.showModal();
+    });
+  });
+  dlg.querySelector('[data-tr-form]').addEventListener('submit', function (e) {
+    var k = body.querySelectorAll('tr[data-g]:not(.off)').length;
+    if (!k || !confirm(goT.textContent + ' στο SoftOne;')) { e.preventDefault(); return; }
+    go.disabled = true; goT.textContent = 'Αποστολή…';
+  });
+})();
+</script>
+<?php endif; ?>
 <script>
 (function () {
   var body = document.querySelector('[data-sr-body]'); if (!body) { return; }

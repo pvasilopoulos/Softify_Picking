@@ -156,6 +156,7 @@ $navWarn = array_filter([
       <label class="f"><span>Εικόνες ειδών (προαιρετικό)</span><input class="input mono" name="ep_image" value="<?= e($v['endpoints']['image'] ?? '') ?>" placeholder="JS/Softify.API/GetItemImage"><small class="muted">Για εικόνες αποθηκευμένες ως αρχείο (binary) στο SoftOne: παίρνει <span class="mono">MTRL</span>, επιστρέφει <span class="mono">{"success":true,"image":"&lt;base64&gt;"}</span>. Κάθε εικόνα ζητείται μία φορά και αποθηκεύεται.</small></label>
       <label class="f"><span>Μετασχηματισμός παραγγελίας</span><input class="input mono" name="ep_convert" value="<?= e($v['endpoints']['convert'] ?? '') ?>" placeholder="JS/MysPicking/convert"></label>
       <label class="f"><span>Σειρές παραστατικών (προαιρετικό)</span><input class="input mono" name="ep_series" value="<?= e($v['endpoints']['series'] ?? '') ?>" placeholder="JS/MysPicking/series"><small class="muted">Παίρνει <span class="mono">OBJECT</span>, <span class="mono">SOSOURCE</span>, επιστρέφει γραμμές <span class="mono">SERIES</span> / <span class="mono">NAME</span>. Κενό = τυπική υπηρεσία <span class="mono">getSelectorData</span>.</small></label>
+      <label class="f"><span>Ενδοδιακίνηση (ITEDOC)</span><input class="input mono" name="ep_transfer" value="<?= e($v['endpoints']['transfer'] ?? '') ?>" placeholder="JS/MysPicking/transfer"><small class="muted">Παίρνει <span class="mono">OBJECT</span> και <span class="mono">data</span> (ITEDOC, MTRDOC.WHOUSE / WHOUSESEC, ITELINES), επιστρέφει <span class="mono">{"success":true,"id":…,"fincode":"…"}</span>.</small></label>
       <label class="f"><span>Εκτύπωση παραστατικού (PDF)</span><input class="input mono" name="ep_print" value="<?= e($v['endpoints']['print'] ?: ($print['endpoint'] ?? '')) ?>" placeholder="JS/MysPicking/printDoc"></label>
     </div>
     <div class="fgrid" data-api="standard">
@@ -237,6 +238,22 @@ $navWarn = array_filter([
     </div>
     <?= $seriesBar('fix_object', $FX['object']) ?>
     <div class="f-hint">Στις «Ελλείψεις» ο υπεύθυνος καταχωρεί πόσα μέτρησε στο ράφι. Η διαφορά από το απόθεμα του SoftOne στέλνεται ως παραστατικό αποθήκης με γραμμή <code>MTRL</code> / <code>QTY1</code> (και διαστάσεις χρώματος/μεγέθους όταν υπάρχουν): με τη σειρά μείωσης όταν λείπουν τεμάχια, με τη σειρά αύξησης όταν περισσεύουν. Χωρίς σειρά η μέτρηση καταγράφεται αλλά δεν στέλνεται.</div>
+  </section>
+  <?php $TR = \App\Services\Transfers::config(); $trSrc = array_values(array_filter(\App\Services\Stores::seen(), static fn($c) => !\App\Services\Stores::isMain($c))); ?>
+  <section class="card" id="transfer">
+    <div class="card-h"><?= icon('truck') ?> Ενδοδιακίνηση (μεταφορά μεταξύ χώρων)</div>
+    <div class="fgrid">
+      <label class="f"><span>Object</span><input class="input mono" name="tr_object" value="<?= e($TR['object']) ?>" placeholder="ITEDOC"></label>
+      <label class="f"><span>Σειρά ενδοδιακίνησης</span><?= $seriesPick('tr_series', (int) $TR['series'], $TR['object']) ?></label>
+      <label class="f"><span>Χώρος προορισμού</span><select class="select" name="tr_to"><?php foreach (\App\Services\Stores::mains() as $mc): ?><option value="<?= e($mc) ?>" <?= $sel($TR['to'] === $mc) ?>><?= e(\App\Services\Stores::label($mc)) ?> · <?= e($mc) ?></option><?php endforeach; ?></select></label>
+      <label class="f"><span>Προτεινόμενη ποσότητα</span><select class="select" name="tr_qty"><?php foreach (\App\Services\Transfers::QTY as $k => $l): ?><option value="<?= $k ?>" <?= $sel($TR['qty'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <div class="f wide"><span>Χώροι προέλευσης</span>
+        <div class="tr-src"><?php foreach ($trSrc as $sc): ?><label class="tr-chk"><input type="checkbox" name="tr_sources[]" value="<?= e($sc) ?>" <?= $chk($TR['sources'] === [] || in_array($sc, $TR['sources'], true)) ?>> <?= e(\App\Services\Stores::label($sc)) ?> <small class="mono muted"><?= e($sc) ?></small></label><?php endforeach; ?>
+        <?php if (!$trSrc): ?><span class="muted">Δεν υπάρχουν ενημερωτικοί χώροι (Απόθεμα &amp; κανόνας → Χώροι αποθήκης).</span><?php endif; ?></div></div>
+      <label class="f wide"><span>Επιπλέον πεδία κεφαλίδας (JSON)</span><input class="input mono" name="tr_header" value="<?= e($TR['header'] ? json_encode($TR['header'], JSON_UNESCAPED_UNICODE) : '') ?>" placeholder='{"BRANCH": 1000}'></label>
+    </div>
+    <?= $seriesBar('tr_object', $TR['object']) ?>
+    <div class="f-hint">Από την αναφορά <a href="/stock/stores">«Απόθεμα ανά χώρο»</a> επιλέγετε είδη με έλλειψη που υπάρχουν σε άλλον χώρο· δημιουργείται <b>ένα παραστατικό ανά χώρο προέλευσης</b> με <code>MTRDOC.WHOUSE</code> = προέλευση και <code>MTRDOC.WHOUSESEC</code> = προορισμός (ο κωδικός του <code>Qty&lt;χώρος&gt;</code>), γραμμές <code>MTRL</code> / <code>QTY1</code>. Η ποσότητα προτείνεται με βάση την επιλογή παραπάνω και αλλάζει πριν τη δημιουργία. Το JSON ρυθμίζεται στα <a href="#payloads" data-pane="payloads">Payloads Web Services</a> → Ενδοδιακίνηση.</div>
   </section>
   <section class="card pm-moved">
     <div class="card-h"><?= icon('sliders', 18) ?> Σύνθεση payload (JSON)</div>

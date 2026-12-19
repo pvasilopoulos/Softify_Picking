@@ -33,7 +33,7 @@ final class SettingsController
         foreach (self::SOFT1 as $k) {
             $v[$k] = App::config('soft1.' . $k);
         }
-        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => '', 'image' => ''];
+        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => '', 'image' => '', 'transfer' => ''];
         $plan = (new \App\Services\Fifo())->plan()['orders'];
         $cnt = static fn(string $av) => count(array_filter($plan, static fn($o) => $o['av'] === $av));
         $user = user();
@@ -175,7 +175,7 @@ final class SettingsController
         Settings::set('soft1.custom_session', in_array(input('custom_session'), ['auto', 'client', 'none'], true) ? input('custom_session') : 'auto');
         Settings::set('soft1.auth', input('auth') === 'authenticate' ? 'authenticate' : 'login');
         $ep = [];
-        foreach (['orders', 'convert', 'print', 'stock', 'image', 'series'] as $k) {
+        foreach (['orders', 'convert', 'print', 'stock', 'image', 'series', 'transfer'] as $k) {
             $ep[$k] = mb_substr(trim((string) input('ep_' . $k, ''), " /"), 0, 150);
         }
         Settings::set('soft1.endpoints', $ep);
@@ -222,6 +222,18 @@ final class SettingsController
         Settings::set('soft1.stockfix', ['object' => mb_substr(trim((string) input('fix_object', 'ITEDOC')), 0, 30) ?: 'ITEDOC',
             'series_minus' => \App\Services\Series::input('fix_series_minus'), 'series_plus' => \App\Services\Series::input('fix_series_plus'),
             'header' => $fh === '' ? [] : json_decode($fh, true), 'mode' => isset(\App\Services\StockFix::MODES[(string) input('fix_mode')]) ? (string) input('fix_mode') : 'approval']);
+        $th = trim((string) input('tr_header', ''));
+        if ($th !== '' && !is_array(json_decode($th, true))) {
+            flash('error', 'Τα επιπλέον πεδία της ενδοδιακίνησης πρέπει να είναι έγκυρο JSON, π.χ. {"BRANCH": 1000}.');
+            redirect('/settings?pane=docs#transfer');
+        }
+        if (isset($_POST['tr_object'])) {
+            Settings::set('soft1.transfer', ['object' => mb_substr(trim((string) input('tr_object', 'ITEDOC')), 0, 30) ?: 'ITEDOC',
+                'series' => \App\Services\Series::input('tr_series'), 'to' => preg_replace('/\D/', '', (string) input('tr_to', '')),
+                'qty' => isset(\App\Services\Transfers::QTY[(string) input('tr_qty')]) ? (string) input('tr_qty') : 'short',
+                'sources' => array_values(array_filter(array_map(static fn($v) => preg_replace('/\D/', '', (string) $v), (array) ($_POST['tr_sources'] ?? [])))),
+                'header' => $th === '' ? [] : json_decode($th, true)]);
+        }
         if (isset($_POST['kb'])) {
             Settings::set('app.shortcuts', \App\Services\Shortcuts::fromInput((array) $_POST['kb']));
         }
@@ -567,6 +579,18 @@ final class SettingsController
         $action = (string) input('do');
         if (!in_array($j['status'], ['failed', 'uncertain'], true)) {
             flash('error', 'Η κίνηση δεν είναι σε κατάσταση προς επίλυση.');
+            redirect('/soft1');
+        }
+        if ($j['kind'] === 'transfer') {
+            if (!can('stock.transfer')) {
+                abort(403, 'Χρειάζεται δικαίωμα ενδοδιακίνησης.');
+            }
+            $doc = trim((string) input('doc', ''));
+            if ($action === 'done' && $doc === '') {
+                flash('error', 'Γράψτε τον αριθμό του παραστατικού όπως φαίνεται στο SoftOne.');
+                redirect('/soft1');
+            }
+            flash('success', (new \App\Services\Transfers())->resolveJob($j, in_array($action, ['done', 'resend'], true) ? $action : 'cancel', $doc));
             redirect('/soft1');
         }
         if ($j['kind'] === 'stockfix' && !can('stock.adjust')) {

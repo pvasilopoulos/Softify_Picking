@@ -909,6 +909,26 @@ try {
     check('Αναφορά «Απόθεμα ανά χώρο»: κάθε χώρος χωριστά, σύνολα ανά χώρο, ζήτηση',
         $rep['stores'] === ['2000' => 'Showroom', '4000' => 'Στυμφαλίας'] && $rz !== null && $rz['main'] == 50.0 && $rz['stores'] == ['2000' => 3.0, '4000' => 0.0] && $rz['total'] == 53.0
         && $rz['need'] > 0 && $rep['kpi']['stores']['2000']['qty'] >= 3 && $rep['kpi']['main']['qty'] >= 50, json_encode($rz, JSON_UNESCAPED_UNICODE));
+    // Ενδοδιακίνηση Showroom → Αποθήκη: ένα ITEDOC ανά χώρο προέλευσης, όριο στο απόθεμα του χώρου, τοπικό απόθεμα ενημερώνεται
+    $zm = (int) $z[0]['MTRL'];
+    $blk0 = \App\Services\Transfers::blocker();
+    \App\Core\Settings::set('soft1.transfer', ['object' => 'ITEDOC', 'series' => 3100, 'to' => '1000', 'qty' => 'all', 'sources' => [], 'header' => []]);
+    \App\Core\Settings::set('soft1.endpoints', ((array) App::config('soft1.endpoints')) + ['transfer' => 'JS/MysPicking/transfer']);
+    $sg = array_values(array_filter(\App\Services\Transfers::suggest([$zm]), static fn($x) => $x['from'] === '2000'));
+    $over = null;
+    try { (new \App\Services\Transfers())->create([['mtrl' => $zm, 'from' => '2000', 'qty' => 9]]); } catch (\RuntimeException $e) { $over = $e->getMessage(); }
+    $tres = (new \App\Services\Transfers())->create([['mtrl' => $zm, 'from' => '2000', 'qty' => 2]], 'δοκιμή');
+    $trow = $d->one('SELECT * FROM transfers WHERE tenant_id = {T} AND id = ?', [$tres[0]['id']]);
+    $tpl = (new \App\Services\Transfers())->payload($trow);
+    $treq = \App\Services\ApiPayload::build('transfer', ['object' => 'ITEDOC', 'data' => $tpl], [['path' => 'data.ITELINES.*.COMMENTS1', 'value' => '{LINE.ITEM_CODE} από {TRANSFER.FROM_NAME}', 'type' => 'string', 'skip' => false]]);
+    $stA = $d->one('SELECT qty, stores FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$zm]);
+    check('Ενδοδιακίνηση: ITEDOC με WHOUSE / WHOUSESEC, όριο στο απόθεμα του χώρου, άμεση ενημέρωση αποθέματος, μεταβλητές payload',
+        str_contains((string) $blk0, 'σειρά') && $sg && $sg[0]['qty'] == 3.0 && $over !== null && str_contains($over, 'έχει 3')
+        && $tres[0]['status'] === 'sent' && $tres[0]['doc'] === 'X' && $trow['status'] === 'sent' && (float) $trow['qty'] === 2.0
+        && $tpl['MTRDOC'][0] === ['WHOUSE' => 2000, 'WHOUSESEC' => 1000] && $tpl['ITEDOC'][0]['SERIES'] === 3100 && $tpl['ITELINES'][0]['QTY1'] == 2.0
+        && !isset($treq['data']['SOFTIFY']) && $treq['data']['ITELINES'][0]['COMMENTS1'] === $z[0]['ITEM_CODE'] . ' από Showroom'
+        && (float) $stA['qty'] === 52.0 && json_decode((string) $stA['stores'], true)['2000'] == 1
+        && $d->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND kind = 'transfer' AND status = 'done'") == 1, json_encode([$blk0, $sg, $over, $tres, $treq, $stA], JSON_UNESCAPED_UNICODE));
     \App\Core\Settings::set('app.stock_stores', []);
     $st2 = (new \App\Services\OrderSync())->run();
     check('Συγχρονισμός: χωρίς αλλαγές στο SoftOne δεν ξαναγράφει παραγγελίες', $st['changed'] === 2 && $st2['changed'] === 0 && $st2['orders'] === 2 && $st2['closed'] === 0

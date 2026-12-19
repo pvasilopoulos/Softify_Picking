@@ -249,6 +249,14 @@ final class Schema
                 // Ενημερωτικό απόθεμα άλλων χώρων (Qty2000, Qty4000…): JSON {κωδικός: ποσότητα}
                 "ALTER TABLE stock ADD COLUMN stores $txt NULL",
             ],
+            27 => [
+                // Ενδοδιακινήσεις μεταξύ χώρων (ITEDOC με αποθήκη προέλευσης και προορισμού)
+                "CREATE TABLE transfers (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, from_store VARCHAR(8) NOT NULL, to_store VARCHAR(8) NOT NULL, qty DECIMAL(12,3) NOT NULL DEFAULT 0,
+                    items $txt NULL, note VARCHAR(255) NULL, status VARCHAR(12) NOT NULL DEFAULT 'pending', outbox_id INTEGER NULL, doc VARCHAR(80) NULL, error VARCHAR(255) NULL,
+                    created_by INTEGER NULL, created_at DATETIME NOT NULL, sent_at DATETIME NULL)",
+                'CREATE INDEX ix_transfers_status ON transfers (tenant_id, status)',
+            ],
         ];
     }
 

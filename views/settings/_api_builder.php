@@ -38,6 +38,12 @@ $apPresets = [
         ['Θέση στη γραμμή', ['path' => 'data.ITELINES.*.COMMENTS1', 'value' => '{COUNT.BIN}', 'type' => 'string', 'skip' => 1]],
         ['Αιτιολογία μείωσης', ['path' => 'data.' . $fixObj . '.REMARKS', 'value' => 'Έλλειμμα', 'type' => 'string', 'if_var' => 'COUNT.DIRECTION', 'if_op' => 'eq', 'if_val' => 'minus']],
     ],
+    'transfer' => [
+        ['Ημερομηνία σήμερα', ['path' => 'data.ITEDOC.TRNDATE', 'value' => '{TODAY}', 'type' => 'string']],
+        ['Σχόλια', ['path' => 'data.ITEDOC.COMMENTS', 'value' => 'Ενδοδιακίνηση {TRANSFER.FROM_NAME} → {TRANSFER.TO_NAME} · {TRANSFER.QTY} τεμ.', 'type' => 'string']],
+        ['Αποθήκη προορισμού', ['path' => 'data.MTRDOC.WHOUSESEC', 'value' => '1000', 'type' => 'int']],
+        ['Θέση στη γραμμή', ['path' => 'data.ITELINES.*.COMMENTS1', 'value' => '{LINE.BIN}', 'type' => 'string', 'skip' => 1]],
+    ],
     'image' => [['Μέγεθος', ['path' => 'SIZE', 'value' => '600', 'type' => 'int']]],
     'series' => [['Μόνο ενεργές', ['path' => 'ISACTIVE', 'value' => '1', 'type' => 'int']]],
 ];

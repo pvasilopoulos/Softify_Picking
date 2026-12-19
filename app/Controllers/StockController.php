@@ -85,7 +85,64 @@ final class StockController
     public function stores(): string
     {
         $r = \App\Services\StoreReport::build();
-        return view('stock/stores', ['title' => 'Απόθεμα ανά χώρο', 'nav' => 'stores', 'lastSync' => Settings::meta('last_sync')] + $r);
+        $tr = can('stock.transfer') ? ['sources' => \App\Services\Transfers::sources(), 'fly' => \App\Services\Transfers::inflight(), 'cfg' => \App\Services\Transfers::config(), 'blocker' => \App\Services\Transfers::blocker()] : null;
+        return view('stock/stores', ['title' => 'Απόθεμα ανά χώρο', 'nav' => 'stores', 'lastSync' => Settings::meta('last_sync'), 'tr' => $tr,
+            'trRecent' => \App\Services\Transfers::recent(), 'trByMtrl' => \App\Services\Transfers::recentByMtrl()] + $r);
+    }
+
+    /** Δημιουργία ενδοδιακινήσεων από την αναφορά: ένα ITEDOC ανά χώρο προέλευσης. */
+    public function transfer(): never
+    {
+        $lines = [];
+        foreach ((array) ($_POST['tl'] ?? []) as $l) {
+            if (is_array($l) && !empty($l['on'])) {
+                $lines[] = ['mtrl' => $l['mtrl'] ?? 0, 'from' => $l['from'] ?? '', 'qty' => $l['qty'] ?? 0];
+            }
+        }
+        try {
+            $res = (new \App\Services\Transfers())->create($lines, (string) input('note', ''));
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+            redirect('/stock/stores#transfers');
+        }
+        $ok = array_filter($res, static fn($r) => $r['status'] === 'sent');
+        $msg = [];
+        foreach ($res as $r) {
+            $msg[] = \App\Services\Stores::label($r['from']) . ': ' . ($r['status'] === 'sent' ? $r['doc'] . ' (' . qty($r['qty']) . ' τεμ.)' : ($r['status'] === 'uncertain' ? 'προς έλεγχο — ' : 'αποτυχία — ') . $r['error']);
+        }
+        flash(count($ok) === count($res) ? 'success' : 'error', (count($ok) === count($res) ? 'Δημιουργήθηκαν ' . count($ok) . ' ενδοδιακινήσεις: ' : 'Ενδοδιακινήσεις: ') . implode(' · ', $msg));
+        redirect('/stock/stores#transfers');
+    }
+
+    public function transferResend(string $id): never
+    {
+        try {
+            $r = (new \App\Services\Transfers())->send((int) $id);
+            flash($r['status'] === 'sent' ? 'success' : 'error', $r['status'] === 'sent' ? 'Στάλθηκε: ' . $r['doc'] : 'Αποτυχία: ' . $r['error']);
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('/stock/stores#transfers');
+    }
+
+    public function transferCancel(string $id): never
+    {
+        try {
+            (new \App\Services\Transfers())->cancel((int) $id, 'Ακύρωση από τον χρήστη');
+            flash('success', 'Η ενδοδιακίνηση ακυρώθηκε.');
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('/stock/stores#transfers');
+    }
+
+    /** Λίστα συλλογής για το προσωπικό του χώρου προέλευσης. */
+    public function transferPrint(string $id): string
+    {
+        $t = App::db()->one('SELECT t.*, u.name AS user_name FROM transfers t LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.created_by WHERE t.tenant_id = {T} AND t.id = ?', [(int) $id]) ?? abort(404);
+        $lines = (array) json_decode((string) $t['items'], true);
+        usort($lines, static fn($a, $b) => strnatcasecmp((string) $a['bin'], (string) $b['bin']) ?: strnatcasecmp((string) $a['code'], (string) $b['code']));
+        return view('stock/transfer_print', ['title' => 'Ενδοδιακίνηση T' . $t['id'], 't' => $t, 'lines' => $lines], 'print');
     }
 
     public function storesExport(): never

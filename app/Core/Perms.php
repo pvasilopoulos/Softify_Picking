@@ -22,6 +22,7 @@ final class Perms
             'picking.run'  => 'Συλλογή με scanner',
             'stock.issues' => 'Ελλείψεις & αποκλίσεις αποθέματος (έλεγχος, καταμέτρηση, επίλυση)',
             'stock.adjust' => 'Έγκριση διόρθωσης αποθέματος στο SoftOne',
+            'stock.transfer' => 'Ενδοδιακίνηση αποθέματος μεταξύ χώρων (ITEDOC στο SoftOne)',
         ]],
         'execute'   => ['Εκτέλεση', ['execute.run' => 'Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις']],
         'soft1'     => ['SoftOne', ['soft1.monitor' => 'Παρακολούθηση κλήσεων και εκκρεμοτήτων']],

@@ -92,6 +92,10 @@ $r->post('/issues/counts/{id}/reject', [App\Controllers\IssuesController::class,
 $r->get('/stock/export', [App\Controllers\StockController::class, 'export'], 'orders.view');
 $r->get('/stock/stores', [App\Controllers\StockController::class, 'stores'], 'orders.view');
 $r->get('/stock/stores/export', [App\Controllers\StockController::class, 'storesExport'], 'orders.view');
+$r->post('/stock/transfers', [App\Controllers\StockController::class, 'transfer'], 'stock.transfer');
+$r->get('/stock/transfers/{id}/print', [App\Controllers\StockController::class, 'transferPrint'], 'orders.view');
+$r->post('/stock/transfers/{id}/resend', [App\Controllers\StockController::class, 'transferResend'], 'stock.transfer');
+$r->post('/stock/transfers/{id}/cancel', [App\Controllers\StockController::class, 'transferCancel'], 'stock.transfer');
 $r->get('/print/test/{kind}', [App\Controllers\PrintController::class, 'test']);
 
 // Σταθμοί εργασίας: αυτόματη αναγνώριση (QZ Tray / IP) και εγκατάσταση QZ Tray

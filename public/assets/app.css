@@ -3672,3 +3672,28 @@ td.r .st-chips{justify-content:flex-end}
 .st-box .st-add{align-items:center;flex-wrap:wrap}
 .st-box .st-add small{font-size:12px}
 @media(max-width:700px){.st-head{display:none}.st-box .st-row{grid-template-columns:80px minmax(0,1fr)}.st-role{grid-column:1/-1}}
+/* Ενδοδιακίνηση */
+.tr-src{display:flex;flex-wrap:wrap;gap:8px 18px;padding:4px 0}
+.tr-chk{display:inline-flex;align-items:center;gap:7px;font-weight:500;cursor:pointer}
+.tr-chk input{accent-color:var(--brand)}
+.tr-cell{display:flex;align-items:flex-start;gap:9px}
+.tr-cell>div{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+.tr-pick{margin-top:4px;width:16px;height:16px;accent-color:var(--brand);cursor:pointer;flex:none}
+.tr-one{flex:none;padding:5px 7px}
+.tr-badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-2);text-decoration:none;flex-wrap:wrap}
+.tr-badge .badge{font-size:10.5px}
+.tr-selbar{display:flex;align-items:center;gap:10px;padding:9px 16px;background:var(--brand-soft);border-top:1px solid var(--line-2);border-bottom:1px solid var(--line-2);color:var(--brand-ink);position:sticky;top:0;z-index:3}
+.tr-dlg form{display:flex;flex-direction:column;min-height:0;flex:1}
+.tr-dlg{width:min(980px,94vw)}
+.tr-mode{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface-2)}
+.tr-mode button{border:0;background:none;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;color:var(--text-2);cursor:pointer}
+.tr-mode button.on{background:var(--brand);color:#fff}
+.tr-dlg-b{overflow:auto;padding:6px 16px 10px;flex:1;min-height:120px}
+.tr-grp{margin:12px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tr-grp-h{padding:10px 14px;background:var(--surface-2);border-bottom:1px solid var(--line-2);display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.tr-tbl td,.tr-tbl th{padding:8px 12px}
+.tr-tbl tr.off td{opacity:.45}
+.tr-q{width:84px;text-align:right}
+.tr-dlg-f{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line-2);flex-wrap:wrap}
+.tr-dlg-f .input{flex:1;min-width:220px}
+.tr-act{white-space:nowrap}

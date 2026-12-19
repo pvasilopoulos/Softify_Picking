@@ -81,6 +81,9 @@ final class WsPayloads
         $out[] = ['key' => $custom ? 'custom:convert' : 'setData', 'call' => 'stockfix', 'title' => 'Διόρθωση αποθέματος', 'when' => 'Στην έγκριση καταμέτρησης (Ελλείψεις)', 'method' => 'POST',
             'url' => $custom ? $epUrl('convert') : $base, 'request' => [], 'response' => ['success' => true, 'id' => 67891] + ($custom ? ['fincode' => 'ΔΑΠ0001'] : ['data' => ['FINCODE' => 'ΔΑΠ0001']]),
             'note' => 'Παραστατικό ' . $fixObj . ' με τη σειρά μείωσης ή αύξησης· στέλνεται από την ίδια υπηρεσία με τον μετασχηματισμό.', 'configured' => true];
+        $out[] = ['key' => $custom ? 'custom:transfer' : 'setData', 'call' => 'transfer', 'title' => 'Ενδοδιακίνηση', 'when' => 'Από την αναφορά «Απόθεμα ανά χώρο»', 'method' => 'POST',
+            'url' => $custom ? $epUrl('transfer') : $base, 'request' => [], 'response' => ['success' => true, 'id' => 67892] + ($custom ? ['fincode' => 'ΕΝΔ0001'] : ['data' => ['FINCODE' => 'ΕΝΔ0001']]),
+            'note' => 'Ένα ITEDOC ανά χώρο προέλευσης: MTRDOC.WHOUSE = προέλευση, MTRDOC.WHOUSESEC = προορισμός, γραμμές MTRL / QTY1.', 'configured' => !$custom || $ep('transfer') !== ''];
         if ($custom) {
             $out[] = ['key' => 'custom:image', 'call' => 'image', 'title' => 'Εικόνα είδους', 'when' => 'Μία φορά για κάθε είδος χωρίς εικόνα', 'method' => 'POST', 'url' => $epUrl('image'),
                 'request' => [], 'response' => ['success' => true, 'image' => '‹base64›'], 'note' => 'Γίνεται δεκτό και data: URI ή hex (0x…).', 'configured' => $ep('image') !== ''];

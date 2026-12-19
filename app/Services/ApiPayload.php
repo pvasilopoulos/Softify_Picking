@@ -26,6 +26,7 @@ final class ApiPayload
         'convert'  => ['Μετασχηματισμός παραγγελίας', 'Στην εκτέλεση παραγγελίας'],
         'print'    => ['Εκτύπωση παραστατικού', 'Μετά τον μετασχηματισμό, αν είναι ενεργή η εκτύπωση'],
         'stockfix' => ['Διόρθωση αποθέματος', 'Στην έγκριση καταμέτρησης (Ελλείψεις)'],
+        'transfer' => ['Ενδοδιακίνηση', 'Από την αναφορά «Απόθεμα ανά χώρο»'],
         'image'    => ['Εικόνα είδους', 'Μία φορά για κάθε είδος χωρίς εικόνα'],
         'series'   => ['Σειρές παραστατικών', 'Με «Σειρές από SoftOne» στις ρυθμίσεις'],
     ];
@@ -52,6 +53,8 @@ final class ApiPayload
             'stockfix' => $v + ['Καταμέτρηση' => ['COUNT.ID', 'COUNT.MTRL', 'COUNT.ITEM_CODE', 'COUNT.ITEM_NAME', 'COUNT.COLOR', 'COUNT.SIZE', 'COUNT.BIN',
                 'COUNT.COUNTED', 'COUNT.SYSTEM', 'COUNT.DIFF', 'COUNT.QTY', 'COUNT.DIRECTION', 'COUNT.NOTE', 'COUNT.USER_ID']],
             'convert'  => $v + PayloadMap::VARS + ['Σενάριο' => ['TARGET.OBJECT', 'TARGET.SERIES']],
+            'transfer' => $v + ['Ενδοδιακίνηση' => ['TRANSFER.ID', 'TRANSFER.FROM', 'TRANSFER.TO', 'TRANSFER.FROM_NAME', 'TRANSFER.TO_NAME', 'TRANSFER.QTY', 'TRANSFER.LINES', 'TRANSFER.NOTE', 'TRANSFER.USER_ID'],
+                'Γραμμή (σε διαδρομές με *)' => ['LINE.MTRL', 'LINE.QTY1', 'LINE.ITEM_CODE', 'LINE.ITEM_NAME', 'LINE.COLOR', 'LINE.SIZE', 'LINE.BIN', 'LINE.FROM_QTY']],
             default    => $v,
         };
     }
@@ -65,6 +68,7 @@ final class ApiPayload
             'image'    => ['MTRL', 'COMPANY'],
             'series'   => $custom ? ['OBJECT', 'SOSOURCE', 'COMPANY'] : ['EDITOR', 'VALUE'],
             'print'    => ['OBJECT', 'KEY', 'FORM', 'TEMPLATE'],
+            'transfer' => ['OBJECT', 'data.ITEDOC.SERIES', 'data.ITEDOC.COMMENTS', 'data.ITEDOC.TRNDATE', 'data.MTRDOC.WHOUSE', 'data.MTRDOC.WHOUSESEC', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.COMMENTS1'],
             'stockfix' => ['OBJECT', 'data.ITEDOC.SERIES', 'data.ITEDOC.COMMENTS', 'data.ITEDOC.WHOUSE', 'data.ITEDOC.TRNDATE', 'data.MTRDOC.WHOUSE', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.COMMENTS1'],
             'convert'  => array_merge($custom ? ['OBJECT', 'FINDOC'] : ['OBJECT'], ['data.SALDOC.SERIES', 'data.SALDOC.TRDR', 'data.SALDOC.COMMENTS', 'data.SALDOC.WHOUSE',
                 'data.SALDOC.TRNDATE', 'data.SALDOC.SHIPMENT', 'data.SALDOC.PAYMENT', 'data.MTRDOC.WHOUSE', 'data.MTRDOC.CCCVOUCHER', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.COMMENTS1',
@@ -325,6 +329,14 @@ final class ApiPayload
         return $ctx;
     }
 
+    public static function transferCtx(array $data, string $object): array
+    {
+        $ctx = self::flat(['TRANSFER' => (array) ($data['SOFTIFY']['TRANSFER'] ?? [])]);
+        $ctx['@header'] = $object;
+        $ctx['@lines'] = array_values((array) ($data['SOFTIFY']['@lines'] ?? $data['ITELINES'] ?? []));
+        return $ctx;
+    }
+
     public static function flat(array $a, string $p = ''): array
     {
         $out = [];
@@ -378,6 +390,12 @@ final class ApiPayload
                 $ctx = self::stockfixCtx($data, $obj);
                 unset($data['SOFTIFY']);
                 return [$custom ? ['OBJECT' => $obj, 'FINDOC' => 0, 'data' => $data] : ['service' => 'setData', 'OBJECT' => $obj, 'data' => $data], $ctx];
+            case 'transfer':
+                $data = (array) ($a['data'] ?? []);
+                $obj = (string) ($a['object'] ?? 'ITEDOC');
+                $ctx = self::transferCtx($data, $obj);
+                unset($data['SOFTIFY']);
+                return [$custom ? ['OBJECT' => $obj, 'COMPANY' => $company, 'data' => $data] : ['service' => 'setData', 'OBJECT' => $obj, 'data' => $data], $ctx];
         }
         return [[], []];
     }
@@ -418,6 +436,16 @@ final class ApiPayload
                     ?? ['id' => 0, 'mtrl' => 9001, 'erp_mtrl' => null, 'dim1' => null, 'dim2' => null, 'dim3' => null, 'item_code' => 'SKU-1', 'item_name' => 'Δείγμα', 'color' => '', 'size' => '',
                         'bin' => 'A-01', 'counted' => 2, 'system_qty' => 3, 'diff' => -1, 'note' => '', 'created_by' => null];
                 return ['args' => ['object' => StockFix::config()['object'], 'data' => (new StockFix())->payload($c)], 'note' => !empty($c['id']) ? 'Από την καταμέτρηση ' . $c['item_code'] : 'Ενδεικτική καταμέτρηση'];
+            case 'transfer':
+                $t = $db->one('SELECT * FROM transfers WHERE tenant_id = {T} ORDER BY id DESC LIMIT 1');
+                if (!$t) {
+                    $s = Transfers::suggest()[0] ?? ['mtrl' => 9001, 'from' => Transfers::sources()[0] ?? '2000', 'qty' => 1.0, 'code' => 'SKU-1', 'name' => 'Δείγμα', 'color' => '', 'size' => '', 'bin' => 'A-01', 'max' => 3.0];
+                    $t = ['id' => 0, 'from_store' => $s['from'], 'to_store' => Transfers::config()['to'], 'qty' => $s['qty'], 'note' => '', 'created_by' => null,
+                        'items' => json_encode([['mtrl' => $s['mtrl'], 'erp_mtrl' => null, 'dim1' => null, 'dim2' => null, 'dim3' => null, 'code' => $s['code'], 'name' => $s['name'],
+                            'color' => $s['color'], 'size' => $s['size'], 'bin' => $s['bin'], 'qty' => $s['qty'], 'have' => $s['max']]])];
+                }
+                return ['args' => ['object' => Transfers::config()['object'], 'data' => (new Transfers())->payload($t)],
+                    'note' => !empty($t['id']) ? 'Από την ενδοδιακίνηση T' . $t['id'] : 'Ενδεικτική ενδοδιακίνηση (από τις προτάσεις της αναφοράς)'];
         }
         return ['args' => [], 'note' => ''];
     }
