@@ -14,9 +14,16 @@ $sensitive = ['users.manage', 'roles.manage', 'settings.manage', 'sessions.manag
 $needs = ['orders.sync' => 'orders.view', 'batches.create' => 'orders.view', 'batches.view_all' => 'orders.view', 'batches.delete' => 'orders.view',
     'batches.restore' => 'batches.delete', 'roles.manage' => 'users.manage', 'license.issue' => 'license.manage'];
 $localUsers = empty($tenantName);
+// Μενού της εφαρμογής και τι χρειάζεται το καθένα (όπως στο layouts/app.php)
+$navMap = [['home', 'Dashboard', ['dashboard.view']], ['orders', 'Παραγγελίες', ['orders.view']], ['scan', 'Picking', ['picking.run']],
+    ['play', 'Εκτέλεση', ['execute.run']], ['box', 'Απόθεμα', ['orders.view']], ['link', 'SoftOne', ['soft1.monitor']],
+    ['settings', 'Ρυθμίσεις', ['settings.manage']], ['user', 'Χρήστες', ['users.manage']], ['shield', 'Ρόλοι & δικαιώματα', ['roles.manage']],
+    ['monitor', 'Συνδέσεις', ['sessions.manage']], ['activity', 'Audit log', ['audit.view']], ['key', 'Άδεια χρήσης', ['license.manage', 'license.issue']]];
+$navMap = array_values(array_filter($navMap, static fn($n) => (bool) array_intersect($n[2], array_keys($allP))));
+$ovUsers = array_values(array_filter($members, static fn($u) => \App\Controllers\SecurityController::overrideCount($u['perms'] ?? null) > 0));
 $hue = static fn(string $s): int => crc32($s) % 360;
 ?>
-<div class="topbar"><a class="btn ghost sm" href="<?= e($back) ?>" aria-label="Πίσω">←</a>
+<div class="topbar"><a class="btn ghost sm rl-back" href="<?= e($back) ?>" aria-label="Πίσω στους ρόλους" title="Πίσω στους ρόλους"><?= icon('arrow-r', 16) ?></a>
   <div><h1><?= $code ? e($label) : 'Νέος ρόλος' ?></h1><div class="sub"><?php if (!empty($tenantName)): ?><span class="badge brand">Εταιρεία: <?= e($tenantName) ?></span> <?php endif; ?><?= $code ? '<span class="mono">' . e($code) . '</span> · ' . count($members) . (count($members) === 1 ? ' χρήστης' : ' χρήστες') : 'Ορίστε τι μπορούν να κάνουν οι χρήστες του' ?></div></div>
   <div class="grow"></div>
   <?php if ($code): ?><a class="btn" href="<?= e($base) ?>/new?copy=<?= e(rawurlencode($code)) ?>"><?= icon('copy', 16) ?><span class="hide-m">Αντιγραφή σε νέο</span></a><?php endif; ?>
@@ -103,6 +110,16 @@ $hue = static fn(string $s): int => crc32($s) % 360;
       <div class="rl-sum" data-rl-sum></div>
     </section>
 
+    <section class="card rl-nav">
+      <div class="card-h"><?= icon('menu') ?><div class="h-t"><b>Τι θα βλέπει στο μενού</b><small data-rl-navn></small></div></div>
+      <ul>
+        <?php foreach ($navMap as [$ni, $nl, $np]): ?>
+          <li data-nav-needs="<?= e(implode(',', $np)) ?>"><?= icon($ni, 15) ?><span><?= e($nl) ?></span><i class="rl-nav-st"></i></li>
+        <?php endforeach; ?>
+      </ul>
+      <p class="muted rl-nav-note"><?= icon('info', 13) ?><span>Ο λογαριασμός μου είναι πάντα διαθέσιμος. Ό,τι δεν φαίνεται εδώ, δεν ανοίγει ούτε με απευθείας σύνδεσμο.</span></p>
+    </section>
+
     <?php if ($code): ?>
     <section class="card rl-members">
       <div class="card-h"><?= icon('users') ?><div class="h-t"><b>Χρήστες με τον ρόλο</b><small><?= count($members) ?: 'Κανένας' ?></small></div></div>
@@ -110,10 +127,11 @@ $hue = static fn(string $s): int => crc32($s) % 360;
         <ul>
           <?php foreach ($members as $u): ?>
             <li class="<?= $u['active'] ? '' : 'off' ?>"><span class="avatar us-av" style="--h:<?= $hue((string) $u['username']) ?>"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?></span>
-              <div><?= $localUsers && can('users.manage') ? '<a href="/users/' . (int) $u['id'] . '">' . e($u['name']) . '</a>' : '<b>' . e($u['name']) . '</b>' ?><small class="muted"><?= e($u['username']) ?><?= $u['active'] ? '' : ' · ανενεργός' ?></small></div></li>
+              <div><?= $localUsers && can('users.manage') ? '<a href="/users/' . (int) $u['id'] . '">' . e($u['name']) . '</a>' : '<b>' . e($u['name']) . '</b>' ?><small class="muted"><?= e($u['username']) ?><?= $u['active'] ? '' : ' · ανενεργός' ?></small></div>
+              <?php if ($n = \App\Controllers\SecurityController::overrideCount($u['perms'] ?? null)): ?><span class="rl-ovb" title="Έχει <?= $n ?> προσωπικ<?= $n === 1 ? 'ή εξαίρεση' : 'ές εξαιρέσεις' ?> που υπερισχύουν του ρόλου"><?= icon('user', 11) ?> <?= $n ?> εξαίρ.</span><?php endif; ?></li>
           <?php endforeach; ?>
         </ul>
-        <?php if (!$system): ?><p class="rl-warn muted"><?= icon('info', 13) ?> Οι αλλαγές ισχύουν αμέσως για <?= count($members) === 1 ? 'τον χρήστη' : 'όλους τους ' . count($members) . ' χρήστες' ?>.</p><?php endif; ?>
+        <?php if (!$system): ?><p class="rl-warn muted"><?= icon('info', 13) ?> Οι αλλαγές ισχύουν αμέσως για <?= count($members) === 1 ? 'τον χρήστη' : 'όλους τους ' . count($members) . ' χρήστες' ?><?= $ovUsers ? ', εκτός από όσα ορίζουν οι προσωπικές εξαιρέσεις' : '' ?>.</p><?php endif; ?>
       <?php else: ?><p class="muted rl-none">Δεν έχει δοθεί σε κανέναν χρήστη ακόμα.</p><?php endif; ?>
     </section>
 
@@ -159,6 +177,14 @@ $hue = static fn(string $s): int => crc32($s) % 360;
       n.hidden = sys || !own.checked || !dep || dep.checked;
     });
     $('[data-rl-count]').innerHTML = '<b class="num">' + on + '</b> από ' + total + ' ενεργά';
+    var onSet = {}, navOn = 0, navLis = $$('[data-nav-needs]');
+    boxes.forEach(function (b) { if (b.checked) { onSet[b.value] = 1; } });
+    navLis.forEach(function (li) {
+      var ok = li.dataset.navNeeds.split(',').some(function (p) { return onSet[p]; });
+      li.classList.toggle('on', ok); if (ok) { navOn++; }
+      li.querySelector('.rl-nav-st').textContent = ok ? 'βλέπει' : '—';
+    });
+    $('[data-rl-navn]').textContent = navOn ? navOn + ' από ' + navLis.length + ' σελίδες' : 'Καμία σελίδα· ο χρήστης βλέπει μόνο τον λογαριασμό του';
     var ring = $('[data-rl-ring]'); ring.style.setProperty('--p', Math.round(100 * on / total)); $('[data-rl-pct]').textContent = on;
     $('[data-rl-sum]').innerHTML = Object.keys(MODS).map(function (k) { var s = mods[k] || { on: 0, t: 0 }; return '<span class="' + (s.on === s.t ? 'full' : s.on ? 'part' : '') + '">' + MODS[k] + ' <b>' + s.on + '/' + s.t + '</b></span>'; }).join('');
     var diff = $('[data-rl-diff]'); diff.hidden = !(add || rem); $('[data-rl-add-n]').textContent = add ? '+' + add + ' νέα' : ''; $('[data-rl-rem-n]').textContent = rem ? '−' + rem + ' αφαιρούνται' : '';

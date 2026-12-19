@@ -894,6 +894,17 @@ try {
     $r2 = \App\Services\Tenants::roles($t2); $r1 = \App\Core\Auth::roles();
     check('Super admin: αλλάζει τα δικαιώματα ρόλου άλλης εταιρείας χωρίς να αγγίξει τη δική του', $to === '/tenants#t' . $t2
         && $r2['picker'][0] === 'Συλλέκτης Β' && $r2['picker'][1] === ['orders.view'] && $r1['picker'][0] !== 'Συλλέκτης Β', json_encode([$to, $r2['picker'] ?? null]));
+    // Πίνακας δικαιωμάτων: αποθηκεύει μόνο όσους ρόλους άλλαξαν, αγνοεί admin και άγνωστα δικαιώματα
+    $mx = $T::as($t2, static function () use ($d) {
+        $before = \App\Core\Auth::roles();
+        $done = \App\Controllers\SecurityController::applyMatrix(['picker', 'admin', 'den-yparxei', 'supervisor'], [
+            'picker' => ['orders.view', 'picking.run', 'xxx.fake'], 'admin' => [], 'supervisor' => $before['supervisor'][1]]);
+        $after = \App\Core\Auth::roles();
+        return [$done, $after['picker'][1], in_array('*', $after['admin'][1], true), $after['supervisor'][1] === $before['supervisor'][1],
+            (int) $d->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND type = 'role.update' AND ref = 'picker'")];
+    });
+    check('Πίνακας δικαιωμάτων: αλλάζει μόνο ό,τι άλλαξε, ποτέ τον admin, χωρίς άγνωστα δικαιώματα', $mx[0] === ['Συλλέκτης Β'] && $mx[1] === ['orders.view', 'picking.run']
+        && $mx[2] && $mx[3] && $mx[4] >= 1 && $T::id() === 1, json_encode($mx));
     // Πρόσβαση χρήστη σε πολλές εταιρείες
     $TA = \App\Services\TenantAccess::class;
     $me = (int) $_SESSION['uid'];

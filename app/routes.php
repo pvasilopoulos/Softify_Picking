@@ -96,6 +96,7 @@ $r->get('/roles', [SecurityController::class, 'roles'], 'roles.manage');
 $r->get('/roles/new', [SecurityController::class, 'role'], 'roles.manage');
 $r->get('/roles/{code}', [SecurityController::class, 'role'], 'roles.manage');
 $r->post('/roles', [SecurityController::class, 'saveRole'], 'roles.manage');
+$r->post('/roles/matrix', [SecurityController::class, 'saveMatrix'], 'roles.manage');
 $r->post('/roles/{code}/delete', [SecurityController::class, 'deleteRole'], 'roles.manage');
 $r->get('/sessions', [SecurityController::class, 'sessions'], 'sessions.manage');
 $r->post('/sessions/live', [SecurityController::class, 'sessionsLive'], 'sessions.manage');

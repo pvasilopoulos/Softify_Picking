@@ -21,11 +21,58 @@ final class SecurityController
     {
         $counts = [];
         $members = [];
-        foreach (App::db()->all('SELECT id, name, username, role, active FROM users WHERE tenant_id = {T} ORDER BY active DESC, name') as $u) {
+        $overrides = [];
+        foreach (App::db()->all('SELECT id, name, username, role, active, perms FROM users WHERE tenant_id = {T} ORDER BY active DESC, name') as $u) {
             $counts[$u['role']] = ($counts[$u['role']] ?? 0) + 1;
+            $u['ov'] = self::overrideCount($u['perms'] ?? null);
+            unset($u['perms']);
             $members[$u['role']][] = $u;
+            if ($u['ov']) {
+                $overrides[$u['role']] = ($overrides[$u['role']] ?? 0) + 1;
+            }
         }
-        return view('security/roles', ['title' => 'Ρόλοι & δικαιώματα', 'nav' => 'roles', 'roles' => Auth::roles(), 'counts' => $counts, 'members' => $members]);
+        return view('security/roles', ['title' => 'Ρόλοι & δικαιώματα', 'nav' => 'roles', 'roles' => Auth::roles(), 'counts' => $counts, 'members' => $members, 'overrides' => $overrides]);
+    }
+
+    /** Πόσες προσωπικές εξαιρέσεις δικαιωμάτων έχει ένας χρήστης (users.perms). */
+    public static function overrideCount(?string $json): int
+    {
+        $p = $json ? json_decode($json, true) : null;
+        return is_array($p) ? count($p) : 0;
+    }
+
+    /** Αποθήκευση αλλαγών από τον πίνακα δικαιωμάτων: μόνο οι ρόλοι που άλλαξαν, ένα audit ανά ρόλο. */
+    public function saveMatrix(): never
+    {
+        $done = self::applyMatrix((array) ($_POST['roles'] ?? []), (array) ($_POST['m'] ?? []));
+        flash($done ? 'success' : 'warning', $done ? 'Αποθηκεύτηκαν: ' . implode(', ', $done) . '.' : 'Δεν υπήρχαν αλλαγές για αποθήκευση.');
+        redirect('/roles');
+    }
+
+    /** @return list<string> ονόματα ρόλων που άλλαξαν */
+    public static function applyMatrix(array $changed, array $sent): array
+    {
+        $roles = Auth::roles();
+        $valid = array_keys(Perms::all());
+        $done = [];
+        foreach (array_unique(array_map('strval', $changed)) as $code) {
+            if (!isset($roles[$code]) || $roles[$code][2] || in_array('*', $roles[$code][1], true)) {
+                continue;
+            }
+            $perms = array_values(array_intersect($valid, (array) ($sent[$code] ?? [])));
+            $old = $roles[$code][1];
+            $add = array_values(array_diff($perms, $old));
+            $rem = array_values(array_diff(array_intersect($old, $valid), $perms));
+            if (!$add && !$rem) {
+                continue;
+            }
+            App::db()->update('roles', ['perms' => json_encode($perms)], 'code = ?', [$code]);
+            Audit::log('role.update', $code, ['label' => $roles[$code][0], 'added' => $add, 'removed' => $rem],
+                'Αλλαγή ρόλου ' . $roles[$code][0] . ' (πίνακας δικαιωμάτων)', 'security', 'users');
+            $done[] = $roles[$code][0];
+        }
+        Auth::resetRoles();
+        return $done;
     }
 
     /** Διαδρομές για επεξεργασία ρόλων άλλης εταιρείας από τον super admin (Εταιρείες). */
@@ -46,7 +93,7 @@ final class SecurityController
         }
         $copy = (string) input('copy', '');
         $members = $code !== null
-            ? App::db()->all('SELECT id, name, username, active, last_login_at FROM users WHERE tenant_id = {T} AND role = ? ORDER BY active DESC, name', [$code])
+            ? App::db()->all('SELECT id, name, username, active, last_login_at, perms FROM users WHERE tenant_id = {T} AND role = ? ORDER BY active DESC, name', [$code])
             : [];
         return ['title' => $code ? $roles[$code][0] : 'Νέος ρόλος', 'code' => $code,
             'role' => $code ? $roles[$code] : ['', $roles[$copy][1] ?? [], false], 'roles' => $roles, 'members' => $members,
