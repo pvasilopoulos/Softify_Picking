@@ -3697,3 +3697,9 @@ td.r .st-chips{justify-content:flex-end}
 .tr-dlg-f{display:flex;align-items:center;gap:10px;padding:12px 16px;border-top:1px solid var(--line-2);flex-wrap:wrap}
 .tr-dlg-f .input{flex:1;min-width:220px}
 .tr-act{white-space:nowrap}
+/* Πολλές θέσεις ανά είδος (ItemPosition «D3A / D3B / …») */
+.stop-bin.multi{max-width:260px}
+.stop-bin.multi b{display:inline-block;font-size:19px;margin:2px 4px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.1)}
+body.pick-big .stop-bin.multi b{font-size:24px}
+.rbin small{font-size:10px;font-weight:700;margin-left:3px;opacity:.75}
+.stk-bin{overflow-wrap:anywhere}

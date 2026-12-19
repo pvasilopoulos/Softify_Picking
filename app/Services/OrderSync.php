@@ -193,7 +193,22 @@ final class OrderSync
 
     private static function hash(array $lines): string
     {
-        return sha1('v1|' . json_encode(array_map(static function ($l) { unset($l['STOCK'], $l['STORES']); ksort($l); return $l; }, $lines), JSON_UNESCAPED_UNICODE));
+        return sha1('v3|' . json_encode(array_map(static function ($l) { unset($l['STOCK'], $l['STORES']); ksort($l); return $l; }, $lines), JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Θέση είδους: BIN ή ItemPosition / ITEM_POSITION (σε επίπεδες γραμμές SqlData).
+     * Πολλές θέσεις χωρισμένες με «/», «\», «,» ή «;» (π.χ. «D3A/D3B/D2AK1») γράφονται «D3A / D3B / D2AK1» ώστε να αναδιπλώνονται· η διαδρομή ακολουθεί την πρώτη.
+     */
+    public static function bin(array $l): ?string
+    {
+        foreach (['BIN', 'ITEM_POSITION', 'ItemPosition', 'ITEMPOSITION'] as $k) {
+            if (isset($l[$k]) && ($v = trim((string) $l[$k])) !== '') {
+                $v = implode(' / ', array_values(array_unique(array_filter(array_map('trim', preg_split('#[/\\\\,;|]+#', $v)), static fn($x) => $x !== ''))));
+                return $v !== '' ? mb_substr($v, 0, 160) : null;
+            }
+        }
+        return null;
     }
 
     /** Εγγραφή μιας παραγγελίας που άλλαξε (ή είναι νέα) με τις γραμμές της. */
@@ -238,7 +253,7 @@ final class OrderSync
                 'findoc' => $findoc, 'mtrlines' => (int) $l['MTRLINES'], 'linenum' => (int) ($l['LINENUM'] ?? 0), 'mtrl' => (int) $l['MTRL'],
                 'item_code' => (string) $l['ITEM_CODE'], 'item_name' => $l['ITEM_NAME'] ?? null, 'barcode' => $l['BARCODE'] ?? null,
                 'model_code' => $l['MODEL_CODE'] ?? null, 'color' => $l['COLOR_NAME'] ?? null, 'size' => $l['SIZE_NAME'] ?? null,
-                'size_sort' => (int) ($l['SIZE_SORT'] ?? 0), 'category' => isset($l['CATEGORY_NAME']) && trim((string) $l['CATEGORY_NAME']) !== '' ? trim((string) $l['CATEGORY_NAME']) : null, 'bin' => $l['BIN'] ?? null, 'image_url' => $l['IMAGE_URL'] ?? null,
+                'size_sort' => (int) ($l['SIZE_SORT'] ?? 0), 'category' => isset($l['CATEGORY_NAME']) && trim((string) $l['CATEGORY_NAME']) !== '' ? trim((string) $l['CATEGORY_NAME']) : null, 'bin' => self::bin($l), 'image_url' => $l['IMAGE_URL'] ?? null,
                 'qty_ordered' => (float) $l['QTY_ORDERED'], 'qty_open' => (float) $l['QTY_OPEN'],
                 'price' => (float) ($l['PRICE'] ?? 0), 'lineval' => (float) ($l['LINEVAL'] ?? 0),
                 'erp_mtrl' => isset($l['ERP_MTRL']) ? (int) $l['ERP_MTRL'] : null, 'dim1' => isset($l['DIM1']) ? (int) $l['DIM1'] : null,

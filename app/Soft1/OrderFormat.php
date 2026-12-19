@@ -112,7 +112,8 @@ final class OrderFormat
                     'MODEL_CODE' => (string) ($d['CODE1'] ?? $mtrl), 'COLOR_NAME' => $d['COLORCODE'] ?? null, 'SIZE_NAME' => $size ?: null,
                     'SIZE_SORT' => self::SIZE_ORDER[mb_strtoupper($size)] ?? 0,
                     'CATEGORY_NAME' => self::pick($d, ['CategoryName', 'CATEGORY_NAME', 'SeasonCode']),
-                    'BIN' => self::pick($d, ['BIN', 'Bin', 'Location']),
+                    // Θέση του είδους στην αποθήκη (ItemPosition του GetOrdersPicking)
+                    'BIN' => (($bin = trim((string) self::pick($d, ['ItemPosition', 'ITEMPOSITION', 'itemPosition', 'BIN', 'Bin', 'Location'], ''))) !== '' ? $bin : null),
                     'IMAGE_URL' => self::imageUrl(self::pick($d, ['ImageURL', 'ImageUrl', 'IMAGE_URL', 'IMAGEURL', 'imageUrl', 'image_url'])),
                     'QTY_ORDERED' => $qty, 'QTY_OPEN' => isset($d['QTYOPEN']) ? (float) $d['QTYOPEN'] : $qty,
                     'PRICE' => (float) ($d['PRICE'] ?? 0), 'LINEVAL' => (float) ($d['LINEVAL'] ?? 0),

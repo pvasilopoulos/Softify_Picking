@@ -257,6 +257,12 @@ final class Schema
                     created_by INTEGER NULL, created_at DATETIME NOT NULL, sent_at DATETIME NULL)",
                 'CREATE INDEX ix_transfers_status ON transfers (tenant_id, status)',
             ],
+            // Θέση είδους από το ItemPosition: ένα είδος μπορεί να έχει πολλές θέσεις («D3A / D3B / D2AK1…»)· στο SQLite το μήκος δεν περιορίζεται
+            28 => $driver === 'mysql' ? [
+                'ALTER TABLE order_lines MODIFY bin VARCHAR(160) NULL',
+                'ALTER TABLE stock_issues MODIFY bin VARCHAR(160) NULL',
+                'ALTER TABLE stock_counts MODIFY bin VARCHAR(160) NULL',
+            ] : [],
         ];
     }
 

@@ -39,6 +39,8 @@ final class Picking
             $tot['picked'] += (float) $l['qty_picked'];
             $tot['short'] += (float) $l['qty_short'];
         }
+        // Διαδρομή: θέσεις με φυσική σειρά (A-2 πριν από A-10), χωρίς θέση στο τέλος
+        uasort($stops, static fn($a, $b) => PickList::binCmp($a['bin'], $b['bin']) ?: strnatcasecmp((string) $a['code'], (string) $b['code']));
         // Ενημερωτικό απόθεμα άλλων χώρων (Showroom, κατάστημα…): μόνο όσοι έχουν απόθεμα
         $ST = Stores::byMtrl(array_column($stops, 'mtrl'));
         foreach ($stops as &$s) {

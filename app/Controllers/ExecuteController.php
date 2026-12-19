@@ -96,6 +96,10 @@ final class ExecuteController
         foreach ($db->all('SELECT l.* FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = ? ORDER BY l.bin, l.item_code', [$b['id']]) as $l) {
             $lines[$l['findoc']][] = $l;
         }
+        foreach ($lines as &$ls) {
+            usort($ls, static fn($a, $b) => \App\Services\PickList::binCmp($a['bin'], $b['bin']) ?: strnatcasecmp((string) $a['item_code'], (string) $b['item_code']));
+        }
+        unset($ls);
         $jobs = [];
         foreach ($db->all("SELECT findoc, status, last_error FROM outbox WHERE tenant_id = {T} AND kind = 'execute' AND findoc IN (SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ?) ORDER BY id", [$b['id']]) as $j) {
             $jobs[$j['findoc']] = $j;

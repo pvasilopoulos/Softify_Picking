@@ -103,6 +103,14 @@ final class PickList
      * @param list<array> $stops από Picking::state()
      * @return array<string, list<array>>
      */
+    /** Σύγκριση θέσεων με φυσική σειρά (A-2 πριν από A-10)· χωρίς θέση στο τέλος. */
+    public static function binCmp(?string $a, ?string $b): int
+    {
+        $a = trim((string) $a);
+        $b = trim((string) $b);
+        return ($a === '') <=> ($b === '') ?: strnatcasecmp($a, $b);
+    }
+
     public static function groups(array $stops, string $group, string $sort): array
     {
         if ($group === 'bin') {
@@ -111,8 +119,8 @@ final class PickList
         $cmp = match ($sort) {
             'name' => static fn($a, $b) => [$a['name'], $a['color'], $a['size_sort'], $a['size']] <=> [$b['name'], $b['color'], $b['size_sort'], $b['size']],
             'code' => static fn($a, $b) => strnatcasecmp((string) $a['code'], (string) $b['code']),
-            'qty' => static fn($a, $b) => [$b['qty'], (string) $a['bin']] <=> [$a['qty'], (string) $b['bin']],
-            default => static fn($a, $b) => [$a['bin'] === null || $a['bin'] === '' ? 'ZZZ' : $a['bin'], $a['code']] <=> [$b['bin'] === null || $b['bin'] === '' ? 'ZZZ' : $b['bin'], $b['code']],
+            'qty' => static fn($a, $b) => $b['qty'] <=> $a['qty'] ?: self::binCmp($a['bin'], $b['bin']),
+            default => static fn($a, $b) => self::binCmp($a['bin'], $b['bin']) ?: strnatcasecmp((string) $a['code'], (string) $b['code']),
         };
         $groups = [];
         foreach ($stops as $st) {

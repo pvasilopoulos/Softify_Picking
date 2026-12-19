@@ -247,7 +247,10 @@ window.KB = (function () {
     if (!x.stores || !x.stores.length) { return ''; }
     return '<div class="st-chips ' + (cls || 'pk-stores') + '" title="Ενημερωτικό απόθεμα άλλων χώρων"><small>Αλλού:</small>' + x.stores.map(function (t) { return '<span class="st-chip">' + esc(t.name) + ' <b class="num">' + q(t.qty) + '</b></span>'; }).join('') + '</div>';
   }
-  function binS(x) { return sh('bin') ? '<span class="rbin mono">' + esc(x.bin || '—') + '</span>' : ''; }
+  // Θέσεις: ένα είδος μπορεί να έχει πολλές («D3A / D3B / …»)· στη λίστα στάσεων η πρώτη και «+N»
+  function bins(b) { return String(b || '').split(/[\/\\,;|]+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function binS(x) { var b = bins(x.bin); return sh('bin') ? '<span class="rbin mono"' + (b.length > 1 ? ' title="' + esc(b.join(' / ')) + '"' : '') + '>' + esc(b[0] || '—') + (b.length > 1 ? '<small>+' + (b.length - 1) + '</small>' : '') + '</span>' : ''; }
+  function binBig(x) { var b = bins(x.bin); return b.length ? b.map(function (v) { return '<b class="mono">' + esc(v) + '</b>'; }).join('') : '<b class="mono">—</b>'; }
   function left(x) { return Math.max(0, x.qty - x.picked - x.short); }
   var ctx = null;
   (function () { var pk = document.querySelector('.content.pick'); if (pk) { pk.classList.add('img-' + (IF.img_size || 'm')); if (!sh('bin')) { pk.classList.add('no-bin'); } } })();
@@ -381,7 +384,7 @@ window.KB = (function () {
       $('#currentStop').innerHTML =
         '<div class="pk-stop-h"><span>Στάση <b>' + pos + '</b> από ' + st.stops.length + '</span>' + (sel !== null && sel === c ? '<span class="badge info">επιλεγμένη</span>' : '') + '<div class="grow"></div>' +
           '<span class="muted">' + s.targets.length + ' παραγγελ' + (s.targets.length === 1 ? 'ία' : 'ίες') + '</span></div>' +
-        '<div class="stop-top">' + (sh('bin') ? '<div class="stop-bin"><small>ΘΕΣΗ</small><b class="mono">' + esc(s.bin || '—') + '</b></div>' : '') +
+        '<div class="stop-top">' + (sh('bin') ? '<div class="stop-bin' + (bins(s.bin).length > 1 ? ' multi' : '') + '"><small>' + (bins(s.bin).length > 1 ? bins(s.bin).length + ' ΘΕΣΕΙΣ' : 'ΘΕΣΗ') + '</small>' + binBig(s) + '</div>' : '') +
         (s.image && sh('image') ? '<img class="stop-img" src="' + esc(s.image) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
         '<div class="stop-info"><h2>' + esc(nm(s)) + '</h2><div class="t2">' + esc(vr(s)) + '</div>' +
         '<div class="stop-ids">' + (s.code && sh('sku') && sh('name') ? '<span class="sku-pill" data-copy-sku="' + esc(s.code) + '" title="Κλικ για αντιγραφή"><small>SKU</small><b class="mono">' + esc(s.code) + '</b></span>' : '') +

@@ -884,6 +884,11 @@ try {
     $line = $d->one('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049 AND mtrlines = 2');
     $o = $d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2316079');
     $pl = (new \App\Services\Execute())->payload($d->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = 2314049'), $d->all('SELECT * FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049'));
+    $bins = $d->column('SELECT bin FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049 ORDER BY mtrlines');
+    $ord = [['bin' => 'A-10', 'code' => 'x'], ['bin' => null, 'code' => 'y'], ['bin' => 'A-2', 'code' => 'z'], ['bin' => 'B-1', 'code' => 'w']];
+    usort($ord, static fn($a, $b) => \App\Services\PickList::binCmp($a['bin'], $b['bin']));
+    check('Θέση είδους από ItemPosition (χωρίς κενά)· διαδρομή με φυσική σειρά θέσεων, χωρίς θέση στο τέλος', $bins === [null, 'A-2', 'A-10'] && array_column($ord, 'bin') === ['A-2', 'A-10', 'B-1', null]
+        && \App\Services\OrderSync::bin(['ITEM_POSITION' => ' Γ-3 ']) === 'Γ-3' && \App\Services\OrderSync::bin(['ItemPosition' => 'D3A/D3B /D2AK1/']) === 'D3A / D3B / D2AK1' && \App\Services\OrderSync::bin(['ItemPosition' => 'A1B \\ A1BK1/A1BK1']) === 'A1B / A1BK1', json_encode($bins, JSON_UNESCAPED_UNICODE));
     check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
         && (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$line['mtrl']]) === 2.0 && (int) $o['parcels'] === 2 && (float) $o['cod_amount'] === 44.0 && $o['courier_code'] === '1');
     $stZ = $d->value('SELECT stores FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$z[0]['MTRL']]);

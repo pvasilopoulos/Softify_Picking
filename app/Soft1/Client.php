@@ -9,7 +9,7 @@ namespace App\Soft1;
  * pendingOrders(): γραμμές εκκρεμών παραγγελιών από Custom SQL (service SqlData), μία γραμμή ανά MTRLINES,
  * με τα πεδία: FINDOC, FINCODE, SERIES, TRNDATE, TRDR, CUST_CODE, CUST_NAME, PHONE, SHIP_ADDRESS, SHIP_CITY, SHIP_ZIP,
  * COURIER_CODE, COURIER_NAME, PAYMENT_NAME, PRIORITY, COMMENTS, MTRLINES, LINENUM, MTRL, ITEM_CODE, ITEM_NAME,
- * BARCODE, MODEL_CODE, COLOR_NAME, SIZE_NAME, SIZE_SORT, BIN, IMAGE_URL, QTY_ORDERED, QTY_OPEN, PRICE, LINEVAL, STOCK.
+ * BARCODE, MODEL_CODE, COLOR_NAME, SIZE_NAME, SIZE_SORT, BIN (θέση είδους· στη μορφή HEADER / DETAILS το ItemPosition), IMAGE_URL, QTY_ORDERED, QTY_OPEN, PRICE, LINEVAL, STOCK.
  * Προαιρετικά: COD_AMOUNT (ποσό αντικαταβολής), LOCKER_ID (locker BOX NOW / σημείο παραλαβής), EMAIL, CATEGORY_NAME (κατηγορία είδους, για φίλτρα).
  */
 interface Client
