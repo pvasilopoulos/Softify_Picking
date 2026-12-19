@@ -182,6 +182,48 @@ final class HttpClient implements Client
         return $out;
     }
 
+    public function series(string $object, ?int $sosource): array
+    {
+        if ($this->api() === 'custom' && $this->endpoint('series') !== '') {
+            $r = $this->custom('series', ['OBJECT' => $object, 'SOSOURCE' => (string) ($sosource ?? ''), 'COMPANY' => (string) $this->c('company')]);
+            return array_values((array) ($r['rows'] ?? $r['data'] ?? []));
+        }
+        // Τυπική υπηρεσία: λίστα επιλογής του πίνακα SERIES, φιλτραρισμένη στο είδος παραστατικού
+        $r = $this->call(['service' => 'getSelectorData', 'EDITOR' => '1|SERIES|SERIES|' . ($sosource ? 'SOSOURCE=' . $sosource : '') . '|', 'VALUE' => '']);
+        return self::table($r);
+    }
+
+    /** Απάντηση {model:[[{name}…]], data:[[…]]} ή {rows:[…]} → γραμμές με ονόματα πεδίων. */
+    public static function table(array $r): array
+    {
+        $data = $r['data'] ?? $r['rows'] ?? [];
+        $model = $r['model'][0] ?? $r['fields'] ?? null;
+        if (!is_array($data)) {
+            return [];
+        }
+        if (!is_array($model)) {
+            return array_values(array_filter($data, 'is_array'));
+        }
+        $names = [];
+        foreach ($model as $i => $m) {
+            $n = is_array($m) ? (string) ($m['name'] ?? $m['NAME'] ?? '') : (string) $m;
+            $names[$i] = strtoupper((string) preg_replace('/^.*\./', '', $n));   // «SERIES.NAME» → NAME
+        }
+        $out = [];
+        foreach ($data as $row) {
+            if (is_array($row) && array_is_list($row)) {
+                $o = [];
+                foreach ($row as $i => $v) {
+                    $o[$names[$i] ?? (string) $i] = $v;
+                }
+                $out[] = $o;
+            } elseif (is_array($row)) {
+                $out[] = $row;
+            }
+        }
+        return $out;
+    }
+
     public function test(): array
     {
         try {

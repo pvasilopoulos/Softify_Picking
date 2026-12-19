@@ -102,6 +102,21 @@ final class SettingsController
             'custom' => json_encode(['OBJECT' => $object, 'FINDOC' => $s['findoc'], 'data' => \App\Services\PayloadMap::shape($data, false, $cfg)], $flags)]);
     }
 
+    /** Σειρές ενός object από το SoftOne (για τα dropdown σειρών). */
+    public function series(): never
+    {
+        $object = strtoupper(trim((string) input('object', '')));
+        if (!preg_match('/^[A-Z0-9_]{2,30}$/', $object)) {
+            json_out(['ok' => false, 'error' => 'Μη έγκυρο object.']);
+        }
+        try {
+            $list = \App\Services\Series::refresh($object);
+        } catch (\Throwable $e) {
+            json_out(['ok' => false, 'error' => $e->getMessage()]);
+        }
+        json_out(['ok' => true, 'object' => $object, 'list' => $list, 'at' => dt(now())]);
+    }
+
     /** Προσομοίωση κανόνα: αποτέλεσμα τρέχοντος και προτεινόμενου, χωρίς αποθήκευση. */
     public function rulePreview(): never
     {
@@ -163,7 +178,7 @@ final class SettingsController
         Settings::set('soft1.custom_session', in_array(input('custom_session'), ['auto', 'client', 'none'], true) ? input('custom_session') : 'auto');
         Settings::set('soft1.auth', input('auth') === 'authenticate' ? 'authenticate' : 'login');
         $ep = [];
-        foreach (['orders', 'convert', 'print', 'stock', 'image'] as $k) {
+        foreach (['orders', 'convert', 'print', 'stock', 'image', 'series'] as $k) {
             $ep[$k] = mb_substr(trim((string) input('ep_' . $k, ''), " /"), 0, 150);
         }
         Settings::set('soft1.endpoints', $ep);
@@ -178,7 +193,7 @@ final class SettingsController
             flash('error', 'Τα επιπλέον πεδία παραστατικού πρέπει να είναι έγκυρο JSON, π.χ. {"WHOUSE": 1000}.');
             redirect('/settings?pane=docs#docs');
         }
-        Settings::set('soft1.execute', ['object' => trim((string) input('exec_object', 'SALDOC')) ?: 'SALDOC', 'series' => (int) input('exec_series', 0),
+        Settings::set('soft1.execute', ['object' => trim((string) input('exec_object', 'SALDOC')) ?: 'SALDOC', 'series' => \App\Services\Series::input('exec_series'),
             'header' => $header === '' ? [] : json_decode($header, true), 'voucher_field' => mb_substr(trim((string) input('voucher_field', '')), 0, 60)]);
         $fh = trim((string) input('fix_header', ''));
         if ($fh !== '' && !is_array(json_decode($fh, true))) {
@@ -186,7 +201,7 @@ final class SettingsController
             redirect('/settings?pane=docs#stockfix');
         }
         Settings::set('soft1.stockfix', ['object' => mb_substr(trim((string) input('fix_object', 'ITEDOC')), 0, 30) ?: 'ITEDOC',
-            'series_minus' => max(0, (int) input('fix_series_minus', 0)), 'series_plus' => max(0, (int) input('fix_series_plus', 0)),
+            'series_minus' => \App\Services\Series::input('fix_series_minus'), 'series_plus' => \App\Services\Series::input('fix_series_plus'),
             'header' => $fh === '' ? [] : json_decode($fh, true), 'mode' => isset(\App\Services\StockFix::MODES[(string) input('fix_mode')]) ? (string) input('fix_mode') : 'approval']);
         if (isset($_POST['kb'])) {
             Settings::set('app.shortcuts', \App\Services\Shortcuts::fromInput((array) $_POST['kb']));

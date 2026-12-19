@@ -135,6 +135,16 @@ try {
     check('Κλείδωμα: άλλος ενεργός picker κλειδώνει, όχι μετά από αδράνεια ή με «πολλοί picker»· ανάληψη', ($lk['name'] ?? '') === 'Άλλος Picker' && $idle === null && $multi === null
         && $p->lockedBy($sb) === null && (int) $d->value('SELECT picker_id FROM batches WHERE tenant_id = {T} AND id = ?', [$sb]) === Auth::id());
     echo "▶ Καταμέτρηση & διόρθωση αποθέματος στο SoftOne\n";
+    $tbl = \App\Soft1\HttpClient::table(['success' => true, 'model' => [[['name' => 'SERIES.SERIES'], ['name' => 'SERIES.NAME'], ['name' => 'ISACTIVE']]],
+        'data' => [[3102, 'Αύξηση', 1], [3101, 'Μείωση', 1], [3101, 'Διπλή', 1], [3190, 'Ανενεργή', 0]]]);
+    $norm = \App\Services\Series::normalize($tbl);
+    $_POST = ['a' => '__other', 'a_other' => '3155', 'b' => '3101', 'c' => ''];
+    $inp = [\App\Services\Series::input('a'), \App\Services\Series::input('b'), \App\Services\Series::input('c')];
+    $_POST = [];
+    $demoSer = \App\Services\Series::refresh('itedoc');
+    check('Σειρές από SoftOne: model+data → λίστα (ταξινομημένη, χωρίς διπλές/ανενεργές), «Άλλη» από φόρμα, cache ανά object',
+        $norm === [['code' => 3101, 'name' => 'Μείωση'], ['code' => 3102, 'name' => 'Αύξηση']] && $inp === [3155, 3101, 0]
+        && count($demoSer) === 4 && \App\Services\Series::cached('ITEDOC')['list'] === $demoSer && \App\Services\Series::cached('PURDOC')['list'] === []);
     $fx = new \App\Services\StockFix();
     $iss = fn() => $d->insert('stock_issues', ['mtrl' => 888001, 'item_code' => 'SKU888001', 'expected' => 2, 'found' => 0, 'reason' => 'missing', 'status' => 'open', 'created_at' => now()]);
     $i1 = $iss();
@@ -668,6 +678,7 @@ try {
         public function itemImage(int $mtrl): ?string { $this->calls++; return $mtrl === 501 ? $this->img : ($mtrl === 502 ? '<?php echo 1; ?>' : null); }
         public function hasImages(): bool { return true; }
         public function test(): array { return ['ok' => true]; }
+        public function series(string $object, ?int $sosource): array { return []; }
         public function mode(): string { return 'live'; }
         public function api(): string { return 'custom'; }
     };
@@ -712,6 +723,7 @@ try {
         public function itemImage(int $mtrl): ?string { return null; }
         public function hasImages(): bool { return false; }
         public function test(): array { return ['ok' => true]; }
+        public function series(string $object, ?int $sosource): array { return []; }
         public function mode(): string { return 'live'; }
         public function api(): string { return 'custom'; }
     };
@@ -745,6 +757,7 @@ try {
         public function itemImage(int $mtrl): ?string { return null; }
         public function hasImages(): bool { return false; }
         public function test(): array { return ['ok' => true]; }
+        public function series(string $object, ?int $sosource): array { return []; }
         public function mode(): string { return 'live'; }
         public function api(): string { return 'custom'; }
     };

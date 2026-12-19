@@ -5,6 +5,27 @@ use App\Services\Fifo;
 use App\Services\Workstations;
 
 $sel = static fn(bool $c) => $c ? 'selected' : '';
+// Σειρά παραστατικού: επιλογή από τη λίστα του SoftOne (ή «Άλλη» με αριθμό)
+$seriesPick = static function (string $name, int $value, string $object): string {
+    $c = \App\Services\Series::cached($object);
+    $codes = array_column($c['list'], 'code');
+    $h = '<span class="ser-pick"><select class="select" name="' . $name . '" data-series-sel>'
+        . '<option value="">— Χωρίς σειρά —</option>';
+    foreach ($c['list'] as $s) {
+        $h .= '<option value="' . $s['code'] . '"' . ($s['code'] === $value ? ' selected' : '') . '>' . $s['code'] . ($s['name'] !== '' ? ' · ' . e($s['name']) : '') . '</option>';
+    }
+    if ($value > 0 && !in_array($value, $codes, true)) {
+        $h .= '<option value="' . $value . '" selected>' . $value . ($c['list'] ? ' (δεν υπάρχει στη λίστα)' : '') . '</option>';
+    }
+    return $h . '<option value="__other">Άλλη σειρά (αριθμός)…</option></select>'
+        . '<input class="input" name="' . $name . '_other" inputmode="numeric" placeholder="Αριθμός σειράς" hidden data-series-other></span>';
+};
+$seriesBar = static function (string $objectInput, string $object): string {
+    $c = \App\Services\Series::cached($object);
+    $info = $c['at'] ? count($c['list']) . ' σειρές ' . e($object) . ' · ενημέρωση ' . dt($c['at']) : 'Η λίστα σειρών δεν έχει φορτωθεί ακόμη από το SoftOne.';
+    return '<div class="ser-bar"><button type="button" class="btn sm" data-series-load="' . $objectInput . '">' . icon('sync', 15) . ' Σειρές από SoftOne</button>'
+        . '<span class="muted" data-series-info>' . $info . '</span></div>';
+};
 $chk = static fn(bool $c) => $c ? 'checked' : '';
 $panes = [
     ['soft1', 'link', 'Σύνδεση SoftOne', 'Web Services · custom υπηρεσίες'],
@@ -165,6 +186,7 @@ $navWarn = array_filter([
       <label class="f"><span>Απόθεμα ειδών (προαιρετικό)</span><input class="input mono" name="ep_stock" value="<?= e($v['endpoints']['stock'] ?? '') ?>" placeholder="JS/MysPicking/stock"></label>
       <label class="f"><span>Εικόνες ειδών (προαιρετικό)</span><input class="input mono" name="ep_image" value="<?= e($v['endpoints']['image'] ?? '') ?>" placeholder="JS/Softify.API/GetItemImage"><small class="muted">Για εικόνες αποθηκευμένες ως αρχείο (binary) στο SoftOne: παίρνει <span class="mono">MTRL</span>, επιστρέφει <span class="mono">{"success":true,"image":"&lt;base64&gt;"}</span>. Κάθε εικόνα ζητείται μία φορά και αποθηκεύεται.</small></label>
       <label class="f"><span>Μετασχηματισμός παραγγελίας</span><input class="input mono" name="ep_convert" value="<?= e($v['endpoints']['convert'] ?? '') ?>" placeholder="JS/MysPicking/convert"></label>
+      <label class="f"><span>Σειρές παραστατικών (προαιρετικό)</span><input class="input mono" name="ep_series" value="<?= e($v['endpoints']['series'] ?? '') ?>" placeholder="JS/MysPicking/series"><small class="muted">Παίρνει <span class="mono">OBJECT</span>, <span class="mono">SOSOURCE</span>, επιστρέφει γραμμές <span class="mono">SERIES</span> / <span class="mono">NAME</span>. Κενό = τυπική υπηρεσία <span class="mono">getSelectorData</span>.</small></label>
       <label class="f"><span>Εκτύπωση παραστατικού (PDF)</span><input class="input mono" name="ep_print" value="<?= e($v['endpoints']['print'] ?: ($print['endpoint'] ?? '')) ?>" placeholder="JS/MysPicking/printDoc"></label>
     </div>
     <div class="fgrid" data-api="standard">
@@ -202,10 +224,11 @@ $navWarn = array_filter([
         <option value="batch" <?= $sel($app['convert_mode'] === 'batch') ?>>Στο τέλος του batch, όλες μαζί</option>
       </select></label>
       <label class="f"><span>Object</span><input class="input" name="exec_object" value="<?= e($exec['object'] ?? 'SALDOC') ?>"></label>
-      <label class="f"><span>Σειρά παραστατικού (SERIES)</span><input class="input" name="exec_series" value="<?= e($exec['series'] ?? '') ?>" inputmode="numeric"></label>
+      <label class="f"><span>Σειρά παραστατικού (SERIES)</span><?= $seriesPick('exec_series', (int) ($exec['series'] ?? 0), (string) ($exec['object'] ?? 'SALDOC') ?: 'SALDOC') ?></label>
       <label class="f"><span>Πεδίο για τον αριθμό voucher</span><input class="input mono" name="voucher_field" value="<?= e($exec['voucher_field'] ?? '') ?>" placeholder="π.χ. MTRDOC.CCCVOUCHER"></label>
       <label class="f wide"><span>Επιπλέον πεδία κεφαλίδας (JSON)</span><input class="input mono" name="exec_header" value="<?= e(($exec['header'] ?? []) ? json_encode($exec['header'], JSON_UNESCAPED_UNICODE) : '') ?>" placeholder='{"WHOUSE": 1000}'></label>
     </div>
+    <?= $seriesBar('exec_object', (string) ($exec['object'] ?? 'SALDOC') ?: 'SALDOC') ?>
     <div class="f-hint"><b>Αμέσως:</b> Εκτέλεση → voucher → παραστατικό → εκτυπώσεις → επόμενη. <b>Στο τέλος του batch:</b> κάθε παραγγελία συσκευάζεται (voucher, ετικέτα) και ένα κουμπί μετασχηματίζει όλες μαζί. Οι γραμμές «διαβάζουν» την παραγγελία (<code>FINDOCS</code> / <code>MTRLINESS</code>) ώστε να ενημερώνεται το υπόλοιπό της.</div>
   </section>
   <?php $FX = \App\Services\StockFix::config(); ?>
@@ -213,11 +236,12 @@ $navWarn = array_filter([
     <div class="card-h"><?= icon('box') ?> Διόρθωση αποθέματος (ελλείψεις στο ράφι)</div>
     <div class="fgrid">
       <label class="f"><span>Object</span><input class="input mono" name="fix_object" value="<?= e($FX['object']) ?>" placeholder="ITEDOC"></label>
-      <label class="f"><span>Σειρά μείωσης (έλλειμμα)</span><input class="input" name="fix_series_minus" value="<?= $FX['series_minus'] ?: '' ?>" inputmode="numeric" placeholder="π.χ. 3101"></label>
-      <label class="f"><span>Σειρά αύξησης (πλεόνασμα)</span><input class="input" name="fix_series_plus" value="<?= $FX['series_plus'] ?: '' ?>" inputmode="numeric" placeholder="π.χ. 3102"></label>
+      <label class="f"><span>Σειρά μείωσης (έλλειμμα)</span><?= $seriesPick('fix_series_minus', (int) $FX['series_minus'], $FX['object']) ?></label>
+      <label class="f"><span>Σειρά αύξησης (πλεόνασμα)</span><?= $seriesPick('fix_series_plus', (int) $FX['series_plus'], $FX['object']) ?></label>
       <label class="f"><span>Αποστολή</span><select class="select" name="fix_mode"><?php foreach (\App\Services\StockFix::MODES as $k => $l): ?><option value="<?= $k ?>" <?= $sel($FX['mode'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
       <label class="f wide"><span>Επιπλέον πεδία κεφαλίδας (JSON)</span><input class="input mono" name="fix_header" value="<?= e($FX['header'] ? json_encode($FX['header'], JSON_UNESCAPED_UNICODE) : '') ?>" placeholder='{"WHOUSE": 1000}'></label>
     </div>
+    <?= $seriesBar('fix_object', $FX['object']) ?>
     <div class="f-hint">Στις «Ελλείψεις» ο υπεύθυνος καταχωρεί πόσα μέτρησε στο ράφι. Η διαφορά από το απόθεμα του SoftOne στέλνεται ως παραστατικό αποθήκης με γραμμή <code>MTRL</code> / <code>QTY1</code> (και διαστάσεις χρώματος/μεγέθους όταν υπάρχουν): με τη σειρά μείωσης όταν λείπουν τεμάχια, με τη σειρά αύξησης όταν περισσεύουν. Χωρίς σειρά η μέτρηση καταγράφεται αλλά δεν στέλνεται.</div>
   </section>
   <?php $PM = \App\Services\PayloadMap::config(); $PMT = \App\Services\PayloadMap::TYPES;
@@ -1071,6 +1095,32 @@ document.querySelectorAll('.sum-edit input').forEach(function (i) {
   document.addEventListener('click', function (e) {
     if (!e.target.closest('[data-qz-find]') || !window.mysQzPrinters) { return; }
     window.mysQzPrinters().then(function (list) { document.getElementById('qzPrinters').innerHTML = (list || []).map(function (p) { return '<option value="' + p.replace(/"/g, '&quot;') + '">'; }).join(''); });
+  });
+})();
+// Σειρές παραστατικών από το SoftOne
+(function () {
+  function sync(sel) { var o = sel.parentNode.querySelector('[data-series-other]'); o.hidden = sel.value !== '__other'; if (!o.hidden) { o.focus(); } }
+  document.addEventListener('change', function (e) { if (e.target.matches('[data-series-sel]')) { sync(e.target); } });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-series-load]'); if (!b) { return; }
+    var card = b.closest('.card'), info = card.querySelector('[data-series-info]'), obj = (card.querySelector('[name=' + b.dataset.seriesLoad + ']') || {}).value || '';
+    b.disabled = true; info.className = 'muted'; info.textContent = 'Λήψη σειρών ' + obj + ' από SoftOne…';
+    var body = new URLSearchParams({ object: obj, _csrf: document.querySelector('meta[name=csrf]').content });
+    fetch('/settings/series', { method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        b.disabled = false;
+        if (!j.ok) { info.className = 'danger-text'; info.textContent = '✕ ' + j.error; return; }
+        info.textContent = j.list.length + ' σειρές ' + j.object + ' · ενημέρωση ' + j.at;
+        if (!j.list.length) { info.className = 'danger-text'; info.textContent = 'Δεν βρέθηκαν σειρές για ' + j.object + '.'; }
+        card.querySelectorAll('[data-series-sel]').forEach(function (sel) {
+          var cur = sel.value === '__other' ? (sel.parentNode.querySelector('[data-series-other]').value || '') : sel.value, found = false;
+          var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+          var h = '<option value="">— Χωρίς σειρά —</option>';
+          j.list.forEach(function (s) { var on = String(s.code) === String(cur); found = found || on; h += '<option value="' + s.code + '"' + (on ? ' selected' : '') + '>' + s.code + (s.name ? ' · ' + esc(s.name) : '') + '</option>'; });
+          if (cur && !found) { h += '<option value="' + esc(cur) + '" selected>' + esc(cur) + ' (δεν υπάρχει στη λίστα)</option>'; }
+          sel.innerHTML = h + '<option value="__other">Άλλη σειρά (αριθμός)…</option>'; sync(sel);
+        });
+      }).catch(function (err) { b.disabled = false; info.className = 'danger-text'; info.textContent = '✕ ' + err; });
   });
 })();
 document.querySelectorAll('[data-test]').forEach(function (b) {

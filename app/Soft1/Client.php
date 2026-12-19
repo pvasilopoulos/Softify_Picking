@@ -45,6 +45,13 @@ interface Client
     /** Υπάρχει υπηρεσία εικόνων; */
     public function hasImages(): bool;
 
+    /**
+     * Σειρές παραστατικών ενός object (π.χ. ITEDOC), για επιλογή στις ρυθμίσεις.
+     * @return list<array<string,mixed>> γραμμές με SERIES / CODE και NAME
+     * @throws Soft1Exception
+     */
+    public function series(string $object, ?int $sosource): array;
+
     /** @return array{ok:bool, message:string, companies?:array} */
     public function test(): array;
 

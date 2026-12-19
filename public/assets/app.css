@@ -3455,3 +3455,6 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
   .iss-cin{width:100%}.iss-cin .input{width:100%}
   .iss-cnt-a,.iss-cnt-a form,.iss-cnt-a .btn{width:100%;justify-content:center}
 }
+/* Σειρές παραστατικών από SoftOne */
+.ser-pick{display:flex;gap:8px;min-width:0}.ser-pick .select{flex:1;min-width:0}.ser-pick .input{width:130px;flex:none}
+.ser-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 18px 12px;font-size:13px}

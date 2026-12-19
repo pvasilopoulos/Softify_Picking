@@ -175,6 +175,18 @@ final class DemoClient implements Client
         return false;
     }
 
+    public function series(string $object, ?int $sosource): array
+    {
+        $t0 = microtime(true);
+        $demo = [
+            'ITEDOC' => [[3101, 'Διόρθωση αποθέματος (μείωση)'], [3102, 'Διόρθωση αποθέματος (αύξηση)'], [3150, 'Απογραφή'], [3190, 'Ενδοδιακίνηση']],
+            'SALDOC' => [[7021, 'Δελτίο αποστολής e-shop'], [7061, 'Απόδειξη λιανικής e-shop'], [7071, 'Τιμολόγιο πώλησης e-shop']],
+        ];
+        $rows = array_map(static fn($s) => ['SERIES' => $s[0], 'NAME' => $s[1]], $demo[strtoupper($object)] ?? []);
+        $this->log('getSelectorData', $t0, count($rows));
+        return $rows;
+    }
+
     public function test(): array
     {
         return ['ok' => true, 'message' => 'Δοκιμαστική λειτουργία: δεν γίνεται σύνδεση σε SoftOne.'];
