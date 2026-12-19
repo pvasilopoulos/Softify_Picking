@@ -180,6 +180,14 @@ final class SettingsController
         }
         Settings::set('soft1.execute', ['object' => trim((string) input('exec_object', 'SALDOC')) ?: 'SALDOC', 'series' => (int) input('exec_series', 0),
             'header' => $header === '' ? [] : json_decode($header, true), 'voucher_field' => mb_substr(trim((string) input('voucher_field', '')), 0, 60)]);
+        $fh = trim((string) input('fix_header', ''));
+        if ($fh !== '' && !is_array(json_decode($fh, true))) {
+            flash('error', 'Τα επιπλέον πεδία της διόρθωσης αποθέματος πρέπει να είναι έγκυρο JSON, π.χ. {"WHOUSE": 1000}.');
+            redirect('/settings?pane=docs#stockfix');
+        }
+        Settings::set('soft1.stockfix', ['object' => mb_substr(trim((string) input('fix_object', 'ITEDOC')), 0, 30) ?: 'ITEDOC',
+            'series_minus' => max(0, (int) input('fix_series_minus', 0)), 'series_plus' => max(0, (int) input('fix_series_plus', 0)),
+            'header' => $fh === '' ? [] : json_decode($fh, true), 'mode' => isset(\App\Services\StockFix::MODES[(string) input('fix_mode')]) ? (string) input('fix_mode') : 'approval']);
         if (isset($_POST['kb'])) {
             Settings::set('app.shortcuts', \App\Services\Shortcuts::fromInput((array) $_POST['kb']));
         }
@@ -481,10 +489,21 @@ final class SettingsController
             flash('error', 'Η κίνηση δεν είναι σε κατάσταση προς επίλυση.');
             redirect('/soft1');
         }
+        if ($j['kind'] === 'stockfix' && !can('stock.adjust')) {
+            abort(403, 'Χρειάζεται δικαίωμα έγκρισης διόρθωσης αποθέματος.');
+        }
+        if ($j['kind'] === 'stockfix' && $action !== 'done') {
+            flash('success', (new \App\Services\StockFix())->resolveJob($j, $action === 'resend' ? 'resend' : 'cancel'));
+            redirect('/soft1');
+        }
         if ($action === 'done') {
             $doc = trim((string) input('doc', ''));
             if ($doc === '') {
                 flash('error', 'Γράψτε τον αριθμό του παραστατικού όπως φαίνεται στο SoftOne.');
+                redirect('/soft1');
+            }
+            if ($j['kind'] === 'stockfix') {
+                flash('success', (new \App\Services\StockFix())->resolveJob($j, 'done', $doc));
                 redirect('/soft1');
             }
             $db->update('outbox', ['status' => 'done', 'sent_at' => now(), 'response' => json_encode(['manual' => $doc], JSON_UNESCAPED_UNICODE)], 'id = ?', [$j['id']]);

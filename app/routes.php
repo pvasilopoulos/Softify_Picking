@@ -82,6 +82,9 @@ $r->get('/settings/qz-cert/download', [SettingsController::class, 'qzCertDownloa
 $r->get('/stock', [App\Controllers\StockController::class, 'index'], 'orders.view');
 $r->get('/issues', [App\Controllers\IssuesController::class, 'index'], 'stock.issues');
 $r->post('/issues/resolve', [App\Controllers\IssuesController::class, 'resolve'], 'stock.issues');
+$r->post('/issues/count', [App\Controllers\IssuesController::class, 'count'], 'stock.issues');
+$r->post('/issues/counts/{id}/send', [App\Controllers\IssuesController::class, 'approve'], 'stock.adjust');
+$r->post('/issues/counts/{id}/reject', [App\Controllers\IssuesController::class, 'reject'], 'stock.adjust');
 $r->get('/stock/export', [App\Controllers\StockController::class, 'export'], 'orders.view');
 $r->get('/print/test/{kind}', [App\Controllers\PrintController::class, 'test']);
 

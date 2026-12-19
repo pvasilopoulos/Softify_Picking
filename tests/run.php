@@ -134,6 +134,49 @@ try {
     $p->take($sb);
     check('Κλείδωμα: άλλος ενεργός picker κλειδώνει, όχι μετά από αδράνεια ή με «πολλοί picker»· ανάληψη', ($lk['name'] ?? '') === 'Άλλος Picker' && $idle === null && $multi === null
         && $p->lockedBy($sb) === null && (int) $d->value('SELECT picker_id FROM batches WHERE tenant_id = {T} AND id = ?', [$sb]) === Auth::id());
+    echo "▶ Καταμέτρηση & διόρθωση αποθέματος στο SoftOne\n";
+    $fx = new \App\Services\StockFix();
+    $iss = fn() => $d->insert('stock_issues', ['mtrl' => 888001, 'item_code' => 'SKU888001', 'expected' => 2, 'found' => 0, 'reason' => 'missing', 'status' => 'open', 'created_at' => now()]);
+    $i1 = $iss();
+    $c = $fx->count(888001, 10);
+    check('Μέτρηση ίση με το σύστημα: χωρίς παραστατικό, η απόκλιση κλείνει', $c['status'] === 'nochange' && $d->value('SELECT status FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$i1]) === 'resolved');
+    \App\Core\Settings::set('soft1.stockfix', ['object' => 'ITEDOC', 'series_minus' => 0, 'series_plus' => 0, 'header' => [], 'mode' => 'approval']);
+    $i2 = $iss();
+    $c = $fx->count(888001, 7, 'μέτρηση βάρδιας');
+    $err = null;
+    try { $fx->send($c['id']); } catch (RuntimeException $e) { $err = $e->getMessage(); }
+    $dup = null;
+    try { $fx->count(888001, 6); } catch (RuntimeException $e) { $dup = $e->getMessage(); }
+    check('Μέτρηση με διαφορά: αναμονή· χωρίς σειρά δεν στέλνεται· δεύτερη μέτρηση σε αναμονή απορρίπτεται', $c['status'] === 'pending' && $c['diff'] == -3 && $err !== null && $dup !== null
+        && $d->value('SELECT status FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$i2]) === 'open', (string) $err);
+    \App\Core\Settings::set('soft1.stockfix', ['object' => 'ITEDOC', 'series_minus' => 3101, 'series_plus' => 3102, 'header' => ['WHOUSE' => 1000], 'mode' => 'approval']);
+    $pl = $fx->payload($d->one('SELECT * FROM stock_counts WHERE tenant_id = {T} AND id = ?', [$c['id']]));
+    check('Payload διόρθωσης: σειρά μείωσης, ποσότητα διαφοράς, επιπλέον πεδία', $pl['ITEDOC'][0]['SERIES'] === 3101 && $pl['ITEDOC'][0]['WHOUSE'] === 1000 && $pl['ITELINES'][0]['QTY1'] == 3 && $pl['ITELINES'][0]['MTRL'] === 888001, json_encode($pl, JSON_UNESCAPED_UNICODE));
+    $s2 = $fx->send($c['id']);
+    check('Έγκριση: παραστατικό στο SoftOne, απόθεμα = μέτρηση, απόκλιση κλειστή, outbox stockfix', $s2['status'] === 'sent' && $s2['doc'] !== ''
+        && (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = 888001') == 7 && $d->value('SELECT status FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$i2]) === 'resolved'
+        && $d->value("SELECT status FROM outbox WHERE tenant_id = {T} AND kind = 'stockfix' ORDER BY id DESC LIMIT 1") === 'done', json_encode($s2, JSON_UNESCAPED_UNICODE));
+    $i3 = $iss();
+    $c = $fx->count(888001, 9);
+    $fx->reject($c['id'], 'λάθος μέτρηση');
+    \App\Core\Settings::set('soft1.stockfix', ['object' => 'ITEDOC', 'series_minus' => 3101, 'series_plus' => 3102, 'header' => [], 'mode' => 'auto']);
+    $open = $d->value('SELECT status FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$i3]);
+    $c = $fx->count(888001, 9);
+    check('Απόρριψη αφήνει την απόκλιση ανοιχτή· αυτόματη αποστολή με σειρά αύξησης', $open === 'open' && $c['status'] === 'sent' && $c['diff'] == 2
+        && (int) (json_decode((string) $d->value("SELECT payload FROM outbox WHERE tenant_id = {T} AND kind = 'stockfix' ORDER BY id DESC LIMIT 1"), true)['data']['ITEDOC'][0]['SERIES'] ?? 0) === 3102
+        && $d->value('SELECT status FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$i3]) === 'resolved');
+    // Κίνηση «προς έλεγχο» από την οθόνη SoftOne: δημιουργήθηκε → καταχώριση αριθμού
+    $i4 = $iss();
+    \App\Core\Settings::set('soft1.stockfix', ['object' => 'ITEDOC', 'series_minus' => 3101, 'series_plus' => 3102, 'header' => [], 'mode' => 'approval']);
+    $c = $fx->count(888001, 8);
+    $job = $d->insert('outbox', ['kind' => 'stockfix', 'payload' => json_encode(['object' => 'ITEDOC', 'data' => [], 'count' => $c['id']]), 'status' => 'uncertain', 'attempts' => 1, 'created_at' => now()]);
+    $d->run("UPDATE stock_counts SET status = 'uncertain', outbox_id = ? WHERE tenant_id = {T} AND id = ?", [$job, $c['id']]);
+    $fx->resolveJob($d->one('SELECT * FROM outbox WHERE tenant_id = {T} AND id = ?', [$job]), 'done', 'ΑΠ-77');
+    check('Προς έλεγχο → «δημιουργήθηκε»: η μέτρηση ολοκληρώνεται με τον αριθμό του SoftOne', $d->value('SELECT doc FROM stock_counts WHERE tenant_id = {T} AND id = ?', [$c['id']]) === 'ΑΠ-77'
+        && $d->value('SELECT status FROM stock_issues WHERE tenant_id = {T} AND id = ?', [$i4]) === 'resolved' && (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = 888001') == 8);
+    \App\Core\Settings::set('soft1.stockfix', null);
+    $d->run("DELETE FROM outbox WHERE tenant_id = {T} AND kind = 'stockfix'");
+    $d->run('DELETE FROM stock_counts WHERE tenant_id = {T}');
     $d->run('DELETE FROM pick_events WHERE tenant_id = {T} AND batch_id = ?', [$sb]);
     $d->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc >= 99980001 AND findoc <= 99980003');
     $d->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc >= 99980001 AND findoc <= 99980003');

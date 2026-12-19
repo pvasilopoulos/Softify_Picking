@@ -3431,3 +3431,27 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
 .pick-side{grid-template-columns:minmax(0,1fr)}
 .pick-side>.card,.pk-main{min-width:0}
 @media (max-width:760px){.pk-rtools .qsearch{min-width:0;width:100%}.pk-rtools .qsearch input{width:100%;min-width:0}}
+
+/* Ελλείψεις: καταμέτρηση και διόρθωση */
+.iss-kpi{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1100px){.iss-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){.iss-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.iss-count{align-items:flex-end}
+.iss-cin{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)}
+.iss-cin .input{flex:none;width:120px;font-size:18px;font-weight:700;text-align:center}
+.iss-diff{flex:1 1 220px;font-size:13px;align-self:center}
+.iss-diff b{font-size:15px}
+.iss-count .input[name=note]{flex:1 1 200px}
+.iss-alt{border-top:1px solid var(--line)}
+.iss-alt>summary{cursor:pointer;padding:10px 16px;font-size:13px;font-weight:600;color:var(--muted);list-style:none}
+.iss-alt>summary::before{content:'▸ ';display:inline-block;transition:transform .15s}
+.iss-alt[open]>summary::before{transform:rotate(90deg)}
+.iss-alt .iss-res{border-top:0;padding-top:0}
+.iss-cnt{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;border-top:1px solid var(--line);background:color-mix(in srgb,var(--warn,#d97706) 7%,var(--surface))}
+.iss-cnt-i{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:1 1 300px;font-size:13px}
+.iss-cnt-i small{width:100%}
+.iss-cnt-a{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:760px){
+  .iss-cin{width:100%}.iss-cin .input{width:100%}
+  .iss-cnt-a,.iss-cnt-a form,.iss-cnt-a .btn{width:100%;justify-content:center}
+}

@@ -220,6 +220,16 @@ final class Schema
                 'ALTER TABLE batches ADD COLUMN picker_seen DATETIME NULL',
                 [self::class, 'issuesPerm'],
             ],
+            24 => [
+                // Καταμέτρηση στο ράφι και διόρθωση αποθέματος στο SoftOne (με έγκριση ή αυτόματα)
+                "CREATE TABLE stock_counts (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, mtrl BIGINT NOT NULL, erp_mtrl BIGINT NULL, dim1 INTEGER NULL, dim2 INTEGER NULL, dim3 INTEGER NULL,
+                    item_code VARCHAR(80) NULL, item_name VARCHAR(255) NULL, color VARCHAR(80) NULL, size VARCHAR(40) NULL, bin VARCHAR(60) NULL,
+                    counted DECIMAL(12,3) NOT NULL, system_qty DECIMAL(12,3) NULL, diff DECIMAL(12,3) NOT NULL DEFAULT 0, note VARCHAR(255) NULL,
+                    status VARCHAR(12) NOT NULL DEFAULT 'pending', outbox_id INTEGER NULL, doc VARCHAR(80) NULL, error VARCHAR(255) NULL,
+                    created_by INTEGER NULL, created_at DATETIME NOT NULL, decided_by INTEGER NULL, decided_at DATETIME NULL)",
+                'CREATE INDEX ix_counts_status ON stock_counts (tenant_id, status, mtrl)',
+            ],
         ];
     }
 

@@ -115,15 +115,16 @@ $secs = static fn($ms) => $ms === null ? '—' : ((int) $ms >= 1000 ? number_for
       <div class="tbl-wrap"><table class="tbl s1-tbl">
         <thead><tr><th>#</th><th>Παραγγελία</th><th>Κατάσταση</th><th class="hide-m">Χρόνος</th><th>Αποτέλεσμα</th><th></th></tr></thead>
         <tbody>
-        <?php foreach ($jobs as $j): [$tone, $label] = $st[$j['status']] ?? ['', $j['status']]; $resp = json_decode((string) $j['response'], true) ?: []; $doc = (string) ($resp['fincode'] ?? $resp['manual'] ?? $resp['id'] ?? ''); $no = (string) ($j['fincode'] ?: $j['findoc']); ?>
+        <?php foreach ($jobs as $j): [$tone, $label] = $st[$j['status']] ?? ['', $j['status']]; $resp = json_decode((string) $j['response'], true) ?: []; $doc = (string) ($resp['fincode'] ?? $resp['manual'] ?? $resp['id'] ?? ''); $no = (string) ($j['fincode'] ?: $j['findoc']);
+          $fix = $j['kind'] === 'stockfix'; if ($fix) { $pl = json_decode((string) $j['payload'], true) ?: []; $no = 'Απόθεμα · ' . preg_replace('/^.*καταμέτρηση (\S+).*$/u', '$1', (string) (($pl['data'][$pl['object'] ?? ''][0]['COMMENTS'] ?? '') ?: '—')); } ?>
           <tr data-f="<?= $grp($j['status']) ?>" data-q="<?= e(mb_strtolower($no . ' ' . $doc . ' ' . $j['last_error'] . ' ' . $label)) ?>" class="<?= $grp($j['status']) === 'open' ? 's1-open' : '' ?>">
             <td class="muted num"><?= (int) $j['id'] ?></td>
-            <td><a class="s1-ord" href="/orders?q=<?= urlencode($no) ?>&tab=all"><b class="num"><?= e($no) ?></b></a><?php if ((int) $j['attempts'] > 1): ?> <small class="muted"><?= (int) $j['attempts'] ?> προσπάθειες</small><?php endif; ?></td>
+            <td><a class="s1-ord" href="<?= $fix ? '/issues#counts' : '/orders?q=' . urlencode($no) . '&tab=all' ?>"><b class="num"><?= e($no) ?></b></a><?php if ((int) $j['attempts'] > 1): ?> <small class="muted"><?= (int) $j['attempts'] ?> προσπάθειες</small><?php endif; ?></td>
             <td><span class="badge <?= $tone ?>"><?= e($label) ?></span></td>
             <td class="hide-m muted num" title="<?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m/Y H:i:s')) ?>"><?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m H:i')) ?></td>
             <td class="job-det"><?= $j['status'] === 'done' ? '<span class="s1-doc">' . icon('check', 13) . '<b class="mono">' . e($doc) . '</b>' . (isset($resp['manual']) ? ' <small class="muted">χειροκίνητα</small>' : '') . '</span>' : ($j['last_error'] ? '<span class="err-clamp" title="' . e((string) $j['last_error']) . '">' . icon('alert', 14) . '<span>' . e((string) $j['last_error']) . '</span></span>' : '<span class="muted">—</span>') ?></td>
             <td class="job-act-cell">
-              <?php if ($grp($j['status']) === 'open' && can('execute.run')): ?>
+              <?php if ($grp($j['status']) === 'open' && ($fix ? can('stock.adjust') : can('execute.run'))): ?>
                 <details class="xmore s1-fix"><summary class="btn sm primary">Επίλυση</summary>
                   <div class="xmore-m">
                     <form method="post" action="/soft1/jobs/<?= (int) $j['id'] ?>" class="s1-fix-f">
@@ -132,7 +133,7 @@ $secs = static fn($ms) => $ms === null ? '—' : ((int) $ms >= 1000 ? number_for
                       <label class="f"><span>Δημιουργήθηκε — αριθμός παραστατικού</span><span class="s1-fix-row"><input class="input" name="doc" placeholder="π.χ. ΔΑ-Τ 1234"><button class="btn sm" name="do" value="done">✓ Καταχώριση</button></span></label>
                       <div class="s1-fix-or"><span>ή</span></div>
                       <button class="xm-item" name="do" value="resend" onclick="return confirm('Βεβαιωθήκατε στο SoftOne ότι ΔΕΝ δημιουργήθηκε παραστατικό; Αλλιώς θα γίνει διπλό.')"><?= icon('sync', 16) ?><span><b>Αποστολή ξανά</b><small>Μόνο αν ΔΕΝ δημιουργήθηκε στο SoftOne</small></span></button>
-                      <button class="xm-item bad" name="do" value="cancel"><?= icon('x', 16) ?><span><b>Ακύρωση κίνησης</b><small>Η παραγγελία μένει εκκρεμής</small></span></button>
+                      <button class="xm-item bad" name="do" value="cancel"><?= icon('x', 16) ?><span><b>Ακύρωση κίνησης</b><small><?= $fix ? 'Η απόκλιση μένει ανοιχτή για νέα μέτρηση' : 'Η παραγγελία μένει εκκρεμής' ?></small></span></button>
                     </form>
                   </div>
                 </details>

@@ -208,6 +208,18 @@ $navWarn = array_filter([
     </div>
     <div class="f-hint"><b>Αμέσως:</b> Εκτέλεση → voucher → παραστατικό → εκτυπώσεις → επόμενη. <b>Στο τέλος του batch:</b> κάθε παραγγελία συσκευάζεται (voucher, ετικέτα) και ένα κουμπί μετασχηματίζει όλες μαζί. Οι γραμμές «διαβάζουν» την παραγγελία (<code>FINDOCS</code> / <code>MTRLINESS</code>) ώστε να ενημερώνεται το υπόλοιπό της.</div>
   </section>
+  <?php $FX = \App\Services\StockFix::config(); ?>
+  <section class="card" id="stockfix">
+    <div class="card-h"><?= icon('box') ?> Διόρθωση αποθέματος (ελλείψεις στο ράφι)</div>
+    <div class="fgrid">
+      <label class="f"><span>Object</span><input class="input mono" name="fix_object" value="<?= e($FX['object']) ?>" placeholder="ITEDOC"></label>
+      <label class="f"><span>Σειρά μείωσης (έλλειμμα)</span><input class="input" name="fix_series_minus" value="<?= $FX['series_minus'] ?: '' ?>" inputmode="numeric" placeholder="π.χ. 3101"></label>
+      <label class="f"><span>Σειρά αύξησης (πλεόνασμα)</span><input class="input" name="fix_series_plus" value="<?= $FX['series_plus'] ?: '' ?>" inputmode="numeric" placeholder="π.χ. 3102"></label>
+      <label class="f"><span>Αποστολή</span><select class="select" name="fix_mode"><?php foreach (\App\Services\StockFix::MODES as $k => $l): ?><option value="<?= $k ?>" <?= $sel($FX['mode'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <label class="f wide"><span>Επιπλέον πεδία κεφαλίδας (JSON)</span><input class="input mono" name="fix_header" value="<?= e($FX['header'] ? json_encode($FX['header'], JSON_UNESCAPED_UNICODE) : '') ?>" placeholder='{"WHOUSE": 1000}'></label>
+    </div>
+    <div class="f-hint">Στις «Ελλείψεις» ο υπεύθυνος καταχωρεί πόσα μέτρησε στο ράφι. Η διαφορά από το απόθεμα του SoftOne στέλνεται ως παραστατικό αποθήκης με γραμμή <code>MTRL</code> / <code>QTY1</code> (και διαστάσεις χρώματος/μεγέθους όταν υπάρχουν): με τη σειρά μείωσης όταν λείπουν τεμάχια, με τη σειρά αύξησης όταν περισσεύουν. Χωρίς σειρά η μέτρηση καταγράφεται αλλά δεν στέλνεται.</div>
+  </section>
   <?php $PM = \App\Services\PayloadMap::config(); $PMT = \App\Services\PayloadMap::TYPES;
   $pmRow = static function ($i, array $r) use ($PMT): string {
       ob_start(); ?>

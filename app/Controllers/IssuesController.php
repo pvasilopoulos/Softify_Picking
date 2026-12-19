@@ -8,6 +8,7 @@ use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\Db;
 use App\Services\Picking;
+use App\Services\StockFix;
 
 /** Ελλείψεις & αποκλίσεις: ό,τι δήλωσαν οι picker ότι λείπει στο ράφι, για έλεγχο και επίλυση από τον υπεύθυνο. */
 final class IssuesController
@@ -54,8 +55,67 @@ final class IssuesController
         );
         $week = $db->all("SELECT reason, COUNT(*) n, COALESCE(SUM(expected - found), 0) q FROM stock_issues WHERE tenant_id = {T} AND created_at >= ? GROUP BY reason",
             [date('Y-m-d H:i:s', strtotime('-7 days'))]);
+        // Καταμετρήσεις: σε εξέλιξη ανά είδος και ιστορικό 30 ημερών
+        $counts = $db->all("SELECT c.*, u.name AS user_name, d.name AS decider_name FROM stock_counts c
+                LEFT JOIN users u ON u.tenant_id = {T} AND u.id = c.created_by LEFT JOIN users d ON d.tenant_id = {T} AND d.id = c.decided_by
+               WHERE c.tenant_id = {T} AND (c.status IN ('pending', 'sending', 'failed', 'uncertain') OR c.created_at >= ?) ORDER BY c.id DESC LIMIT 200",
+            [date('Y-m-d H:i:s', strtotime('-30 days'))]);
+        $live = [];
+        foreach ($counts as $c) {
+            if (in_array($c['status'], ['pending', 'sending', 'failed', 'uncertain'], true)) {
+                $live[(int) $c['mtrl']] ??= $c;
+            }
+        }
         return view('stock/issues', ['title' => 'Ελλείψεις & αποκλίσεις', 'nav' => 'issues', 'items' => $items, 'done' => $done, 'week' => $week,
-            'hold' => (bool) App::config('app.stock_hold', true)]);
+            'hold' => (bool) App::config('app.stock_hold', true), 'counts' => $counts, 'live' => $live, 'fix' => StockFix::config()]);
+    }
+
+    /** Καταμέτρηση στο ράφι: η διαφορά από το απόθεμα του SoftOne γίνεται διόρθωση (με έγκριση ή αυτόματα). */
+    public function count(): never
+    {
+        $raw = str_replace(',', '.', trim((string) input('counted', '')));
+        if ($raw === '' || !is_numeric($raw) || (float) $raw < 0) {
+            flash('error', 'Γράψτε πόσα τεμάχια μετρήσατε στο ράφι (0 ή περισσότερα).');
+            redirect('/issues');
+        }
+        try {
+            $r = (new StockFix())->count((int) input('mtrl', 0), (float) $raw, (string) input('note', ''));
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+            redirect('/issues');
+        }
+        $d = ($r['diff'] > 0 ? '+' : '') . StockFix::q($r['diff']);
+        match ($r['status']) {
+            'nochange' => flash('success', 'Το απόθεμα του SoftOne είναι σωστό· η απόκλιση έκλεισε και το είδος είναι ξανά διαθέσιμο.'),
+            'sent' => flash('success', "Διόρθωση $d στάλθηκε στο SoftOne: {$r['doc']}. Η απόκλιση έκλεισε."),
+            'pending' => flash('warning', "Η μέτρηση καταχωρήθηκε (διαφορά $d)." . (StockFix::ready($r['diff']) ? ' Η διόρθωση περιμένει έγκριση.' : ' Ορίστε σειρά διόρθωσης στις Ρυθμίσεις → Παραστατικά για να σταλεί.')),
+            default => flash('error', 'Η διόρθωση δεν στάλθηκε: ' . $r['error'] . ($r['status'] === 'uncertain' ? ' — ελέγξτε στην οθόνη SoftOne αν δημιουργήθηκε.' : '')),
+        };
+        redirect('/issues');
+    }
+
+    /** Έγκριση και αποστολή διόρθωσης στο SoftOne. */
+    public function approve(string $id): never
+    {
+        try {
+            $r = (new StockFix())->send((int) $id);
+            $r['status'] === 'sent' ? flash('success', 'Η διόρθωση στάλθηκε στο SoftOne: ' . $r['doc'] . '. Η απόκλιση έκλεισε.')
+                : flash('error', 'Η διόρθωση δεν στάλθηκε: ' . $r['error'] . ($r['status'] === 'uncertain' ? ' — ελέγξτε στην οθόνη SoftOne αν δημιουργήθηκε.' : ''));
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('/issues');
+    }
+
+    public function reject(string $id): never
+    {
+        try {
+            (new StockFix())->reject((int) $id, (string) input('why', ''));
+            flash('success', 'Η μέτρηση απορρίφθηκε· η απόκλιση μένει ανοιχτή για νέα μέτρηση.');
+        } catch (\RuntimeException $e) {
+            flash('error', $e->getMessage());
+        }
+        redirect('/issues');
     }
 
     /** Κλείνει όλες τις ανοιχτές δηλώσεις ενός είδους (ή μία συγκεκριμένη). */

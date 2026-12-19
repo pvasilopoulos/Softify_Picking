@@ -1305,3 +1305,17 @@ document.addEventListener('click', function (e) {
     if (e.altKey && !e.ctrlKey && (e.code === 'KeyE')) { e.preventDefault(); var side = document.getElementById('side'); if (side && window.innerWidth <= 860) { side.classList.add('open'); } pop.hidden ? open() : close(true); }
   });
 })();
+
+/* Ελλείψεις: διαφορά μέτρησης από το απόθεμα του συστήματος, ζωντανά */
+document.addEventListener('input', function (e) {
+  var inp = e.target.closest('[data-count-in]'); if (!inp) { return; }
+  var f = inp.closest('[data-count]'), out = f.querySelector('[data-count-diff]'), sys = f.dataset.sys === '' ? null : parseFloat(f.dataset.sys);
+  var v = parseFloat(inp.value.replace(',', '.'));
+  if (!out.dataset.t) { out.dataset.t = out.innerHTML; }
+  if (isNaN(v) || v < 0) { out.innerHTML = out.dataset.t; out.className = 'iss-diff muted'; return; }
+  var d = Math.round((v - (sys || 0)) * 1000) / 1000, q = function (x) { return String(x).replace('.', ','); };
+  out.className = 'iss-diff';
+  out.innerHTML = sys === null ? 'Το είδος δεν έχει απόθεμα στο σύστημα· διόρθωση <b class="ok-t">+' + q(v) + '</b>'
+    : d === 0 ? '<b class="ok-t">Σωστό απόθεμα</b> · η απόκλιση κλείνει χωρίς παραστατικό'
+    : 'Σύστημα ' + q(sys) + ' → διόρθωση <b class="' + (d < 0 ? 'bad-t' : 'ok-t') + '">' + (d > 0 ? '+' : '') + q(d) + '</b> (' + (d < 0 ? 'μείωση' : 'αύξηση') + ' αποθέματος στο SoftOne)';
+});
