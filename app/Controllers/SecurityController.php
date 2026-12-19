@@ -208,7 +208,7 @@ final class SecurityController
         return [
             'module' => (string) input('module', ''), 'user' => (string) input('user', ''), 'terminal' => (string) input('terminal', ''),
             'level' => (string) input('level', ''), 'from' => (string) input('from', date('Y-m-d', strtotime('-7 days'))), 'to' => (string) input('to', date('Y-m-d')),
-            'q' => trim((string) input('q', '')), 'type' => (string) input('type', ''),
+            'q' => trim((string) input('q', '')), 'type' => (string) input('type', ''), 'routine' => (string) input('routine', ''),
         ];
     }
 
@@ -236,6 +236,10 @@ final class SecurityController
             $w[] = 'e.type = ?';
             $p[] = $f['type'];
         }
+        // Ρουτίνα (αυτόματος συγχρονισμός, προβολές σελίδων): κρυφή εκτός αν ζητηθεί ή φιλτράρεται ο τύπος
+        if ($f['routine'] !== '1' && $f['type'] === '') {
+            $w[] = "e.type NOT IN ('sync', 'page')";
+        }
         if ($f['q'] !== '') {
             $w[] = '(e.summary LIKE ? OR e.ref LIKE ? OR e.data LIKE ? OR e.ip LIKE ?)';
             array_push($p, ...array_fill(0, 4, '%' . $f['q'] . '%'));
@@ -253,13 +257,23 @@ final class SecurityController
         $total = (int) $db->value("SELECT COUNT(*) FROM events e WHERE e.tenant_id = {T} AND $w", $p);
         $rows = $db->all("SELECT e.*, u.name AS user_name, t.name AS terminal_name FROM events e LEFT JOIN users u ON u.tenant_id = {T} AND u.id = e.user_id
                           LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = e.terminal_id WHERE e.tenant_id = {T} AND $w ORDER BY e.id DESC LIMIT $per OFFSET " . (($page - 1) * $per), $p);
+        // Μετρήσεις στο ίδιο διάστημα και φίλτρα, χωρίς το φίλτρο module (για τα chips)
+        [$wm, $pm] = self::auditQuery(['module' => ''] + $f);
         $byModule = [];
-        foreach ($db->all("SELECT COALESCE(e.module, 'system') m, COUNT(*) n FROM events e WHERE e.tenant_id = {T} AND e.at >= ? GROUP BY m", [date('Y-m-d 00:00:00')]) as $r) {
+        foreach ($db->all("SELECT COALESCE(e.module, 'system') m, COUNT(*) n FROM events e WHERE e.tenant_id = {T} AND $wm GROUP BY COALESCE(e.module, 'system')", $pm) as $r) {
             $byModule[$r['m']] = (int) $r['n'];
         }
+        $days = $db->all("SELECT SUBSTR(e.at, 1, 10) AS d, COUNT(*) AS n, SUM(CASE WHEN e.level = 'security' THEN 1 ELSE 0 END) AS sec,
+                                  SUM(CASE WHEN e.level = 'warn' THEN 1 ELSE 0 END) AS warn
+                             FROM events e WHERE e.tenant_id = {T} AND $w GROUP BY SUBSTR(e.at, 1, 10) ORDER BY d", $p);
+        $sum = $db->one("SELECT SUM(CASE WHEN e.level = 'security' THEN 1 ELSE 0 END) AS sec, COUNT(DISTINCT e.user_id) AS people,
+                                 SUM(CASE WHEN e.type LIKE '%.change' OR e.type LIKE '%.update' OR e.type IN ('settings_save', 'role.create', 'role.delete', 'user.create', 'user.update') THEN 1 ELSE 0 END) AS changes
+                            FROM events e WHERE e.tenant_id = {T} AND $w", $p) ?? [];
+        [$wr, $pr] = self::auditQuery(['routine' => '1'] + $f);
+        $routine = $f['routine'] === '1' || $f['type'] !== '' ? 0 : (int) $db->value("SELECT COUNT(*) FROM events e WHERE e.tenant_id = {T} AND $wr AND e.type IN ('sync', 'page')", $pr);
         return view('security/audit', ['title' => 'Audit log', 'nav' => 'audit', 'rows' => $rows, 'f' => $f, 'total' => $total, 'page' => $page, 'per' => $per,
             'users' => $db->all('SELECT id, name FROM users WHERE tenant_id = {T} ORDER BY name'), 'terminals' => $db->all('SELECT id, name FROM terminals WHERE tenant_id = {T} ORDER BY name'),
-            'types' => $db->column('SELECT DISTINCT type FROM events WHERE tenant_id = {T} ORDER BY type'), 'byModule' => $byModule,
+            'types' => $db->column('SELECT DISTINCT type FROM events WHERE tenant_id = {T} ORDER BY type'), 'byModule' => $byModule, 'days' => $days, 'sum' => $sum, 'routine' => $routine,
             'security24' => (int) $db->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND level = 'security' AND type IN ('login.failed','access.denied','login.lockout','login.denied') AND at >= ?", [date('Y-m-d H:i:s', time() - 86400)])]);
     }
 
