@@ -16,7 +16,9 @@ final class StoreReport
     {
         $db = App::db();
         $main = Stores::main();
-        $codes = array_values(array_filter(Stores::seen(), static fn($c) => $c !== $main));
+        $mains = Stores::mains();
+        // Στήλες: οι ενημερωτικοί χώροι· με πολλούς χώρους κατανομής και καθένας από αυτούς χωριστά
+        $codes = array_values(array_filter(Stores::seen(), static fn($c) => count($mains) > 1 || !in_array($c, $mains, true)));
         $stores = [];
         foreach ($codes as $c) {
             $stores[$c] = Stores::label($c);
@@ -40,7 +42,9 @@ final class StoreReport
             $st = (array) (json_decode((string) $s['stores'], true) ?: []);
             foreach ($codes as $c) {
                 $per[$c] = (float) ($st[$c] ?? 0);
-                $other += max(0.0, $per[$c]);
+                if (!in_array($c, $mains, true)) {
+                    $other += max(0.0, $per[$c]);   // μόνο οι ενημερωτικοί: «υπάρχει αλλού»
+                }
             }
             $q = (float) $s['qty'];
             $need = max(0.0, (float) ($m['need'] ?? 0));
@@ -73,6 +77,6 @@ final class StoreReport
             $kpi['only'] += $q <= 0 && $other > 0 ? 1 : 0;
         }
         usort($rows, static fn($a, $b) => [$b['transfer'] > 0, $b['short'], $a['model'], $a['code'], $a['size_sort']] <=> [$a['transfer'] > 0, $a['short'], $b['model'], $b['code'], $b['size_sort']]);
-        return ['stores' => $stores, 'main' => $main, 'rows' => $rows, 'kpi' => $kpi];
+        return ['stores' => $stores, 'main' => $main, 'mains' => $mains, 'rows' => $rows, 'kpi' => $kpi];
     }
 }

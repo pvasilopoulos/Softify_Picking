@@ -3,14 +3,17 @@
 $IF = static fn(string $k) => \App\Services\ItemFields::show('stock', $k);
 $vr = static fn($i) => \App\Services\ItemFields::variant('stock', $i);
 $pc = static fn($a, $b) => $b > 0 ? round(100 * $a / $b, 1) : 0;
-$all = ['m' => [\App\Services\Stores::mainName(), $main, $kpi['main']]];
+$mains = $mains ?? [$main];
+$multi = count($mains) > 1;   // πολλοί χώροι κατανομής: στήλη ο καθένας + «m» = το άθροισμά τους
+$all = ['m' => [$multi ? 'Σύνολο κατανομής' : \App\Services\Stores::mainName(), $main, $kpi['main']]];
 foreach ($stores as $c => $label) {
     $all['s' . $c] = [$label, $c, $kpi['stores'][$c]];
 }
+$parts = $multi ? array_diff_key($all, ['m' => 1]) : $all;   // για μπάρα κατανομής / ποσοστά χωρίς διπλομέτρημα
 $tone = static function (string $k) use ($all): int {
     return array_search($k, array_keys($all), true) % 5;
 };
-$totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $all)));
+$totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $parts)));
 ?>
 <div class="topbar">
   <div><h1>Απόθεμα ανά χώρο</h1><div class="sub">Κάθε χώρος χωριστά, με τη ζήτηση των εκκρεμών παραγγελιών · από SoftOne, ενημέρωση <?= e(ago($lastSync)) ?></div></div>
@@ -27,7 +30,7 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $all)));
   <div class="sr-kpis">
     <?php foreach ($all as $k => [$label, $code, $s]): ?>
       <button type="button" class="sr-kpi card t<?= $tone($k) ?>" data-sr-store="<?= e($k) ?>" title="Μόνο είδη με απόθεμα σε αυτόν τον χώρο">
-        <span class="sr-kpi-h"><i></i><b><?= e($label) ?></b><small class="mono"><?= $k === 'm' ? 'Qty' . e($code) . ' · κατανομή' : 'Qty' . e($code) . ' · ενημερωτικό' ?></small></span>
+        <span class="sr-kpi-h"><i></i><b><?= e($label) ?></b><small class="mono"><?= $k === 'm' ? (($multi ? 'Qty ' : 'Qty') . e($code) . ' · κατανομή') : 'Qty' . e($code) . (in_array((string) $code, $mains, true) ? ' · κατανομή' : ' · ενημερωτικό') ?></small></span>
         <span class="sr-kpi-n num"><?= qty($s['qty']) ?><small>τεμ.</small></span>
         <span class="sr-kpi-f"><span class="num"><?= (int) $s['items'] ?></span> είδη με απόθεμα · <span class="num"><?= $pc($s['qty'], $totQ) ?>%</span> του συνόλου</span>
       </button>
@@ -43,9 +46,9 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $all)));
     <div class="sr-dist-h"><b>Κατανομή αποθέματος</b><span class="muted num"><?= qty($kpi['total']) ?> τεμ. σε <?= (int) $kpi['items'] ?> παραλλαγές</span><div class="grow"></div>
       <span class="muted">Ζήτηση εκκρεμών: <b class="num"><?= qty($kpi['need']) ?></b> τεμ. · έλλειψη αποθήκης <b class="num bad-t"><?= qty($kpi['short']) ?></b></span></div>
     <div class="sr-bar">
-      <?php foreach ($all as $k => [$label, $code, $s]): if ($s['qty'] <= 0) { continue; } ?><span class="t<?= $tone($k) ?>" style="flex:<?= $s['qty'] ?>" title="<?= e($label) ?>: <?= qty($s['qty']) ?> τεμ."></span><?php endforeach; ?>
+      <?php foreach ($parts as $k => [$label, $code, $s]): if ($s['qty'] <= 0) { continue; } ?><span class="t<?= $tone($k) ?>" style="flex:<?= $s['qty'] ?>" title="<?= e($label) ?>: <?= qty($s['qty']) ?> τεμ."></span><?php endforeach; ?>
     </div>
-    <div class="sr-leg"><?php foreach ($all as $k => [$label, $code, $s]): ?><span><i class="t<?= $tone($k) ?>"></i><?= e($label) ?> <b class="num"><?= qty($s['qty']) ?></b></span><?php endforeach; ?></div>
+    <div class="sr-leg"><?php foreach ($parts as $k => [$label, $code, $s]): ?><span><i class="t<?= $tone($k) ?>"></i><?= e($label) ?> <b class="num"><?= qty($s['qty']) ?></b></span><?php endforeach; ?></div>
   </div>
 
   <div class="card sr-card">
@@ -83,7 +86,7 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $all)));
           <td class="r num sr-q<?= $i['main'] <= 0 ? ($i['main'] < 0 ? ' neg' : ' z') : '' ?>"><?= qty($i['main']) ?></td>
           <?php foreach ($i['stores'] as $c => $q): ?><td class="r num sr-q<?= $q <= 0 ? ' z' : '' ?>"><?= qty($q) ?></td><?php endforeach; ?>
           <td class="r num"><b><?= qty($i['total']) ?></b>
-            <?php if ($i['total'] > 0): ?><span class="sr-mini"><?php foreach ($all as $k => $x): $v = $k === 'm' ? max(0, $i['main']) : ($i['stores'][substr($k, 1)] ?? 0); if ($v <= 0) { continue; } ?><span class="t<?= $tone($k) ?>" style="flex:<?= $v ?>"></span><?php endforeach; ?></span><?php endif; ?></td>
+            <?php if ($i['total'] > 0): ?><span class="sr-mini"><?php foreach ($parts as $k => $x): $v = $k === 'm' ? max(0, $i['main']) : ($i['stores'][substr($k, 1)] ?? 0); if ($v <= 0) { continue; } ?><span class="t<?= $tone($k) ?>" style="flex:<?= $v ?>"></span><?php endforeach; ?></span><?php endif; ?></td>
           <td class="r num"><?= $i['need'] > 0 ? '<b>' . qty($i['need']) . '</b><small class="muted">' . $i['orders'] . ' παρ.</small>' : '<span class="muted">—</span>' ?></td>
           <td class="r num"><?= $i['short'] > 0 ? '<b class="bad-t">−' . qty($i['short']) . '</b>' : ($i['need'] > 0 ? '<span class="ok-t">✓</span>' : '<span class="muted">—</span>') ?></td>
           <td><?php if ($i['transfer'] > 0): ?><span class="sr-move"><?= icon('truck', 13) ?> <b class="num"><?= qty($i['transfer']) ?></b> τεμ. από <?= e(implode(', ', array_map(static fn($c) => \App\Services\Stores::label((string) $c) . ' (' . qty($from[$c]) . ')', array_keys($from)))) ?></span>

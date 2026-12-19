@@ -890,9 +890,18 @@ try {
     \App\Core\Settings::set('app.stock_stores', ['2000' => 'Showroom', '4000' => 'Στυμφαλίας']);
     $chips = \App\Services\Stores::chips(json_decode((string) $stZ, true));
     check('Απόθεμα από Qty1000 (ή παλιό Ypol1000)· Qty2000 / Qty4000 μόνο ενημερωτικά, με ονόματα χώρων',
-        $z[0]['STOCK'] == 50.0 && $z[0]['STORES'] === ['2000' => 3.0, '4000' => 0.0] && !isset($z[1]['STORES']) && $z[1]['STOCK'] == 2.0
-        && json_decode((string) $stZ, true) === ['2000' => 3, '4000' => 0] && str_contains($chips, 'Showroom') && !str_contains($chips, 'Στυμφαλίας')
+        $z[0]['STOCK'] == 50.0 && $z[0]['STORES'] === ['1000' => 50.0, '2000' => 3.0, '4000' => 0.0] && $z[1]['STOCK'] == 2.0
+        && json_decode((string) $stZ, true) == ['1000' => 50, '2000' => 3, '4000' => 0] && str_contains($chips, 'Showroom') && !str_contains($chips, 'Στυμφαλίας')
         && str_contains(\App\Services\Stores::chips(json_decode((string) $stZ, true), true), 'Στυμφαλίας') && \App\Services\Stores::label('7000') === 'Χώρος 7000', (string) $stZ);
+    // Πολλοί χώροι κατανομής: το απόθεμα είναι το άθροισμά τους, οι υπόλοιποι μένουν ενημερωτικοί
+    \App\Core\Settings::set('app.stock_main', '1000,2000');
+    $pm = \App\Services\Stores::parse(['Qty1000' => 5, 'Qty2000' => '3', 'Qty4000' => 7, 'Ypol3000' => 9]);
+    $pm1 = \App\Services\Stores::parse(['Ypol1000' => 4]);
+    check('Χώροι αποθήκης: πολλαπλή επιλογή χώρων κατανομής (άθροισμα) με τίτλους',
+        $pm[0] === 8.0 && $pm[1] === ['1000' => 5.0, '2000' => 3.0, '4000' => 7.0] && $pm1[0] === 4.0
+        && \App\Services\Stores::mainName() === 'Αποθήκη 1000 + Showroom' && !str_contains(\App\Services\Stores::chips($pm[1]), 'Showroom')
+        && str_contains(\App\Services\Stores::chips($pm[1]), 'Στυμφαλίας'), json_encode($pm, JSON_UNESCAPED_UNICODE) . ' ' . \App\Services\Stores::mainName());
+    \App\Core\Settings::set('app.stock_main', '1000');
     \App\Core\Settings::set('app.stock_stores', []);
     \App\Core\Settings::set('app.stock_stores', ['2000' => 'Showroom', '4000' => 'Στυμφαλίας']);
     $rep = \App\Services\StoreReport::build();

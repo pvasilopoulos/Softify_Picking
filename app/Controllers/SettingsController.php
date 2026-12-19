@@ -303,16 +303,24 @@ final class SettingsController
         Settings::set('app.pick_multi', (bool) input('pick_multi'));
         Settings::set('app.stock_hold', (bool) input('stock_hold'));
         if (isset($_POST['stock_main'])) {
-            $main = preg_replace('/\D/', '', (string) input('stock_main', '1000')) ?: '1000';
+            // Χώροι κατανομής: ένας ή περισσότεροι (το απόθεμά τους αθροίζεται)
+            $mains = [];
+            foreach ((array) $_POST['stock_main'] as $m) {
+                $m = mb_substr(preg_replace('/\D/', '', (string) $m), 0, 8);
+                if ($m !== '' && !in_array($m, $mains, true)) {
+                    $mains[] = $m;
+                }
+            }
+            // Τίτλοι όλων των χώρων (και των χώρων κατανομής)
             $names = [];
-            foreach ((array) ($_POST['stock_stores'] ?? []) as $code => $name) {
+            foreach ((array) ($_POST['stock_names'] ?? $_POST['stock_stores'] ?? []) as $code => $name) {
                 $code = preg_replace('/\D/', '', (string) $code);
-                if ($code !== '' && $code !== $main) {
+                if ($code !== '') {
                     $names[$code] = mb_substr(trim((string) $name), 0, 40);
                 }
             }
-            Settings::set('app.stock_main', mb_substr($main, 0, 8));
-            Settings::set('app.stock_main_name', mb_substr(trim((string) input('stock_main_name', '')), 0, 40));
+            Settings::set('app.stock_main', implode(',', $mains ?: ['1000']));
+            Settings::set('app.stock_main_name', null);
             Settings::set('app.stock_stores', $names);
         }
         if (isset($_POST['short_policy'])) {

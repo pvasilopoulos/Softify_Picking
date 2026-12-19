@@ -7,34 +7,58 @@ use App\Core\App;
 
 /**
  * Απόθεμα ανά χώρο (αποθήκη) από το SoftOne: πεδία Qty<κωδικός χώρου> στις γραμμές της υπηρεσίας παραγγελιών (π.χ. Qty1000, Qty2000).
- * Ο κύριος χώρος (προεπιλογή 1000) είναι το απόθεμα της εφαρμογής: κατανομή, εκτέλεση, ελλείψεις.
+ * Οι χώροι «κατανομής» (ένας ή περισσότεροι, προεπιλογή 1000) αθροίζονται στο απόθεμα της εφαρμογής: κατανομή, εκτέλεση, ελλείψεις.
  * Οι υπόλοιποι είναι μόνο ενημερωτικοί (π.χ. Showroom, κατάστημα) και δεν μπαίνουν σε κανέναν υπολογισμό.
+ * Στη βάση (stock.stores) κρατιέται το απόθεμα κάθε χώρου χωριστά.
  */
 final class Stores
 {
-    /** Κωδικός του κύριου χώρου (το απόθεμα της εφαρμογής). */
+    /** @return list<string> κωδικοί των χώρων κατανομής (αθροίζονται στο απόθεμα της εφαρμογής) */
+    public static function mains(): array
+    {
+        $raw = App::config('app.stock_main', '1000');
+        $list = is_array($raw) ? $raw : explode(',', (string) $raw);
+        $out = [];
+        foreach ($list as $c) {
+            $c = preg_replace('/\D/', '', (string) $c);
+            if ($c !== '' && !in_array($c, $out, true)) {
+                $out[] = $c;
+            }
+        }
+        return $out ?: ['1000'];
+    }
+
+    public static function isMain(string $code): bool
+    {
+        return in_array($code, self::mains(), true);
+    }
+
+    /** Κωδικοί κατανομής για εμφάνιση, π.χ. «1000 + 3000». */
     public static function main(): string
     {
-        $m = preg_replace('/\D/', '', (string) App::config('app.stock_main', '1000'));
-        return $m !== '' ? $m : '1000';
+        return implode(' + ', self::mains());
     }
 
-    /** Τίτλος του κύριου χώρου (Ρυθμίσεις → Χώροι αποθήκης). */
+    /** Τίτλος του αποθέματος κατανομής: οι τίτλοι των χώρων του, π.χ. «Αποθήκη» ή «Αποθήκη + Κέντρο». */
     public static function mainName(): string
     {
-        $n = trim((string) App::config('app.stock_main_name', ''));
-        return $n !== '' ? $n : 'Αποθήκη';
+        return implode(' + ', array_map([self::class, 'label'], self::mains()));
     }
 
-    /** @return array<string,string> κωδικός χώρου => όνομα (μόνο οι ενημερωτικοί) */
+    /** @return array<string,string> κωδικός χώρου => τίτλος (όλοι οι χώροι) */
     public static function names(): array
     {
         $out = [];
         foreach ((array) (App::config('app.stock_stores') ?? []) as $code => $name) {
             $code = preg_replace('/\D/', '', (string) $code);
-            if ($code !== '' && $code !== self::main()) {
+            if ($code !== '') {
                 $out[$code] = trim((string) $name);
             }
+        }
+        // Παλιά ρύθμιση: τίτλος του (ενός) κύριου χώρου
+        $first = self::mains()[0];
+        if (($out[$first] ?? '') === '' && ($legacy = trim((string) App::config('app.stock_main_name', ''))) !== '') {
+            $out[$first] = $legacy;
         }
         return $out;
     }
@@ -42,44 +66,56 @@ final class Stores
     public static function label(string $code): string
     {
         $n = self::names()[$code] ?? '';
-        return $n !== '' ? $n : 'Χώρος ' . $code;
+        return $n !== '' ? $n : (self::isMain($code) ? 'Αποθήκη' . (count(self::mains()) > 1 ? ' ' . $code : '') : 'Χώρος ' . $code);
     }
 
     /**
-     * Από μια γραμμή του SoftOne: [απόθεμα κύριου χώρου ή null, [κωδικός => ποσότητα] των υπόλοιπων].
-     * Κύριος: Qty<main> (ή το παλιό Ypol<main>)· υπόλοιποι: κάθε άλλο Qty<αριθμός>.
+     * Από μια γραμμή του SoftOne: [απόθεμα κατανομής ή null, [κωδικός => ποσότητα] όλων των χώρων].
+     * Απόθεμα κατανομής = άθροισμα των Qty<χώρος κατανομής> (ή του παλιού Ypol<χώρος> όπου λείπει το Qty).
      * @return array{0:?float, 1:array<string,float>}
      */
     public static function parse(array $d): array
     {
-        $main = self::main();
-        $stock = null;
-        $others = [];
+        $mains = self::mains();
+        $qty = $ypol = [];
         foreach ($d as $k => $v) {
             if (!is_string($k) || !preg_match('/^(qty|ypol)(\d{2,})$/i', $k, $m) || !is_numeric($v)) {
                 continue;
             }
-            if ($m[2] === $main) {
-                if (strtolower($m[1]) === 'qty' || $stock === null) {
-                    $stock = (float) $v;
-                }
-            } elseif (strtolower($m[1]) === 'qty') {
-                $others[$m[2]] = (float) $v;
+            if (strtolower($m[1]) === 'qty') {
+                $qty[$m[2]] = (float) $v;
+            } else {
+                $ypol[$m[2]] = (float) $v;
             }
         }
-        ksort($others, SORT_NATURAL);
-        return [$stock, $others];
+        $stock = null;
+        foreach ($mains as $c) {
+            $v = $qty[$c] ?? $ypol[$c] ?? null;
+            if ($v !== null) {
+                $stock = ($stock ?? 0.0) + $v;
+                $qty[$c] = $v;
+            }
+        }
+        ksort($qty, SORT_NATURAL);
+        return [$stock, array_combine(array_map('strval', array_keys($qty)), array_values($qty)) ?: []];
     }
 
-    /** @return array<int, array<string,float>> mtrl => χώροι, για τα είδη που ζητήθηκαν */
-    public static function byMtrl(array $mtrls): array
+    /** @return array<int, array<string,float>> mtrl => χώροι (μόνο οι ενημερωτικοί, εκτός αν $all) */
+    public static function byMtrl(array $mtrls, bool $all = false): array
     {
         $mtrls = array_values(array_unique(array_filter(array_map('intval', $mtrls))));
+        $mains = self::mains();
         $out = [];
         foreach (array_chunk($mtrls, 500) as $ids) {
             foreach (App::db()->all('SELECT mtrl, stores FROM stock WHERE tenant_id = {T} AND stores IS NOT NULL AND mtrl IN (' . \App\Core\Db::in($ids) . ')', $ids) as $r) {
                 $s = json_decode((string) $r['stores'], true);
-                if (is_array($s) && $s) {
+                if (!is_array($s)) {
+                    continue;
+                }
+                if (!$all) {
+                    $s = array_diff_key($s, array_flip($mains));
+                }
+                if ($s) {
                     $out[(int) $r['mtrl']] = $s;
                 }
             }
@@ -95,7 +131,7 @@ final class Stores
         }
         $h = '';
         foreach ($stores as $code => $q) {
-            if (!$all && (float) $q <= 0) {
+            if (self::isMain((string) $code) || (!$all && (float) $q <= 0)) {
                 continue;
             }
             $h .= '<span class="st-chip' . ((float) $q > 0 ? '' : ' zero') . '" title="Ενημερωτικό απόθεμα χώρου ' . e((string) $code) . ' — δεν μετρά στην κατανομή">'
@@ -104,7 +140,7 @@ final class Stores
         return $h !== '' ? '<span class="st-chips">' . $h . '</span>' : '';
     }
 
-    /** Χώροι που έχουν εμφανιστεί στο απόθεμα (για τις ρυθμίσεις). @return list<string> */
+    /** Όλοι οι γνωστοί χώροι: κατανομής πρώτα, μετά όσοι έχουν έρθει από το SoftOne ή έχουν τίτλο. @return list<string> */
     public static function seen(): array
     {
         $codes = [];
@@ -113,8 +149,8 @@ final class Stores
                 $codes[(string) $c] = true;
             }
         }
-        $codes = array_keys($codes + array_fill_keys(array_keys(self::names()), true));
+        $codes = array_map('strval', array_keys($codes + array_fill_keys(array_keys(self::names()), true)));
         sort($codes, SORT_NATURAL);
-        return array_map('strval', $codes);
+        return array_values(array_unique(array_merge(self::mains(), $codes)));
     }
 }

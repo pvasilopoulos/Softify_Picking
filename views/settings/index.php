@@ -294,25 +294,23 @@ $navWarn = array_filter([
       <div class="sim-out" data-rule-out hidden></div>
     </div>
   </section>
-  <?php $stMain = \App\Services\Stores::main(); $stNames = \App\Services\Stores::names(); $stCodes = \App\Services\Stores::seen(); ?>
+  <?php $stMains = \App\Services\Stores::mains(); $stNames = \App\Services\Stores::names(); $stCodes = \App\Services\Stores::seen(); ?>
   <section class="card" id="stores" data-stores>
     <div class="card-h"><?= icon('database') ?> Χώροι αποθήκης</div>
-    <div class="st-set">
-      <div class="st-main">
-      <label class="f"><span>Τίτλος κύριου χώρου</span><input class="input" name="stock_main_name" value="<?= e(\App\Services\Stores::mainName()) ?>" placeholder="Αποθήκη" maxlength="40"></label>
-      <label class="f"><span>Κύριος χώρος (απόθεμα εφαρμογής)</span><span class="unit-in"><em>Qty</em><input class="input mono" name="stock_main" value="<?= e($stMain) ?>" inputmode="numeric" placeholder="1000"></span>
-        <small class="f-sub">Το πεδίο <code>Qty<?= e($stMain) ?></code> στα DETAILS της υπηρεσίας παραγγελιών είναι το απόθεμα για κατανομή, εκτέλεση και ελλείψεις (δεκτό και το παλιό <code>Ypol<?= e($stMain) ?></code>).</small></label>
+    <div class="st-box">
+      <p class="f-hint st-intro">Κάθε πεδίο <code>Qty&lt;κωδικός&gt;</code> στα DETAILS της υπηρεσίας παραγγελιών είναι ένας χώρος. Τσεκάρετε όσους χώρους μετρούν στην <b>κατανομή</b>: το άθροισμά τους είναι το απόθεμα για κατανομή, εκτέλεση και ελλείψεις (δεκτό και το παλιό <code>Ypol&lt;κωδικός&gt;</code>)· οι υπόλοιποι εμφανίζονται ενημερωτικά δίπλα στο απόθεμα — στις παραγγελίες, στο picking, στις ελλείψεις και στην αναφορά «Απόθεμα ανά χώρο».</p>
+      <div class="st-head"><span>Πεδίο</span><span>Τίτλος</span><span>Μετρά στην κατανομή</span></div>
+      <div data-st-rows>
+        <?php foreach ($stCodes as $sc): $isMain = in_array($sc, $stMains, true); ?>
+          <div class="st-row<?= $isMain ? ' main' : '' ?>" data-st-row="<?= e($sc) ?>">
+            <span class="mono st-code">Qty<?= e($sc) ?></span>
+            <input class="input sm" name="stock_names[<?= e($sc) ?>]" value="<?= e($stNames[$sc] ?? '') ?>" placeholder="<?= e(\App\Services\Stores::label($sc)) ?>" maxlength="40" aria-label="Τίτλος χώρου <?= e($sc) ?>">
+            <label class="st-role"><input type="checkbox" name="stock_main[]" value="<?= e($sc) ?>" <?= $isMain ? 'checked' : '' ?> data-st-main><span class="st-role-on">Κατανομή</span><span class="st-role-off">Ενημερωτικός</span></label>
+          </div>
+        <?php endforeach; ?>
       </div>
-      <div class="st-list">
-        <div class="st-list-h"><b>Ενημερωτικοί χώροι · τίτλοι</b><small class="muted">Κάθε άλλο <code>Qty&lt;κωδικός&gt;</code> εμφανίζεται δίπλα στο απόθεμα στις παραγγελίες, στην ανάλυση και στις ελλείψεις — δεν μετρά πουθενά.</small></div>
-        <div data-st-rows>
-          <?php foreach ($stCodes as $sc): if ($sc === $stMain) { continue; } ?>
-            <div class="st-row"><span class="mono st-code">Qty<?= e($sc) ?></span><input class="input sm" name="stock_stores[<?= e($sc) ?>]" value="<?= e($stNames[$sc] ?? '') ?>" placeholder="Όνομα, π.χ. Showroom" aria-label="Όνομα χώρου <?= e($sc) ?>"></div>
-          <?php endforeach; ?>
-        </div>
-        <?php if (!$stCodes): ?><div class="muted st-none" data-st-none>Δεν έχουν έρθει ακόμη άλλοι χώροι από το SoftOne· θα εμφανιστούν μετά τον επόμενο συγχρονισμό.</div><?php endif; ?>
-        <div class="st-add"><input class="input sm mono" data-st-code inputmode="numeric" placeholder="κωδικός, π.χ. 2000" aria-label="Κωδικός νέου χώρου"><button type="button" class="btn sm" data-st-add><?= icon('plus', 14) ?> Χώρος</button></div>
-      </div>
+      <div class="st-add"><input class="input sm mono" data-st-code inputmode="numeric" placeholder="κωδικός, π.χ. 3000" aria-label="Κωδικός νέου χώρου"><button type="button" class="btn sm" data-st-add><?= icon('plus', 14) ?> Χώρος</button>
+        <small class="muted">Οι χώροι που στέλνει το SoftOne προστίθενται μόνοι τους στον επόμενο συγχρονισμό.</small></div>
     </div>
   </section>
   <section class="card">
@@ -998,11 +996,18 @@ $navWarn = array_filter([
   var box = document.querySelector('[data-stores]'); if (!box) { return; }
   box.querySelector('[data-st-add]').addEventListener('click', function () {
     var inp = box.querySelector('[data-st-code]'), c = inp.value.replace(/\D/g, '');
-    if (!c || box.querySelector('[name="stock_stores[' + c + ']"]')) { inp.focus(); return; }
-    var row = document.createElement('div'); row.className = 'st-row';
-    row.innerHTML = '<span class="mono st-code">Qty' + c + '</span><input class="input sm" name="stock_stores[' + c + ']" placeholder="Όνομα, π.χ. Showroom">';
-    box.querySelector('[data-st-rows]').appendChild(row); var none = box.querySelector('[data-st-none]'); if (none) { none.remove(); }
+    if (!c || box.querySelector('[data-st-row="' + c + '"]')) { inp.focus(); return; }
+    var row = document.createElement('div'); row.className = 'st-row'; row.dataset.stRow = c;
+    row.innerHTML = '<span class="mono st-code">Qty' + c + '</span><input class="input sm" name="stock_names[' + c + ']" placeholder="Τίτλος, π.χ. Showroom" maxlength="40">' +
+      '<label class="st-role"><input type="checkbox" name="stock_main[]" value="' + c + '" data-st-main><span class="st-role-on">Κατανομή</span><span class="st-role-off">Ενημερωτικός</span></label>';
+    box.querySelector('[data-st-rows]').appendChild(row);
     inp.value = ''; row.querySelector('input').focus(); row.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  box.addEventListener('change', function (e) {
+    if (!e.target.matches('[data-st-main]')) { return; }
+    var on = box.querySelectorAll('[data-st-main]:checked');
+    if (!on.length) { e.target.checked = true; if (window.toast) { toast('Τουλάχιστον ένας χώρος πρέπει να μετρά στην κατανομή.', 'warn'); } }
+    e.target.closest('[data-st-row]').classList.toggle('main', e.target.checked);
   });
 })();
 // Συντομεύσεις: καταγραφή πλήκτρου, επαναφορά, έλεγχος διπλοεγγραφών (μετά το app.js, που ορίζει το KB)
