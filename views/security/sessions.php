@@ -78,6 +78,12 @@ $dayLabel = static function (string $at) use ($now): string {
       <?php if ($tc['stale']): ?><button type="button" class="btn sm" data-ss-show="stale">Δείτε τα</button><?php endif; ?></div>
   <?php endif; ?>
 
+  <nav class="ss-nav" aria-label="Ενότητες">
+    <a href="#ss-live" class="on"><span class="dot ok"></span>Συνδεδεμένοι τώρα <i><?= count($active) ?></i></a>
+    <a href="#ss-terms"><?= icon('monitor', 14) ?>Τερματικά <i><?= count($terminals) ?></i></a>
+    <a href="#ss-hist"><?= icon('clock', 14) ?>Αποσυνδέσεις <i><?= count($recent) ?></i></a>
+  </nav>
+
   <!-- Συνδεδεμένοι τώρα -->
   <section class="card ss-sec" id="ss-live">
     <div class="card-h"><span class="h-ic"><?= icon('user', 16) ?></span><div class="h-t"><b>Συνδεδεμένοι τώρα</b><small>Η σελίδα ανανεώνεται μόνη της κάθε 15″</small></div>
@@ -126,39 +132,38 @@ $dayLabel = static function (string $at) use ($now): string {
       <label class="s1-q"><?= icon('search', 14) ?><input type="search" placeholder="Όνομα, IP, browser, χρήστης…" data-t-q><kbd>/</kbd></label>
     </div>
     <div class="tbl-wrap"><table class="tbl ss-tt">
-      <thead><tr><th>Τερματικό</th><th class="hide-m">Σταθμός</th><th class="hide-m">Συσκευή</th><th>Τελευταία χρήση</th><th class="hide-m r">Συνδέσεις 30 ημ.</th><th>Κατάσταση</th><th></th></tr></thead>
+      <thead><tr><th>Τερματικό</th><th>Σταθμός εργασίας</th><th>Τελευταία χρήση</th><th class="hide-m r">Συνδέσεις 30 ημ.</th><th>Κατάσταση</th><th></th></tr></thead>
       <tbody>
       <?php foreach ($terminals as $t):
           $mine = (int) $t['id'] === (int) $myTerminal; $g = $tGroup($t); $mob = $isMobile($t['user_agent']); $fid = 'tf' . (int) $t['id']; ?>
         <tr class="ss-t st-<?= $g ?>" data-g="<?= $g ?>" data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['ip'] . ' ' . $t['hostname'] . ' ' . Sessions::agent($t['user_agent']) . ' ' . $t['user_name'] . ' ' . $t['ws_name'])) ?>">
-          <td>
+          <td class="c-name">
             <form method="post" action="/terminals/<?= (int) $t['id'] ?>" id="<?= $fid ?>" class="ss-tf"><?= csrf_field() ?><input type="hidden" name="action" value="save"></form>
             <div class="ss-tn">
               <span class="ss-dev <?= $g ?>" title="<?= $mob ? 'Κινητό / PDA' : 'Υπολογιστής' ?>"><?= icon($mob ? 'scan' : 'monitor', 16) ?></span>
               <div class="ss-tn-b">
                 <input class="ss-name" form="<?= $fid ?>" name="name" value="<?= e((string) $t['name']) ?>" maxlength="80" aria-label="Όνομα τερματικού" title="Κάντε κλικ για μετονομασία">
-                <small><?= $mine ? '<span class="ss-mine">Αυτό το τερματικό</span> · ' : '' ?><?= $t['hostname'] ? '<span class="mono">' . e($t['hostname']) . '</span> · ' : '' ?>από <?= e(dt($t['first_seen'], 'd/m/Y')) ?></small>
+                <small><?= $mine ? '<span class="ss-mine">Αυτό το τερματικό</span> · ' : '' ?><?= e(Sessions::agent($t['user_agent'])) ?> · <span class="mono"><?= e((string) $t['ip']) ?></span><?= $t['hostname'] ? ' · <span class="mono">' . e($t['hostname']) . '</span>' : '' ?> · από <?= e(dt($t['first_seen'], 'd/m/Y')) ?></small>
               </div>
               <button class="btn primary sm ss-save" form="<?= $fid ?>" title="Αποθήκευση (Enter)"><?= icon('check', 14) ?><span class="hide-m">Αποθήκευση</span></button>
             </div>
           </td>
-          <td class="hide-m"><select class="select sm ss-ws" form="<?= $fid ?>" name="workstation_id" aria-label="Σταθμός εργασίας"><option value="">— κανένας —</option><?php foreach ($workstations as $w): ?><option value="<?= (int) $w['id'] ?>" <?= (int) $t['workstation_id'] === (int) $w['id'] ? 'selected' : '' ?>><?= e($w['name']) ?></option><?php endforeach; ?></select></td>
-          <td class="hide-m"><span><?= e(Sessions::agent($t['user_agent'])) ?></span><br><small class="muted mono"><?= e((string) $t['ip']) ?></small></td>
-          <td><span title="<?= e(dt($t['last_seen'], 'd/m/Y H:i')) ?>"><?= e(ago($t['last_seen'])) ?></span><?= $t['user_name'] ? '<br><small class="muted">' . e($t['user_name']) . '</small>' : '' ?></td>
-          <td class="hide-m r num"><?= (int) $t['uses30'] ?: '<span class="muted">—</span>' ?></td>
-          <td><?= match ($g) {
+          <td class="c-ws"><select class="select sm ss-ws" form="<?= $fid ?>" name="workstation_id" aria-label="Σταθμός εργασίας"><option value="">— κανένας —</option><?php foreach ($workstations as $w): ?><option value="<?= (int) $w['id'] ?>" <?= (int) $t['workstation_id'] === (int) $w['id'] ? 'selected' : '' ?>><?= e($w['name']) ?></option><?php endforeach; ?></select></td>
+          <td class="c-last"><span title="<?= e(dt($t['last_seen'], 'd/m/Y H:i')) ?>"><?= e(ago($t['last_seen'])) ?></span><?= $t['user_name'] ? '<small class="muted ss-lu">' . e($t['user_name']) . '</small>' : '' ?></td>
+          <td class="r num c-uses"><span class="us-mlbl">συνδέσεις 30 ημ. </span><?= (int) $t['uses30'] ?: '<span class="muted">—</span>' ?></td>
+          <td class="c-st"><?= match ($g) {
               'blocked' => '<span class="badge bad">Αποκλεισμένο</span>', 'on' => '<span class="badge ok">Σε χρήση</span>',
               'stale' => '<span class="badge warn">Ανενεργό 30+ ημ.</span>', default => '<span class="badge">Αδρανές</span>' } ?></td>
           <td class="r ss-act"><?php if ($mine): ?><span class="muted ss-lockn" title="Δεν αφαιρείται το τερματικό από το οποίο είστε συνδεδεμένοι"><?= icon('lock', 14) ?></span><?php else: ?>
             <form method="post" action="/terminals/<?= (int) $t['id'] ?>" <?= $t['status'] === 'blocked' ? '' : 'data-confirm="Αποκλεισμός του τερματικού «' . e((string) $t['name']) . '»;' . ($t['online'] ? ' Όσοι είναι συνδεδεμένοι από αυτό θα αποσυνδεθούν.' : '') . '"' ?>><?= csrf_field() ?>
               <input type="hidden" name="action" value="<?= $t['status'] === 'blocked' ? 'unblock' : 'block' ?>">
-              <button class="btn sm"><?= $t['status'] === 'blocked' ? icon('undo', 14) . ' Ενεργοποίηση' : icon('x', 14) . ' Αποκλεισμός' ?></button></form>
+              <button class="btn sm" title="<?= $t['status'] === 'blocked' ? 'Ενεργοποίηση τερματικού' : 'Αποκλεισμός τερματικού' ?>"><?= $t['status'] === 'blocked' ? icon('undo', 14) . '<span class="ss-bl">Ενεργοποίηση</span>' : icon('x', 14) . '<span class="ss-bl">Αποκλεισμός</span>' ?></button></form>
             <form method="post" action="/terminals/<?= (int) $t['id'] ?>" data-confirm="Αφαίρεση του τερματικού «<?= e((string) $t['name']) ?>»; Ελευθερώνεται μία θέση της άδειας· αν ξανασυνδεθεί θα πιάσει νέα θέση."><?= csrf_field() ?>
               <input type="hidden" name="action" value="delete"><button class="btn ghost sm ss-del" title="Αφαίρεση τερματικού"><?= icon('trash', 14) ?></button></form>
           <?php endif; ?></td>
         </tr>
       <?php endforeach; ?>
-      <tr class="us-empty" hidden><td colspan="7"><div class="empty-s"><?= icon('search', 22) ?><b>Κανένα τερματικό</b><span>Δεν βρέθηκε τερματικό με αυτά τα κριτήρια.</span><button type="button" class="btn sm" data-t-reset>Καθαρισμός φίλτρων</button></div></td></tr>
+      <tr class="us-empty" hidden><td colspan="6"><div class="empty-s"><?= icon('search', 22) ?><b>Κανένα τερματικό</b><span>Δεν βρέθηκε τερματικό με αυτά τα κριτήρια.</span><button type="button" class="btn sm" data-t-reset>Καθαρισμός φίλτρων</button></div></td></tr>
       </tbody>
     </table></div>
   </section>
@@ -178,16 +183,17 @@ $dayLabel = static function (string $at) use ($now): string {
           <button type="button" data-f="forced" class="<?= $rc['forced'] ? 'b' : '' ?>">Αναγκαστικές <i><?= $rc['forced'] ?></i></button>
           <button type="button" data-f="other">Άλλο τερματικό <i><?= $rc['other'] ?></i></button>
         </div>
+        <label class="s1-q"><?= icon('search', 14) ?><input type="search" placeholder="Χρήστης, τερματικό, IP…" data-h-q></label>
       </div>
       <div class="ss-hist">
       <?php $lastDay = null; foreach ($recent as $s):
           $d = $dayLabel((string) $s['ended_at']); $sec = max(0, strtotime((string) $s['ended_at']) - strtotime((string) $s['started_at'])); $rg = $reasonGroup($s['end_reason']);
           if ($d !== $lastDay): $lastDay = $d; ?><div class="ss-day" data-day><?= e($d) ?></div><?php endif; ?>
-        <div class="ss-h" data-g="<?= $rg ?>">
+        <div class="ss-h" data-g="<?= $rg ?>" data-q="<?= e(mb_strtolower($s['user_name'] . ' ' . $s['username'] . ' ' . ($s['terminal_name'] ?? '') . ' ' . $s['ip'] . ' ' . Sessions::endReasonText($s['end_reason']))) ?>">
           <span class="ss-h-t mono"><?= e(dt($s['started_at'], 'H:i')) ?>–<?= e(dt($s['ended_at'], 'H:i')) ?></span>
           <span class="avatar us-av sm" style="--h:<?= $hue((string) $s['username']) ?>"><?= e(mb_strtoupper(mb_substr((string) $s['user_name'], 0, 1))) ?></span>
           <span class="ss-h-who"><b><?= e($s['user_name']) ?></b><small><?= e($s['terminal_name'] ?? '—') ?><span class="hide-m"> · <span class="mono"><?= e((string) $s['ip']) ?></span></span> · <?= $s['mode'] === 'pin' ? 'PIN' : 'κωδικός' ?></small></span>
-          <span class="ss-h-d" title="Διάρκεια συνεδρίας"><?= $dur($sec) ?></span>
+          <span class="ss-h-d" title="Διάρκεια συνεδρίας"><?= icon('clock', 12) ?><?= $dur($sec) ?></span>
           <span class="badge <?= $reasonTone($s['end_reason']) ?>"><?= e(Sessions::endReasonText($s['end_reason'])) ?><?= $s['by_name'] && $s['end_reason'] !== 'logout' ? ' · ' . e($s['by_name']) : '' ?></span>
         </div>
       <?php endforeach; ?>
@@ -235,20 +241,33 @@ $dayLabel = static function (string $at) use ($now): string {
   document.querySelectorAll('[data-ss-show]').forEach(function (b) { b.addEventListener('click', function () { setT(b.dataset.ssShow); document.getElementById('ss-terms').scrollIntoView({ behavior: 'smooth' }); }); });
 
   // Φίλτρα ιστορικού (κρύβονται και οι ημερομηνίες χωρίς γραμμές)
-  var hf = document.querySelector('[data-h-filter]');
+  var hf = document.querySelector('[data-h-filter]'), hq = document.querySelector('[data-h-q]'), hg = 'all';
+  function applyH() {
+    var q = (hq.value || '').trim().toLowerCase(), n = 0, day = null, dayN = 0;
+    document.querySelectorAll('.ss-hist > *').forEach(function (el) {
+      if (el.hasAttribute('data-day')) { if (day) { day.hidden = !dayN; } day = el; dayN = 0; return; }
+      if (!el.classList.contains('ss-h')) { return; }
+      var ok = (hg === 'all' || el.dataset.g === hg) && (!q || el.dataset.q.indexOf(q) >= 0); el.hidden = !ok; if (ok) { n++; dayN++; }
+    });
+    if (day) { day.hidden = !dayN; }
+    document.querySelector('[data-h-empty]').hidden = n > 0;
+  }
   if (hf) {
     hf.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) { return; }
-      var g = b.dataset.f, n = 0, day = null, dayN = 0;
-      hf.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
-      document.querySelectorAll('.ss-hist > *').forEach(function (el) {
-        if (el.hasAttribute('data-day')) { if (day) { day.hidden = !dayN; } day = el; dayN = 0; return; }
-        if (!el.classList.contains('ss-h')) { return; }
-        var ok = g === 'all' || el.dataset.g === g; el.hidden = !ok; if (ok) { n++; dayN++; }
-      });
-      if (day) { day.hidden = !dayN; }
-      document.querySelector('[data-h-empty]').hidden = n > 0;
+      hg = b.dataset.f; hf.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); applyH();
     });
+    hq.addEventListener('input', applyH);
+  }
+
+  // Πλοήγηση ενοτήτων: ενεργή ενότητα κατά την κύλιση
+  var tbar = document.querySelector('.topbar');
+  function topH() { if (tbar && getComputedStyle(tbar).position === 'sticky') { document.documentElement.style.setProperty('--top-h', tbar.offsetHeight + 'px'); } }
+  topH(); window.addEventListener('resize', topH);
+  var navA = Array.prototype.slice.call(document.querySelectorAll('.ss-nav a'));
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting) { navA.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + en.target.id); }); } }); }, { rootMargin: '-35% 0px -55% 0px' });
+    navA.forEach(function (a) { var t = document.querySelector(a.getAttribute('href')); if (t) { io.observe(t); } });
   }
 
   // Πληκτρολόγιο: / για αναζήτηση
@@ -256,6 +275,7 @@ $dayLabel = static function (string $at) use ($now): string {
     var t = e.target, typing = !!(t.matches && t.matches('input, select, textarea'));
     if (e.key === '/' && !typing) { e.preventDefault(); tq.focus(); }
     else if (e.key === 'Escape' && t === tq) { tq.value = ''; applyT(); tq.blur(); }
+    else if (e.key === 'Escape' && hq && t === hq) { hq.value = ''; applyH(); hq.blur(); }
   });
 
   // Ζωντανή ενημέρωση: «τελευταία κίνηση» και μπάρα αδράνειας χωρίς ανανέωση· ανανέωση μόνο όταν αλλάξουν οι συνδεδεμένοι

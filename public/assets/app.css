@@ -3161,3 +3161,54 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
   .uf-p.ov-moot td:nth-child(3)::after{display:block;margin:3px 0 0}
   .uf-ptools .s1-q{flex:1 1 100%}
 }
+
+/* ---- Συνδέσεις: πλοήγηση ενοτήτων, τερματικά, ιστορικό ---- */
+.ss-nav{position:sticky;top:var(--top-h,0px);z-index:5;display:flex;gap:6px;margin:16px 0 0;padding:6px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(8px);overflow-x:auto;scrollbar-width:none}
+.ss-nav a{display:inline-flex;align-items:center;gap:7px;flex:none;padding:7px 12px;border-radius:9px;font-size:13px;font-weight:600;color:var(--text-2);text-decoration:none;transition:background .15s,color .15s}
+.ss-nav a:hover{background:var(--surface-2);color:var(--text)}
+.ss-nav a.on{background:var(--brand-soft);color:var(--brand-ink)}
+.ss-nav a i{font-style:normal;font-size:11px;font-weight:700;padding:1px 7px;border-radius:20px;background:var(--surface-2);color:var(--text-2)}
+.ss-nav a.on i{background:var(--surface);color:var(--brand-ink)}
+.ss-nav .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.ss-tt .c-name{width:46%}
+.ss-tn{min-width:0}
+.ss-tn-b small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss-tt .c-last{white-space:nowrap}
+.ss-lu{display:block}
+.ss-tt .c-ws .ss-ws{min-width:150px;max-width:210px}
+.ss-tt tbody tr.ss-t:hover td{background:color-mix(in srgb,var(--brand-soft) 35%,transparent)}
+.ss-act .btn+form .btn,.ss-act form+form{margin-left:4px}
+#ss-hist .us-tools .s1-q{flex:1 1 200px;min-width:0;width:auto;max-width:320px;margin-left:auto}
+#ss-hist .us-tools .s1-q input{min-width:0;width:100%}
+.ss-h{display:grid;grid-template-columns:92px 28px minmax(0,1fr) 74px minmax(0,auto);gap:12px}
+.ss-h[hidden]{display:none}
+.ss-h-d{display:inline-flex;align-items:center;justify-content:flex-end;gap:4px}
+.ss-h-d svg{color:var(--muted)}
+.ss-h .badge{justify-self:end;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.ss-day{position:sticky;top:calc(var(--top-h,0px) + 58px);z-index:1;background:var(--surface)}
+@media (max-width:760px){
+  .ss-nav{margin-top:12px}
+  .ss-nav a{padding:6px 10px;font-size:12.5px}
+  .ss-tt thead{display:none}
+  .ss-tt,.ss-tt tbody{display:block}
+  .ss-tt tr.ss-t{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "ws ws" "last st" "uses act";gap:8px 10px;padding:12px 14px;border-bottom:1px solid var(--line-2)}
+  .ss-tt tr.ss-t[hidden]{display:none}
+  .ss-tt tr.ss-t td{display:block;padding:0!important;border:0!important;width:auto}
+  .ss-tt .c-name{grid-area:name}.ss-tt .c-ws{grid-area:ws}.ss-tt .c-last{grid-area:last;white-space:normal;font-size:12.5px}
+  .ss-tt .c-st{grid-area:st;text-align:right}.ss-tt .c-uses{grid-area:uses;text-align:left;font-size:12.5px;align-self:center}.ss-tt .ss-act{grid-area:act;text-align:right}
+  .ss-tt .c-ws .ss-ws{max-width:none;width:100%}
+  .ss-tt .us-mlbl{display:inline}
+  .ss-tn-b small{white-space:normal}
+  .ss-t.st-stale{box-shadow:inset 3px 0 0 var(--warn)}.ss-t.st-stale>td:first-child{box-shadow:none}
+  .ss-t.dirty{background:color-mix(in srgb,var(--brand-soft) 55%,transparent)}
+  #ss-hist .us-tools .s1-f{width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  #ss-hist .us-tools .s1-f button{flex:none}
+  #ss-hist .us-tools .s1-q{max-width:none;flex-basis:100%}
+  #ss-terms .us-tools .s1-f{width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  #ss-terms .us-tools .s1-f button{flex:none}
+  #ss-terms .us-tools .s1-q{flex:1 1 100%;width:auto;min-width:0}
+  .ss-hist{padding:4px 10px 12px}
+  .ss-h{grid-template-columns:28px minmax(0,1fr) auto;grid-template-areas:"av who d" "av t b";gap:3px 10px;padding:9px 6px}
+  .ss-h>.avatar{grid-area:av;align-self:start;margin-top:2px}.ss-h-who{grid-area:who}.ss-h-d{grid-area:d}
+  .ss-h-t{grid-area:t;font-size:11px}.ss-h .badge{grid-area:b;max-width:190px;font-size:10.5px}
+}
