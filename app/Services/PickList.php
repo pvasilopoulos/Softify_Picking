@@ -40,7 +40,7 @@ final class PickList
     public static function defaults(): array
     {
         return [
-            'title' => 'Picking list', 'group' => 'model', 'sort' => 'bin',
+            'title' => 'Picking list', 'group' => 'bin', 'sort' => 'bin',
             'columns' => array_keys(array_filter(self::COLUMNS, static fn($c) => $c[1])),
             'tote_columns' => array_keys(array_filter(self::TOTE_COLUMNS, static fn($c) => $c[1])),
             'show_company' => true, 'show_meta' => true, 'group_totals' => true, 'totes_table' => true,
@@ -131,8 +131,20 @@ final class PickList
             };
             $groups[$key][] = $st;
         }
-        if ($group === 'model' || $group === 'category') {
+        if ($group === 'category') {
             ksort($groups, SORT_NATURAL | SORT_FLAG_CASE);
+        } elseif ($group === 'model') {
+            // Ομάδες είδους με τη σειρά της διαδρομής (πρώτη θέση της ομάδας) όταν η σειρά είναι «θέση»· αλλιώς αλφαβητικά
+            if ($sort === 'bin') {
+                $first = [];
+                foreach ($groups as $k => $g) {
+                    usort($g, $cmp);
+                    $first[$k] = $g[0]['bin'] ?? null;
+                }
+                uksort($groups, static fn($a, $b) => self::binCmp($first[$a], $first[$b]) ?: strnatcasecmp((string) $a, (string) $b));
+            } else {
+                ksort($groups, SORT_NATURAL | SORT_FLAG_CASE);
+            }
         }
         foreach ($groups as &$g) {
             // Μέσα στο μοντέλο: χρώμα → μέγεθος, εκτός αν ζητήθηκε άλλη σειρά
