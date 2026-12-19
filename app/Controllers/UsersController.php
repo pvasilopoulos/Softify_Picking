@@ -22,14 +22,51 @@ final class UsersController
                FROM users u WHERE u.tenant_id = {T} ORDER BY u.active DESC, u.name",
             [date('Y-m-d 00:00:00')],
         );
-        return view('users/index', ['title' => 'Χρήστες', 'nav' => 'users', 'users' => $users, 'license' => License::info()]);
+        // Εκτελέσεις ανά χρήστη και ημέρα, τελευταίες 14 ημέρες
+        $days = [];
+        for ($i = 13; $i >= 0; $i--) {
+            $days[] = date('Y-m-d', strtotime("-$i days"));
+        }
+        $act = [];
+        foreach (App::db()->all(
+            "SELECT user_id, SUBSTR(at, 1, 10) AS d, COUNT(*) AS n FROM events
+              WHERE tenant_id = {T} AND type = 'execute' AND user_id IS NOT NULL AND at >= ?
+              GROUP BY user_id, SUBSTR(at, 1, 10)",
+            [$days[0] . ' 00:00:00'],
+        ) as $r) {
+            $act[(int) $r['user_id']][(string) $r['d']] = (int) $r['n'];
+        }
+        return view('users/index', ['title' => 'Χρήστες', 'nav' => 'users', 'users' => $users, 'license' => License::info(),
+            'act' => $act, 'days' => $days, 'roles' => Auth::roles()]);
     }
 
     public function form(?string $id = null): string
     {
         $u = $id !== null ? (App::db()->one('SELECT * FROM users WHERE tenant_id = {T} AND id = ?', [(int) $id]) ?? abort(404)) : null;
         $sessions = $u ? App::db()->all('SELECT s.*, t.name AS terminal_name FROM user_sessions s LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id WHERE s.tenant_id = {T} AND s.user_id = ? ORDER BY s.id DESC LIMIT 8', [$u['id']]) : [];
-        return view('users/form', ['title' => $u ? $u['name'] : 'Νέος χρήστης', 'nav' => 'users', 'u' => $u, 'sessions' => $sessions,
+        $stats = ['today' => 0, 'd7' => 0, 'd30' => 0, 'picks30' => 0, 'online' => 0, 'last_at' => null];
+        $recent = [];
+        if ($u) {
+            $db = App::db();
+            $r = $db->one(
+                "SELECT SUM(CASE WHEN type = 'execute' AND at >= ? THEN 1 ELSE 0 END) AS today,
+                        SUM(CASE WHEN type = 'execute' AND at >= ? THEN 1 ELSE 0 END) AS d7,
+                        SUM(CASE WHEN type = 'execute' THEN 1 ELSE 0 END) AS d30,
+                        SUM(CASE WHEN type = 'pick_finish' THEN 1 ELSE 0 END) AS picks30,
+                        MAX(at) AS last_at
+                   FROM events WHERE tenant_id = {T} AND user_id = ? AND at >= ?",
+                [date('Y-m-d 00:00:00'), date('Y-m-d 00:00:00', strtotime('-6 days')), $u['id'], date('Y-m-d 00:00:00', strtotime('-29 days'))],
+            ) ?? [];
+            foreach (['today', 'd7', 'd30', 'picks30'] as $k) {
+                $stats[$k] = (int) ($r[$k] ?? 0);
+            }
+            $stats['last_at'] = $r['last_at'] ?? null;
+            $stats['online'] = count(array_filter($sessions, static fn($s) => $s['ended_at'] === null));
+            if (can('audit.view')) {
+                $recent = $db->all("SELECT at, type, ref, summary, level FROM events WHERE tenant_id = {T} AND user_id = ? AND type NOT IN ('page', 'sync') ORDER BY id DESC LIMIT 8", [$u['id']]);
+            }
+        }
+        return view('users/form', ['title' => $u ? $u['name'] : 'Νέος χρήστης', 'nav' => 'users', 'u' => $u, 'sessions' => $sessions, 'stats' => $stats, 'recent' => $recent,
             'overrides' => $u ? (array) json_decode((string) ($u['perms'] ?? ''), true) : []]);
     }
 
