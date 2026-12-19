@@ -85,7 +85,7 @@ final class StockController
     public function stores(): string
     {
         $r = \App\Services\StoreReport::build();
-        return view('stock/stores', ['title' => 'Απόθεμα ανά χώρο', 'nav' => 'stock', 'lastSync' => Settings::meta('last_sync')] + $r);
+        return view('stock/stores', ['title' => 'Απόθεμα ανά χώρο', 'nav' => 'stores', 'lastSync' => Settings::meta('last_sync')] + $r);
     }
 
     public function storesExport(): never

@@ -17,6 +17,7 @@ $items = [
         ['execute', '/execute', 'play', 'Εκτέλεση', can('execute.run'), $nBatches],
         ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
         ['stock', '/stock', 'box', 'Απόθεμα', can('orders.view'), null],
+        ['stores', '/stock/stores', 'database', 'Απόθεμα ανά χώρο', can('orders.view'), null],
     ]],
     ['Σύστημα', [
         ['soft1', '/soft1', 'link', 'SoftOne', can('soft1.monitor'), $problems ?: null],
