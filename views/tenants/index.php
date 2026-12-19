@@ -3,6 +3,18 @@
 $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
 $nActive = count(array_filter($tenants, static fn($t) => (int) $t['active']));
 $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed']));
+$nOnline = array_sum(array_map(static fn($t) => (int) $t['online'], $tenants));
+// Κατάσταση άδειας ανά εταιρεία: ok / soon (≤30 ημ. ή χάρη) / none
+$licG = static function (array $L): string {
+    if (!$L['licensed']) {
+        return 'none';
+    }
+    return $L['grace'] || ($L['days_left'] !== null && $L['days_left'] <= 30) ? 'soon' : 'ok';
+};
+$nSoon = count(array_filter($tenants, static fn($t) => $licG($t['license']) === 'soon'));
+$nNone = count(array_filter($tenants, static fn($t) => $licG($t['license']) === 'none'));
+$codes = array_map(static fn($t) => mb_strtolower((string) $t['code']), $tenants);
+$tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'users'], 'roles' => ['Ρόλοι', 'shield'], 'pw' => ['Κωδικός & PIN', 'lock'], 'brand' => ['Εμφάνιση', 'eye'], 'license' => ['Άδεια', 'key']];
 ?>
 <div class="topbar">
   <div>
@@ -10,7 +22,8 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
     <div class="sub">Multi-tenant · κάθε εταιρεία έχει δικά της δεδομένα, χρήστες, SoftOne, μεταφορείς και άδεια</div>
   </div>
   <div class="grow"></div>
-  <a class="btn primary" href="#new"><?= icon('plus', 16) ?> Νέα εταιρεία</a>
+  <?php if (count($tenants) > 1): ?><a class="btn" href="#access"><?= icon('link', 16) ?><span class="hide-m">Πρόσβαση σε πολλές</span></a><?php endif; ?>
+  <a class="btn primary" href="#new" data-tn-new><?= icon('plus', 16) ?> Νέα εταιρεία</a>
 </div>
 
 <div class="content">
@@ -18,22 +31,37 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
 
   <div class="kpis kpis-ic">
     <div class="kpi"><span class="kpi-ic"><?= icon('users', 18) ?></span><div><small>Εταιρείες</small><b class="num"><?= count($tenants) ?></b></div></div>
-    <div class="kpi ok"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Ενεργές</small><b class="num"><?= $nActive ?></b></div></div>
-    <div class="kpi"><span class="kpi-ic"><?= icon('key', 18) ?></span><div><small>Με άδεια</small><b class="num"><?= $nLic ?></b></div></div>
+    <div class="kpi ok"><span class="kpi-ic"><?= icon('monitor', 18) ?></span><div><small>Συνδεδεμένοι τώρα</small><b class="num"><?= $nOnline ?></b><small class="tn-kpi-sub">σε <?= $nActive ?> ενεργές εταιρείες</small></div></div>
+    <a class="kpi <?= $nSoon || $nNone ? 'warn' : '' ?>" href="#" data-tn-go="<?= $nSoon ? 'soon' : 'none' ?>"><span class="kpi-ic"><?= icon('key', 18) ?></span><div><small>Με άδεια</small><b class="num"><?= $nLic ?><span class="us-of"> / <?= count($tenants) ?></span></b><small class="tn-kpi-sub"><?= $nSoon ? $nSoon . ' λήγ' . ($nSoon === 1 ? 'ει' : 'ουν') . ' σύντομα · ' : '' ?><?= $nNone ?> χωρίς άδεια</small></div></a>
     <div class="kpi <?= $issuer['unlocked'] ? 'ok' : 'warn' ?>"><span class="kpi-ic"><?= icon('lock', 18) ?></span><div><small>Έκδοση αδειών<?= $issuer['unlocked'] ? ' · ' . (int) $issuer['minutes'] . '′' : '' ?> · <a href="/license#issuer">ρυθμίσεις</a></small><b class="kpi-txt"><?= $issuer['available'] ? ($issuer['unlocked'] ? 'Ξεκλείδωτη' : 'Κλειδωμένη') : 'Ανενεργή' ?></b></div></div>
   </div>
 
+  <?php if (count($tenants) > 1): ?>
+  <div class="tn-tools">
+    <div class="s1-f" data-tn-filter>
+      <button type="button" data-f="all" class="on">Όλες <i><?= count($tenants) ?></i></button>
+      <button type="button" data-f="on">Ενεργές <i><?= $nActive ?></i></button>
+      <button type="button" data-f="off">Ανενεργές <i><?= count($tenants) - $nActive ?></i></button>
+      <button type="button" data-f="soon" class="<?= $nSoon ? 'b' : '' ?>">Λήγουν σύντομα <i><?= $nSoon ?></i></button>
+      <button type="button" data-f="none">Χωρίς άδεια <i><?= $nNone ?></i></button>
+    </div>
+    <label class="s1-q"><?= icon('search', 14) ?><input type="search" placeholder="Επωνυμία, κωδικός, SoftOne, Install ID…" data-tn-q><kbd>/</kbd></label>
+  </div>
+  <?php endif; ?>
   <div class="tenants">
     <?php foreach ($tenants as $t): $L = $t['license']; $id = (int) $t['id']; ?>
-      <section class="card tenant <?= (int) $t['active'] ? '' : 'off' ?>" id="t<?= $id ?>">
+      <?php $lg = $licG($L); ?>
+      <section class="card tenant <?= (int) $t['active'] ? '' : 'off' ?>" id="t<?= $id ?>" data-tn="<?= $id ?>" data-active="<?= (int) $t['active'] ?>" data-lic="<?= $lg ?>"
+        data-q="<?= e(mb_strtolower($t['name'] . ' ' . $t['code'] . ' ' . $t['note'] . ' ' . $t['soft1'] . ' ' . $t['install_id'] . ' ' . ($L['customer'] ?? ''))) ?>">
         <div class="tn-head">
           <span class="cav" style="--h:<?= crc32((string) $t['code']) % 360 ?>"><?= e(mb_strtoupper(mb_substr((string) $t['name'], 0, 1))) ?></span>
           <div class="tn-t">
             <b><?= e($t['name']) ?></b>
-            <small>κωδικός εταιρείας <span class="mono chip-code"><?= e($t['code']) ?></span><?php if ((int) $t['is_super']): ?> · <span class="badge brand">super admin</span><?php endif; ?><?php if (!(int) $t['active']): ?> · <span class="badge bad">ανενεργή</span><?php endif; ?></small>
+            <small>κωδικός εταιρείας <span class="mono chip-code"><?= e($t['code']) ?></span><?php if ((int) $t['is_super']): ?> · <span class="badge brand">super admin</span><?php endif; ?><?php if (!(int) $t['active']): ?> · <span class="badge bad">ανενεργή</span><?php endif; ?><?= $id === \App\Core\Tenant::id() ? ' · <span class="badge ok">είστε εδώ</span>' : '' ?></small>
           </div>
           <div class="grow"></div>
-          <button type="button" class="btn sm primary" data-tn-edit="<?= $id ?>"><?= icon('settings', 14) ?> Επεξεργασία</button>
+          <?php if ((int) $t['online']): ?><span class="tn-live hide-m"><span class="dot"></span><?= (int) $t['online'] ?> online</span><?php endif; ?>
+          <button type="button" class="btn sm primary" data-tn-edit="<?= $id ?>" aria-expanded="false"><?= icon('settings', 14) ?> <span data-tn-edit-l>Επεξεργασία</span></button>
           <?php if (!(int) $t['is_super']): ?>
             <form method="post" action="/tenants/<?= $id ?>" class="inline" onsubmit="return confirm(<?= e(json_encode((int) $t['active'] ? 'Απενεργοποίηση της εταιρείας; Οι χρήστες της θα αποσυνδεθούν.' : 'Ενεργοποίηση της εταιρείας;')) ?>)">
               <?= csrf_field() ?><input type="hidden" name="toggle" value="<?= (int) $t['active'] ? 0 : 1 ?>">
@@ -43,13 +71,13 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
         </div>
 
         <div class="tn-stats">
-          <div><small>Χρήστες</small><b class="num"><?= (int) $t['n_users'] ?></b><span class="muted"><?= (int) $t['online'] ?> online</span></div>
-          <div><small>Εκκρεμείς</small><b class="num"><?= (int) $t['n_open'] ?></b><span class="muted">συγχρ. <?= e($t['last_sync'] ? ago($t['last_sync']) : '—') ?></span></div>
-          <div><small>SoftOne</small><b class="tn-s1"><?= $t['soft1'] !== '' ? e(parse_url($t['soft1'], PHP_URL_HOST) ?: $t['soft1']) : 'δοκιμαστικά' ?></b><span class="muted"><?= $t['soft1'] !== '' ? 'live' : 'demo' ?></span></div>
-          <div><small>Άδεια</small>
-            <?php if ($L['licensed']): ?><b><?= (int) $L['users'] ?> χρ. · <?= (int) $L['terminals'] ?> τερμ.</b><span class="<?= $L['grace'] ? 'warn-t' : 'muted' ?>"><?= $L['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($L['expires']))) : 'χωρίς λήξη' ?></span>
+          <button type="button" data-tn-open="users"><small><?= icon('users', 12) ?> Χρήστες</small><b class="num"><?= (int) $t['n_users'] ?></b><span class="muted"><?= (int) $t['online'] ?> συνδεδεμένοι τώρα</span></button>
+          <div><small><?= icon('orders', 12) ?> Εκκρεμείς</small><b class="num"><?= number_format((int) $t['n_open'], 0, ',', '.') ?></b><span class="muted">συγχρονισμός <?= e($t['last_sync'] ? ago($t['last_sync']) : 'ποτέ') ?></span></div>
+          <div><small><?= icon('link', 12) ?> SoftOne</small><b class="tn-s1"><?= $t['soft1'] !== '' ? e(parse_url($t['soft1'], PHP_URL_HOST) ?: $t['soft1']) : 'δοκιμαστικά' ?></b><span class="tn-mode <?= $t['soft1'] !== '' ? 'live' : '' ?>"><?= $t['soft1'] !== '' ? '● live' : '○ demo' ?></span></div>
+          <button type="button" data-tn-open="license" data-lg="<?= $lg ?>"><small><?= icon('key', 12) ?> Άδεια</small>
+            <?php if ($L['licensed']): ?><b><?= (int) $L['users'] ?> χρ. · <?= (int) $L['terminals'] ?> τερμ.</b><span class="<?= $lg === 'soon' ? 'warn-t' : 'muted' ?>"><?= $L['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($L['expires']))) . ($L['days_left'] !== null && $L['days_left'] <= 30 ? ($L['days_left'] >= 0 ? ' · σε ' . $L['days_left'] . ' ημ.' : ' · έληξε') : '') : 'χωρίς λήξη' ?></span>
             <?php else: ?><b class="bad-t">Χωρίς άδεια</b><span class="muted"><?= e($L['error'] ?? 'όρια δοκιμής') ?></span><?php endif; ?>
-          </div>
+          </button>
         </div>
 
         <?php if (($issued['id'] ?? 0) === $id): ?>
@@ -58,10 +86,12 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
             <button type="button" class="btn sm" data-copy="#tkey<?= $id ?>"><?= icon('check', 14) ?> Αντιγραφή</button></div>
         <?php endif; ?>
 
-        <details class="tn-more" id="tn-edit-<?= $id ?>">
-          <summary><?= icon('chevron', 14) ?> Επεξεργασία: στοιχεία, εμφάνιση &amp; άδεια</summary>
+        <div class="tn-ed" id="tn-edit-<?= $id ?>" hidden>
+          <nav class="tn-tabs" role="tablist">
+            <?php foreach ($tabs as $tk => [$tl, $ti]): ?><button type="button" role="tab" data-tab="<?= $tk ?>" class="<?= $tk === 'info' ? 'on' : '' ?>"><?= icon($ti, 14) ?><?= $tl ?></button><?php endforeach; ?>
+          </nav>
           <div class="tn-grid">
-            <form method="post" action="/tenants/<?= $id ?>" class="tn-form">
+            <form method="post" action="/tenants/<?= $id ?>" class="tn-form" data-panel="info">
               <?= csrf_field() ?>
               <h4>Στοιχεία</h4>
               <label class="f"><span>Επωνυμία</span><input class="input" name="name" required maxlength="150" value="<?= e($t['name']) ?>"></label>
@@ -73,7 +103,7 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση</button></div>
             </form>
 
-            <div class="tn-form tn-wide tn-users">
+            <div class="tn-form tn-wide tn-users" data-panel="users" hidden>
               <?php $tu = \App\Services\Tenants::users($id); $troles = \App\Services\Tenants::roles($id); ?>
               <h4>Χρήστες εταιρείας <span class="muted" style="font-weight:500"><?= count($tu) ?></span></h4>
               <div class="tn-ulist">
@@ -91,6 +121,7 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
                     <?php if ((int) $x['must_change']): ?><span class="badge warn" title="Θα αλλάξει στοιχεία στην επόμενη σύνδεση">αλλαγή κωδικού</span><?php endif; ?>
                     <div class="grow"></div>
                     <?php if ($isMe): ?><span class="muted sm-t">εσείς</span><?php else: ?>
+                    <button type="button" class="btn sm ghost" data-tn-pw="<?= (int) $x['id'] ?>" title="Νέος κωδικός ή PIN"><?= icon('lock', 13) ?><span class="hide-m"> Κωδικός</span></button>
                     <form method="post" action="/tenants/<?= $id ?>/users/<?= (int) $x['id'] ?>/active" class="inline" <?= $on ? 'onsubmit="return confirm(' . e(json_encode('Απενεργοποίηση του χρήστη ' . $x['username'] . '; Θα αποσυνδεθεί αμέσως.')) . ')"' : '' ?>>
                       <?= csrf_field() ?><input type="hidden" name="active" value="<?= $on ? 0 : 1 ?>">
                       <button class="btn sm <?= $on ? 'danger-o' : '' ?>"><?= icon($on ? 'x' : 'check', 13) ?> <?= $on ? 'Απενεργοποίηση' : 'Ενεργοποίηση' ?></button>
@@ -101,7 +132,7 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               </div>
             </div>
 
-            <div class="tn-form tn-wide">
+            <div class="tn-form tn-wide" data-panel="roles" hidden>
               <h4>Ρόλοι &amp; δικαιώματα</h4>
               <div class="tn-roles">
                 <?php foreach ($troles as $rc => [$rl, $rp, $rs, $rn]): ?>
@@ -115,11 +146,11 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               </div>
             </div>
 
-            <form method="post" action="/tenants/<?= $id ?>/password" class="tn-form" autocomplete="off">
+            <form method="post" action="/tenants/<?= $id ?>/password" class="tn-form tn-wide tn-narrow" autocomplete="off" data-panel="pw" hidden>
               <?= csrf_field() ?>
               <h4>Κωδικός &amp; PIN χρήστη</h4>
               
-              <label class="f"><span>Χρήστης</span><select class="input" name="user_id" required>
+              <label class="f"><span>Χρήστης</span><select class="input" name="user_id" required data-tn-pwuser>
                 <?php foreach ($tu as $x): ?><option value="<?= (int) $x['id'] ?>"><?= e($x['username'] . ' · ' . $x['name'] . ($x['role'] === 'admin' ? ' (διαχειριστής)' : '') . ((int) $x['active'] ? '' : ' · ανενεργός')) ?></option><?php endforeach; ?>
               </select></label>
               <div class="fgrid2">
@@ -134,16 +165,17 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               <div class="save-row"><button type="button" class="btn ghost sm" data-gen-secret="[data-pw-new]"><?= icon('key', 14) ?> Πρόταση κωδικού</button><div class="grow"></div><button class="btn"><?= icon('lock', 15) ?> Αποθήκευση</button></div>
             </form>
 
-            <form method="post" action="/tenants/<?= $id ?>/brand" class="tn-form tn-wide" enctype="multipart/form-data">
+            <form method="post" action="/tenants/<?= $id ?>/brand" class="tn-form tn-wide" enctype="multipart/form-data" data-panel="brand" hidden>
               <?= csrf_field() ?>
               <h4>Εμφάνιση εφαρμογής</h4>
               <?= partial('partials/brand_form', \App\Core\Tenant::as($id, static fn() => ['bv' => \App\Core\Brand::values(), 'logoSrc' => \App\Core\Brand::logoFile() ? '/tenants/' . $id . '/logo?v=' . substr(basename((string) \App\Core\Brand::logoFile()), 5, 8) : null, 'soft1Sub' => \App\Core\App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα'])) ?>
               <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση εμφάνισης</button></div>
             </form>
 
-            <form method="post" action="/tenants/<?= $id ?>/license" class="tn-form">
+            <form method="post" action="/tenants/<?= $id ?>/license" class="tn-form tn-wide tn-narrow" data-panel="license" hidden>
               <?= csrf_field() ?>
               <h4>Έκδοση άδειας</h4>
+              <div class="tn-curlic <?= $lg ?>"><?= icon($lg === 'ok' ? 'shield' : 'alert', 15) ?><span>Τρέχουσα: <?= $L['licensed'] ? '<b>' . (int) $L['users'] . ' χρήστες · ' . (int) $L['terminals'] . ' τερματικά</b> · ' . ($L['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($L['expires']))) : 'χωρίς λήξη') : '<b>χωρίς άδεια</b> · ' . e($L['error'] ?? 'ισχύουν τα όρια δοκιμής') ?></span></div>
               <?php if (!$issuer['unlocked']): ?>
                 <div class="note"><?= icon('lock', 15) ?> <?= $issuer['available'] ? 'Ξεκλειδώστε την έκδοση αδειών στη σελίδα <a href="/license#issuer">Άδεια χρήσης</a>.' : 'Ενεργοποιήστε πρώτα την έκδοση αδειών στη σελίδα <a href="/license#issuer">Άδεια χρήσης</a>.' ?></div>
               <?php else: ?>
@@ -151,7 +183,8 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
                   <label class="f"><span>Ταυτόχρονοι χρήστες</span><input class="input" type="number" name="users" min="1" max="999" required value="<?= (int) ($L['licensed'] ? $L['users'] : 5) ?>"></label>
                   <label class="f"><span>Τερματικά</span><input class="input" type="number" name="terminals" min="1" max="999" required value="<?= (int) ($L['licensed'] ? $L['terminals'] : 6) ?>"></label>
                   <label class="f"><span>Λογαριασμοί (0 = ∞)</span><input class="input" type="number" name="named" min="0" max="9999" value="<?= (int) ($L['licensed'] ? $L['named'] : 0) ?>"></label>
-                  <label class="f"><span>Λήξη (κενό = χωρίς)</span><input class="input" type="date" name="expires" value="<?= e((string) ($L['expires'] ?? date('Y-m-d', strtotime('+1 year')))) ?>"></label>
+                  <label class="f"><span>Λήξη (κενό = χωρίς)</span><input class="input" type="date" name="expires" value="<?= e((string) ($L['expires'] && strtotime((string) $L['expires']) > time() ? date('Y-m-d', strtotime($L['expires'] . ' +1 year')) : date('Y-m-d', strtotime('+1 year')))) ?>" data-tn-exp>
+                    <small class="lic-pre"><?php foreach (['' => 'χωρίς', '+1 month' => '1 μήνας', '+1 year' => '1 έτος', '+2 years' => '2 έτη'] as $k => $l): ?><button type="button" data-v="<?= $k === '' ? '' : date('Y-m-d', strtotime($k)) ?>"><?= $l ?></button><?php endforeach; ?></small></label>
                 </div>
                 <label class="f"><span>Σημείωση</span><input class="input" name="note" maxlength="150" placeholder="π.χ. τιμολόγιο 123"></label>
                 <div class="muted sm-t">Δεσμεύεται στο Install ID της εταιρείας και εγκαθίσταται αμέσως.</div>
@@ -159,9 +192,10 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
               <?php endif; ?>
             </form>
           </div>
-        </details>
+        </div>
       </section>
     <?php endforeach; ?>
+    <div class="empty-s card" data-tn-empty hidden><?= icon('search', 22) ?><b>Καμία εταιρεία</b><span>Δεν βρέθηκε εταιρεία με αυτά τα κριτήρια.</span><button type="button" class="btn sm" data-tn-reset>Καθαρισμός φίλτρων</button></div>
   </div>
 
   <section class="card" id="access">
@@ -234,14 +268,105 @@ $nLic = count(array_filter($tenants, static fn($t) => $t['license']['licensed'])
     <form method="post" action="/tenants" class="card-b" autocomplete="off">
       <?= csrf_field() ?>
       <div class="fgrid">
-        <label class="f"><span>Επωνυμία</span><input class="input" name="name" required maxlength="150" value="<?= $v('name') ?>" placeholder="π.χ. Fashion Shop ΑΕ"></label>
-        <label class="f"><span>Κωδικός εταιρείας</span><input class="input mono" name="code" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,29}" value="<?= $v('code') ?>" placeholder="π.χ. fashionshop"><small class="muted">Τον γράφουν οι χρήστες στη σύνδεση.</small></label>
+        <label class="f"><span>Επωνυμία</span><input class="input" name="name" required maxlength="150" value="<?= $v('name') ?>" placeholder="π.χ. Fashion Shop ΑΕ" data-nt-name></label>
+        <label class="f"><span>Κωδικός εταιρείας</span><input class="input mono" name="code" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,29}" value="<?= $v('code') ?>" placeholder="π.χ. fashionshop" data-nt-code><small class="muted" data-nt-hint>Τον γράφουν οι χρήστες στη σύνδεση.</small></label>
         <label class="f"><span>Όνομα χρήστη διαχειριστή</span><input class="input" name="admin_user" required value="<?= $v('admin_user', 'admin') ?>" autocomplete="off"></label>
         <label class="f"><span>Ονοματεπώνυμο διαχειριστή</span><input class="input" name="admin_name" value="<?= $v('admin_name') ?>"></label>
-        <label class="f"><span>Αρχικός κωδικός διαχειριστή</span><input class="input" type="password" name="admin_password" required minlength="8" autocomplete="new-password"><small class="muted">Θα ζητηθεί αλλαγή στην πρώτη σύνδεση.</small></label>
+        <label class="f"><span>Αρχικός κωδικός διαχειριστή</span><input class="input" type="password" name="admin_password" required minlength="8" autocomplete="new-password" data-nt-pw><small class="muted">Θα ζητηθεί αλλαγή στην πρώτη σύνδεση.</small></label>
         <label class="f"><span>Σημείωση</span><input class="input" name="note" maxlength="255" value="<?= $v('note') ?>"></label>
       </div>
-      <div class="save-row"><button class="btn primary"><?= icon('plus', 16) ?> Δημιουργία εταιρείας</button></div>
+      <div class="save-row"><button type="button" class="btn ghost sm" data-gen-secret="[data-nt-pw]"><?= icon('key', 14) ?> Πρόταση κωδικού</button><div class="grow"></div><button class="btn primary" data-nt-go><?= icon('plus', 16) ?> Δημιουργία εταιρείας</button></div>
     </form>
   </section>
 </div>
+<script>
+(function () {
+  var KEY = 'tn-tab';
+  function ed(id) { return document.getElementById('tn-edit-' + id); }
+  function tab(id, name) {
+    var d = ed(id); if (!d) { return; }
+    if (!d.querySelector('[data-panel="' + name + '"]')) { name = 'info'; }
+    d.querySelectorAll('.tn-tabs [data-tab]').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'); });
+    d.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+  }
+  function open(id, name, scroll) {
+    var d = ed(id), card = document.getElementById('t' + id); if (!d) { return; }
+    d.hidden = false; card.classList.add('editing');
+    var b = card.querySelector('[data-tn-edit]'); b.setAttribute('aria-expanded', 'true'); b.querySelector('[data-tn-edit-l]').textContent = 'Κλείσιμο';
+    tab(id, name || 'info');
+    if (scroll) { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  }
+  function close(id) {
+    var d = ed(id), card = document.getElementById('t' + id); if (!d) { return; }
+    d.hidden = true; card.classList.remove('editing');
+    var b = card.querySelector('[data-tn-edit]'); b.setAttribute('aria-expanded', 'false'); b.querySelector('[data-tn-edit-l]').textContent = 'Επεξεργασία';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tn-edit]');
+    if (b) { var id = b.dataset.tnEdit; if (ed(id).hidden) { open(id, 'info', true); } else { close(id); } return; }
+    var o = e.target.closest('[data-tn-open]');
+    if (o) { open(o.closest('[data-tn]').dataset.tn, o.dataset.tnOpen, true); return; }
+    var t = e.target.closest('.tn-tabs [data-tab]');
+    if (t) { tab(t.closest('[data-tn]').dataset.tn, t.dataset.tab); return; }
+    var p = e.target.closest('[data-tn-pw]');
+    if (p) { var id2 = p.closest('[data-tn]').dataset.tn; tab(id2, 'pw'); var s = ed(id2).querySelector('[data-tn-pwuser]'); s.value = p.dataset.tnPw; var pw = ed(id2).querySelector('[data-pw-new]'); if (pw) { pw.focus(); } return; }
+    var x = e.target.closest('.tn-ed .lic-pre button');
+    if (x) { x.closest('label').querySelector('[data-tn-exp]').value = x.dataset.v; return; }
+  });
+  // Μετά την αποθήκευση επιστρέφει στην ίδια εταιρεία και καρτέλα
+  document.querySelectorAll('.tn-ed form').forEach(function (f) {
+    f.addEventListener('submit', function () { var p = f.closest('[data-panel]') || f; try { sessionStorage.setItem(KEY, f.closest('[data-tn]').dataset.tn + ':' + (p.dataset.panel || 'info')); } catch (e) {} });
+  });
+  document.querySelectorAll('.tn-users select[name=role]').forEach(function (s) { s.addEventListener('change', function () { try { sessionStorage.setItem(KEY, s.closest('[data-tn]').dataset.tn + ':users'); } catch (e) {} }); });
+  var m = /^#t(\d+)$/.exec(location.hash);
+  if (m) {
+    var st = ''; try { st = sessionStorage.getItem(KEY) || ''; sessionStorage.removeItem(KEY); } catch (e) {}
+    var sp = st.split(':'); open(m[1], sp[0] === m[1] ? sp[1] : 'info', false);
+  }
+
+  // Φίλτρα και αναζήτηση
+  var tf = document.querySelector('[data-tn-filter]'), tq = document.querySelector('[data-tn-q]'), cards = document.querySelectorAll('[data-tn]'), empty = document.querySelector('[data-tn-empty]'), g = 'all';
+  function apply() {
+    var q = tq ? tq.value.trim().toLowerCase() : '', n = 0;
+    cards.forEach(function (c) {
+      var ok = g === 'all' || (g === 'on' && c.dataset.active === '1') || (g === 'off' && c.dataset.active === '0') || c.dataset.lic === g;
+      ok = ok && (!q || c.dataset.q.indexOf(q) >= 0); c.hidden = !ok; if (ok) { n++; }
+    });
+    if (empty) { empty.hidden = n > 0; }
+  }
+  function setF(v) { g = v; if (tf) { tf.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.dataset.f === v); }); } apply(); }
+  if (tf) { tf.addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { setF(b.dataset.f); } }); }
+  if (tq) { tq.addEventListener('input', apply); }
+  document.querySelectorAll('[data-tn-reset]').forEach(function (b) { b.addEventListener('click', function () { if (tq) { tq.value = ''; } setF('all'); }); });
+  document.querySelectorAll('[data-tn-go]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); if (tf) { setF(a.dataset.tnGo); tf.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }); });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target, typing = !!(t.matches && t.matches('input, select, textarea'));
+    if (e.key === '/' && !typing && tq) { e.preventDefault(); tq.focus(); }
+    else if (e.key === 'Escape' && t === tq) { tq.value = ''; apply(); tq.blur(); }
+  });
+
+  // Νέα εταιρεία: πρόταση κωδικού από την επωνυμία και έλεγχος ότι δεν υπάρχει ήδη
+  var codes = <?= json_encode(array_values($codes)) ?>;
+  var nn = document.querySelector('[data-nt-name]'), nc = document.querySelector('[data-nt-code]'), nh = document.querySelector('[data-nt-hint]'), go = document.querySelector('[data-nt-go]'), touched = !!(nc && nc.value);
+  var gr = { 'α': 'a', 'β': 'v', 'γ': 'g', 'δ': 'd', 'ε': 'e', 'ζ': 'z', 'η': 'i', 'θ': 'th', 'ι': 'i', 'κ': 'k', 'λ': 'l', 'μ': 'm', 'ν': 'n', 'ξ': 'x', 'ο': 'o', 'π': 'p', 'ρ': 'r', 'σ': 's', 'ς': 's', 'τ': 't', 'υ': 'y', 'φ': 'f', 'χ': 'ch', 'ψ': 'ps', 'ω': 'o' };
+  function slug(s) {
+    s = s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ου/g, 'ou').replace(/αυ/g, 'av').replace(/ευ/g, 'ev');
+    s = s.replace(/[α-ως]/g, function (ch) { return gr[ch] || ''; });
+    s = s.replace(/\b(ae|ike|epe|oe|ee|ltd|sa|ike)\b/g, '').replace(/[^a-z0-9]+/g, '');
+    return s.slice(0, 30);
+  }
+  function hint() {
+    if (!nc) { return; }
+    var v = nc.value.trim().toLowerCase(), dup = codes.indexOf(v) >= 0, bad = v !== '' && !/^[a-z0-9][a-z0-9_\-]{1,29}$/.test(v);
+    nh.className = dup || bad ? 'bad-t' : 'muted';
+    nh.textContent = dup ? 'Ο κωδικός «' + v + '» χρησιμοποιείται ήδη.' : bad ? '2–30 λατινικοί χαρακτήρες, αριθμοί, - ή _.' : (v ? 'Οι χρήστες συνδέονται με κωδικό εταιρείας «' + v + '».' : 'Τον γράφουν οι χρήστες στη σύνδεση.');
+    go.disabled = dup;
+  }
+  if (nn && nc) {
+    nn.addEventListener('input', function () { if (!touched) { nc.value = slug(nn.value); hint(); } });
+    nc.addEventListener('input', function () { touched = nc.value !== ''; hint(); });
+    hint();
+  }
+  document.querySelectorAll('[data-tn-new]').forEach(function (a) { a.addEventListener('click', function () { setTimeout(function () { if (nn) { nn.focus(); } }, 300); }); });
+})();
+</script>
