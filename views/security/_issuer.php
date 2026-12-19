@@ -40,7 +40,7 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
     <form method="post" action="/license/issuer/auth" class="issuer-auth" autocomplete="off">
       <?= csrf_field() ?>
       <?php if ($I['password']): ?>
-        <label class="f"><span><?= $server ? 'Φράση έκδοσης' : 'Κωδικός super admin' ?></span><input class="input" type="password" name="password" required autofocus autocomplete="current-password"></label>
+        <label class="f"><span><?= $server ? 'Φράση έκδοσης' : 'Κωδικός super admin' ?></span><input class="input" type="password" name="password" required autocomplete="current-password" data-issuer-pw></label>
         <button class="btn primary"><?= icon('lock', 16) ?> Ξεκλείδωμα</button>
       <?php else: ?>
         <div class="f-hint">Πρώτη χρήση: ορίστε κωδικό super admin (τουλάχιστον 12 χαρακτήρες με γράμματα και αριθμούς). Ο ίδιος κωδικός ισχύει και στη σελίδα <code>start-web.cmd</code>.</div>
@@ -100,12 +100,12 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
       </div>
     <?php endif; ?>
 
-    <h3 class="issuer-h">Ιστορικό εκδόσεων (<?= count($I['history']) ?>)</h3>
+    <div class="issuer-hh"><h3 class="issuer-h">Ιστορικό εκδόσεων (<?= count($I['history']) ?>)</h3><?php if (count($I['history']) > 5): ?><label class="s1-q"><?= icon('search', 14) ?><input type="search" placeholder="Πελάτης, Install ID, σημείωση…" data-ih-q></label><?php endif; ?></div>
     <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>Έκδοση</th><th>Πελάτης</th><th>Όρια</th><th>Λήξη</th><th>Install ID</th><th></th></tr></thead>
       <tbody>
       <?php foreach ($I['history'] as $i => $h): $exp = $h['expires'] ?? null; $expired = $exp && strtotime($exp . ' 23:59:59') < time(); ?>
-        <tr>
+        <tr data-ih="<?= e(mb_strtolower((string) $h['customer'] . ' ' . ($h['install'] ?? '') . ' ' . ($h['note'] ?? '') . ' ' . ($h['by'] ?? ''))) ?>">
           <td><?= e(date('d/m/Y H:i', strtotime((string) $h['at']))) ?><small class="muted block"><?= e((string) ($h['by'] ?? '')) ?><?= !empty($h['note']) ? ' · ' . e((string) $h['note']) : '' ?></small></td>
           <td><b><?= e((string) $h['customer']) ?></b></td>
           <td class="num"><?= (int) $h['users'] ?> χρήστες · <?= (int) $h['terminals'] ?> τερματικά</td>
@@ -119,3 +119,5 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
     </table></div>
   <?php endif; ?>
 </section>
+<script>(function () { var q = document.querySelector('[data-ih-q]'); if (q) { q.addEventListener('input', function () { var v = q.value.trim().toLowerCase(); document.querySelectorAll('[data-ih]').forEach(function (r) { r.hidden = v !== '' && r.dataset.ih.indexOf(v) < 0; }); }); } })();
+if (location.hash === '#issuer') { var p = document.querySelector('[data-issuer-pw]'); if (p) { p.focus(); } }</script>

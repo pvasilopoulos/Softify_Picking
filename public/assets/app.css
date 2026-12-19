@@ -2631,3 +2631,42 @@ body.pick-big .rinfo b,body.pick-big .rstop b{font-size:15px}
 @media (max-width:760px){.al-u{width:auto}.al-d{padding-left:18px}.al-kv th{width:110px}.al-t{width:54px}.al-axis .al-leg{display:none}}
 .al-list>.al-day:first-child{border-radius:var(--r) var(--r) 0 0}
 @media (max-width:760px){.al-w,.al-m{display:none!important}.al-h{gap:8px;padding:9px 12px}.al-u .hide-m{display:none}}
+
+/* ===== Άδεια χρήσης v2 ===== */
+.lic-nav{display:flex;gap:4px;padding:3px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line-2)}
+.lic-nav a{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:8px;font-size:12.5px;font-weight:650;color:var(--text-2);text-decoration:none}
+.lic-nav a:hover{background:var(--surface);color:var(--brand-ink)}
+.lic-page>section,.lic-page>form>section{scroll-margin-top:80px}
+.lic-alert{position:relative;display:flex;align-items:center;gap:10px;margin:0 24px 16px;padding:11px 14px;border-radius:12px;font-size:13px}
+.lic-alert span{flex:1}
+.lic-alert.warn{background:var(--warn-soft);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent)}.lic-alert.warn>svg{color:var(--warn)}
+.lic-alert.bad{background:var(--bad-soft);border:1px solid color-mix(in srgb,var(--bad) 30%,transparent)}.lic-alert.bad>svg{color:var(--bad)}
+.meter-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.meter-free{font-weight:650;color:var(--text-2)}.meter.bad .meter-free{color:var(--bad)}.meter.warn .meter-free{color:var(--warn)}
+.meter-go{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--muted);text-decoration:none;opacity:0;transition:opacity .15s}
+.meter:hover .meter-go{opacity:1}.meter-go:hover{color:var(--brand)}
+.lic-paste{position:relative}
+.lic-paste .btn{position:absolute;right:8px;top:8px}
+.lic-preview{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;padding:10px 12px;border-radius:10px;font-size:12.5px}
+.lic-preview b{margin-right:4px;font-size:13.5px}
+.lic-preview span{padding:2px 8px;border-radius:7px;background:var(--surface);border:1px solid var(--line-2)}
+.lic-preview span.x{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent);font-weight:600}
+.lic-preview small{flex-basis:100%;color:var(--muted);font-size:11.5px}
+.lic-preview.ok{background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 30%,transparent)}
+.lic-preview.bad{background:var(--bad-soft);border:1px solid color-mix(in srgb,var(--bad) 30%,transparent);color:var(--text)}
+.lic-pre{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.lic-pre button{height:24px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:var(--surface);font:inherit;font-size:11.5px;font-weight:600;color:var(--text-2);cursor:pointer}
+.lic-pre button:hover{border-color:var(--brand-2);color:var(--text)}
+.lic-pre button.on{background:var(--brand-soft);border-color:transparent;color:var(--brand-ink)}
+.lic-policy .f.chg .input,.lic-policy .switch-row.chg{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.lic-all{margin-left:auto;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:500}
+.lic-all .chip-b.on{background:var(--brand-soft);color:var(--brand-ink);border-color:transparent}
+.lvl-row.chg{background:color-mix(in srgb,var(--brand-soft) 60%,transparent)}
+.lvl-was{display:block;font-style:normal;font-size:11px;color:var(--brand);font-weight:600}
+.lic-save-b{display:flex;gap:8px;align-items:center}
+.lic-save.dirty{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft),var(--sh-md)}
+.lic-save.dirty [data-pol-state]{color:var(--text)}
+.issuer-hh{display:flex;align-items:center;gap:12px;margin:22px 0 8px}
+.issuer-hh .issuer-h{margin:0}.issuer-hh .s1-q{max-width:320px;margin-left:auto;height:34px}
+@media (max-width:760px){.lic-all{display:none}.lic-alert{flex-wrap:wrap;margin:0 14px 14px}.meter-go{opacity:1}}
+.lic-all .chip-b{white-space:nowrap;height:26px;padding:0 9px;font-size:12px}.lic-policy .card-h{flex-wrap:wrap}
