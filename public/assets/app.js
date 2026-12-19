@@ -232,6 +232,11 @@ window.KB = (function () {
   function nm(x) { return sh('name') ? x.name : (x.code || x.name); }
   function skuT(x) { return x.code && sh('sku') && sh('name') ? '<span class="sku-t">SKU ' + esc(x.code) + '</span>' : ''; }
   function sub(x) { return [esc(vr(x)), skuT(x)].filter(Boolean).join(' · '); }
+  // Ενημερωτικό απόθεμα άλλων χώρων (δεν αφορά τη συλλογή από την αποθήκη)
+  function stores(x, cls) {
+    if (!x.stores || !x.stores.length) { return ''; }
+    return '<div class="st-chips ' + (cls || 'pk-stores') + '" title="Ενημερωτικό απόθεμα άλλων χώρων"><small>Αλλού:</small>' + x.stores.map(function (t) { return '<span class="st-chip">' + esc(t.name) + ' <b class="num">' + q(t.qty) + '</b></span>'; }).join('') + '</div>';
+  }
   function binS(x) { return sh('bin') ? '<span class="rbin mono">' + esc(x.bin || '—') + '</span>' : ''; }
   function left(x) { return Math.max(0, x.qty - x.picked - x.short); }
   var ctx = null;
@@ -371,7 +376,7 @@ window.KB = (function () {
         '<div class="stop-info"><h2>' + esc(nm(s)) + '</h2><div class="t2">' + esc(vr(s)) + '</div>' +
         '<div class="stop-ids">' + (s.code && sh('sku') && sh('name') ? '<span class="sku-pill" data-copy-sku="' + esc(s.code) + '" title="Κλικ για αντιγραφή"><small>SKU</small><b class="mono">' + esc(s.code) + '</b></span>' : '') +
           (s.model && s.model !== s.code && sh('model') ? '<span class="sku-pill alt"><small>Μοντέλο</small><b class="mono">' + esc(s.model) + '</b></span>' : '') +
-          (s.barcode && sh('barcode') ? '<span class="sku-pill alt"><small>Barcode</small><b class="mono">' + esc(s.barcode) + '</b></span>' : '') + '</div></div>' +
+          (s.barcode && sh('barcode') ? '<span class="sku-pill alt"><small>Barcode</small><b class="mono">' + esc(s.barcode) + '</b></span>' : '') + '</div>' + stores(s) + '</div>' +
         '<div class="stop-qty"><b class="num">' + q(need) + '</b><small>τεμ. ακόμη</small>' + (s.picked > 0 ? '<em>' + q(s.picked) + ' μαζεύτηκαν</em>' : '') + '</div></div>' +
         '<div class="pk-put"><small>ΒΑΛΤΕ ΣΤΟ ΤΕΛΑΡΟ</small><div class="totes">' + s.targets.map(function (t, k) {
           var full = t.picked + t.short >= t.qty, first = !full && s.targets.slice(0, k).every(function (x) { return x.picked + x.short >= x.qty; });
@@ -444,7 +449,7 @@ window.KB = (function () {
     var need = left(s2), found = 0, reason = 'missing';
     sheet = document.createElement('div'); sheet.className = 'pk-sheet-bg';
     sheet.innerHTML = '<div class="pk-sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><h3 id="shT">Λείπει: ' + esc(nm(s2)) + '</h3>' +
-      '<div class="sh-sub">' + esc([vr(s2), s2.code ? 'SKU ' + s2.code : '', s2.bin ? 'θέση ' + s2.bin : ''].filter(Boolean).join(' · ')) + ' · χρειάζονται <b>' + q(need) + '</b> τεμ.</div>' +
+      '<div class="sh-sub">' + esc([vr(s2), s2.code ? 'SKU ' + s2.code : '', s2.bin ? 'θέση ' + s2.bin : ''].filter(Boolean).join(' · ')) + ' · χρειάζονται <b>' + q(need) + '</b> τεμ.</div>' + stores(s2, 'sh-stores') +
       '<span class="sh-lbl">Πόσα βρήκατε στο ράφι;</span>' +
       '<div class="sh-found"><button type="button" data-sh="-" aria-label="Λιγότερα">−</button><output data-sh-n></output><button type="button" data-sh="+" aria-label="Περισσότερα">+</button></div>' +
       '<div class="sh-quick">' + [0, 1, 2, 3].filter(function (n) { return n < need; }).map(function (n) { return '<button type="button" class="chip" data-sh-set="' + n + '">' + (n === 0 ? 'Κανένα' : n) + '</button>'; }).join('') + '</div>' +

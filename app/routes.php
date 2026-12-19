@@ -90,6 +90,8 @@ $r->post('/issues/count', [App\Controllers\IssuesController::class, 'count'], 's
 $r->post('/issues/counts/{id}/send', [App\Controllers\IssuesController::class, 'approve'], 'stock.adjust');
 $r->post('/issues/counts/{id}/reject', [App\Controllers\IssuesController::class, 'reject'], 'stock.adjust');
 $r->get('/stock/export', [App\Controllers\StockController::class, 'export'], 'orders.view');
+$r->get('/stock/stores', [App\Controllers\StockController::class, 'stores'], 'orders.view');
+$r->get('/stock/stores/export', [App\Controllers\StockController::class, 'storesExport'], 'orders.view');
 $r->get('/print/test/{kind}', [App\Controllers\PrintController::class, 'test']);
 
 // Σταθμοί εργασίας: αυτόματη αναγνώριση (QZ Tray / IP) και εγκατάσταση QZ Tray

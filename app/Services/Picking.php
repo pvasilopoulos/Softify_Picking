@@ -39,8 +39,16 @@ final class Picking
             $tot['picked'] += (float) $l['qty_picked'];
             $tot['short'] += (float) $l['qty_short'];
         }
+        // Ενημερωτικό απόθεμα άλλων χώρων (Showroom, κατάστημα…): μόνο όσοι έχουν απόθεμα
+        $ST = Stores::byMtrl(array_column($stops, 'mtrl'));
         foreach ($stops as &$s) {
             $s['done'] = $s['picked'] + $s['short'] >= $s['qty'];
+            $s['stores'] = [];
+            foreach ($ST[$s['mtrl']] ?? [] as $code => $q) {
+                if ((float) $q > 0) {
+                    $s['stores'][] = ['name' => Stores::label((string) $code), 'qty' => (float) $q];
+                }
+            }
         }
         unset($s);
         // Παραγγελίες του batch που έκλεισαν στο SoftOne: εκτός διαδρομής, με όσα είχαν ήδη μαζευτεί

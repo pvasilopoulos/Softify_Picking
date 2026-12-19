@@ -894,6 +894,13 @@ try {
         && json_decode((string) $stZ, true) === ['2000' => 3, '4000' => 0] && str_contains($chips, 'Showroom') && !str_contains($chips, 'Στυμφαλίας')
         && str_contains(\App\Services\Stores::chips(json_decode((string) $stZ, true), true), 'Στυμφαλίας') && \App\Services\Stores::label('7000') === 'Χώρος 7000', (string) $stZ);
     \App\Core\Settings::set('app.stock_stores', []);
+    \App\Core\Settings::set('app.stock_stores', ['2000' => 'Showroom', '4000' => 'Στυμφαλίας']);
+    $rep = \App\Services\StoreReport::build();
+    $rz = array_values(array_filter($rep['rows'], static fn($r) => $r['mtrl'] === (int) $z[0]['MTRL']))[0] ?? null;
+    check('Αναφορά «Απόθεμα ανά χώρο»: κάθε χώρος χωριστά, σύνολα ανά χώρο, ζήτηση',
+        $rep['stores'] === ['2000' => 'Showroom', '4000' => 'Στυμφαλίας'] && $rz !== null && $rz['main'] == 50.0 && $rz['stores'] == ['2000' => 3.0, '4000' => 0.0] && $rz['total'] == 53.0
+        && $rz['need'] > 0 && $rep['kpi']['stores']['2000']['qty'] >= 3 && $rep['kpi']['main']['qty'] >= 50, json_encode($rz, JSON_UNESCAPED_UNICODE));
+    \App\Core\Settings::set('app.stock_stores', []);
     $st2 = (new \App\Services\OrderSync())->run();
     check('Συγχρονισμός: χωρίς αλλαγές στο SoftOne δεν ξαναγράφει παραγγελίες', $st['changed'] === 2 && $st2['changed'] === 0 && $st2['orders'] === 2 && $st2['closed'] === 0
         && $d->value('SELECT status FROM orders WHERE tenant_id = {T} AND findoc = 2316079') === 'open' && isset($st2['db_ms'], $st2['fetch_ms']), json_encode([$st, $st2]));

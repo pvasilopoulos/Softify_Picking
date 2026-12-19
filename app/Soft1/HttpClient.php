@@ -169,6 +169,9 @@ final class HttpClient implements Client
         return null;
     }
 
+    /** Ενημερωτικοί χώροι (Qty2000…) από την τελευταία κλήση της υπηρεσίας αποθέματος: sku => [χώρος => ποσότητα]. */
+    public static array $stores = [];
+
     public function stock(): ?array
     {
         if ($this->api() !== 'custom' || $this->endpoint('stock') === '') {
@@ -176,8 +179,12 @@ final class HttpClient implements Client
         }
         $r = $this->custom('stock', \App\Services\ApiPayload::build('stock'));
         $out = [];
+        self::$stores = [];
         foreach ((array) ($r['rows'] ?? $r['data'] ?? []) as $row) {
             if (isset($row['MTRL'])) {
+                if ($others = \App\Services\Stores::parse($row)[1]) {
+                    self::$stores[OrderFormat::sku((int) $row['MTRL'], (int) ($row['MtrDim1'] ?? $row['DIM1'] ?? 0), (int) ($row['MtrDim2'] ?? $row['DIM2'] ?? 0), (int) ($row['MtrDim3'] ?? $row['DIM3'] ?? 0))] = $others;
+                }
                 $sku = OrderFormat::sku((int) $row['MTRL'], (int) ($row['MtrDim1'] ?? $row['DIM1'] ?? 0), (int) ($row['MtrDim2'] ?? $row['DIM2'] ?? 0), (int) ($row['MtrDim3'] ?? $row['DIM3'] ?? 0));
                 $out[$sku] = (float) ($row['STOCK'] ?? \App\Services\Stores::parse($row)[0] ?? $row['QTY'] ?? 0);
             }

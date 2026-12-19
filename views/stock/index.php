@@ -21,6 +21,7 @@ $tot = max(1, $kpi['orders']);
 <div class="topbar">
   <div><h1>Ανάλυση αποθέματος</h1><div class="sub">Ποιες παραγγελίες καλύπτονται, τι λείπει και τι αξίζει να αναπληρωθεί · απόθεμα από SoftOne, ενημέρωση <?= e(ago($lastSync)) ?></div></div>
   <div class="grow"></div>
+  <a class="btn" href="/stock/stores"><?= icon('database', 16) ?> Απόθεμα ανά χώρο</a>
   <a class="btn" href="/stock/export"><?= icon('download', 16) ?> CSV</a>
   <?php if (can('settings.manage')): ?><a class="btn" href="/settings#stock"><?= icon('settings', 16) ?> Κανόνας</a><?php endif; ?>
 </div>

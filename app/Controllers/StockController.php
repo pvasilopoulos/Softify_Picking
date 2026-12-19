@@ -81,6 +81,33 @@ final class StockController
         ]);
     }
 
+    /** Αναφορά: απόθεμα ανά χώρο (κύριος + ενημερωτικοί), ζήτηση και ελλείψεις που καλύπτονται από άλλον χώρο. */
+    public function stores(): string
+    {
+        $r = \App\Services\StoreReport::build();
+        return view('stock/stores', ['title' => 'Απόθεμα ανά χώρο', 'nav' => 'stock', 'lastSync' => Settings::meta('last_sync')] + $r);
+    }
+
+    public function storesExport(): never
+    {
+        $r = \App\Services\StoreReport::build();
+        event('stock_stores_export', null, ['rows' => count($r['rows'])]);
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="apothema-xoroi-' . date('Ymd-Hi') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        $num = static fn($v) => str_replace('.', ',', (string) round((float) $v, 2));
+        $safe = static fn($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
+        fputcsv($out, array_merge(['SKU', 'Μοντέλο', 'Είδος', 'Χρώμα', 'Μέγεθος', 'Θέση', 'Barcode', 'Αποθήκη ' . $r['main']], array_values($r['stores']),
+            ['Σύνολο', 'Ζήτηση εκκρεμών', 'Παραγγελίες', 'Έλλειψη αποθήκης', 'Υπάρχει σε άλλο χώρο']), ';');
+        foreach ($r['rows'] as $i) {
+            fputcsv($out, array_map($safe, array_merge([$i['code'], $i['model'], $i['name'], $i['color'], $i['size'], $i['bin'], $i['barcode'], $num($i['main'])],
+                array_map($num, array_values($i['stores'])), [$num($i['total']), $num($i['need']), $i['orders'], $num($i['short']), $num($i['transfer'])])), ';');
+        }
+        fclose($out);
+        exit;
+    }
+
     /** Εξαγωγή CSV: είδη με απόθεμα, ζήτηση, έλλειψη και παραγγελίες που ξεκλειδώνει η αναπλήρωση. */
     public function export(): never
     {

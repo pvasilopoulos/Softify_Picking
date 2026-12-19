@@ -35,6 +35,7 @@ final class OrderSync
 
         if ($extStock !== null) {
             $stock = $extStock + array_map(static fn() => 0.0, $stock);
+            $stores = \App\Soft1\HttpClient::$stores + $stores;   // άλλοι χώροι από την υπηρεσία αποθέματος, αν τους στέλνει
         }
         $db = App::db();
         // Τι υπάρχει ήδη: αποτύπωμα και κατάσταση ανά παραγγελία (χωρίς κλείδωμα)
