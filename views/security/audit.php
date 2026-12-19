@@ -67,10 +67,49 @@ $val = static function ($v): string {
         return $v ? 'ναι' : 'όχι';
     }
     if (is_array($v)) {
-        return '<code>' . e((string) json_encode($v, JSON_UNESCAPED_UNICODE)) . '</code>';
+        if (!$v) {
+            return '<span class="muted">' . (array_is_list($v) ? '[ ] κενή λίστα' : '{ } κενό') . '</span>';
+        }
+        $j = (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        $c = (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return mb_strlen($c) > 60 ? '<pre class="al-json">' . e($j) . '</pre>' : '<code>' . e($c) . '</code>';
     }
     $s = (string) $v;
     return $s === '' ? '<span class="muted">κενό</span>' : e(mb_strlen($s) > 160 ? mb_substr($s, 0, 160) . '…' : $s);
+};
+// Διαφορά πριν/μετά: για αντικείμενα μόνο τα κλειδιά που άλλαξαν
+$diffHtml = static function ($from, $to) use ($val): string {
+    if (is_array($from) && is_array($to) && $from && $to && !array_is_list($from) && !array_is_list($to)) {
+        // Ισοπέδωση εμφωλευμένων αντικειμένων σε διαδρομές (π.χ. ACS.mode) ώστε να φαίνεται ακριβώς τι άλλαξε
+        $flat = static function (array $a, string $p = '') use (&$flat): array {
+            $o = [];
+            foreach ($a as $k => $v) {
+                $key = $p === '' ? (string) $k : $p . '.' . $k;
+                if (is_array($v) && $v && !array_is_list($v)) {
+                    $o += $flat($v, $key);
+                } else {
+                    $o[$key] = $v;
+                }
+            }
+            return $o;
+        };
+        $from = $flat($from);
+        $to = $flat($to);
+        $keys = array_unique(array_merge(array_keys($from), array_keys($to)));
+        $nz = static fn($v) => $v === '' || $v === [] ? null : $v; // κενό = χωρίς τιμή
+        $ch = array_values(array_filter($keys, static fn($k) => $nz($from[$k] ?? null) !== $nz($to[$k] ?? null)));
+        if (!$ch) {
+            return '<span class="muted">Καμία ουσιαστική αλλαγή</span>';
+        }
+        $h = '<div class="al-sub">';
+        foreach ($ch as $k) {
+            $h .= '<div class="al-sub-r"><span class="mono">' . e((string) $k) . '</span><span class="al-from al-chip">' . $val($from[$k] ?? null) . '</span><span class="al-arrow">→</span><span class="al-to al-chip">' . $val($to[$k] ?? null) . '</span></div>';
+        }
+        $same = count($keys) - count($ch);
+        return $h . '</div>' . ($same ? '<small class="muted al-same">+ ' . $same . ' ίδια πεδία δεν εμφανίζονται</small>' : '');
+    }
+    $big = is_array($from) || is_array($to);
+    return '<div class="al-diff' . ($big ? ' big' : '') . '"><div class="al-from"><small>Πριν</small>' . $val($from) . '</div><span class="al-arrow">→</span><div class="al-to"><small>Μετά</small>' . $val($to) . '</div></div>';
 };
 $maxDay = 1;
 foreach ($days as $d) {
@@ -109,7 +148,8 @@ $dayLabel = static fn(string $d): string => $d === $today ? 'Σήμερα' : ($d
         <label class="al-date"><?= icon('clock', 14) ?><input type="date" name="from" value="<?= e($f['from']) ?>" aria-label="Από" data-al-auto><span>–</span><input type="date" name="to" value="<?= e($f['to']) ?>" aria-label="Έως" data-al-auto></label>
         <label class="s1-q"><?= icon('search', 14) ?><input type="search" name="q" value="<?= e($f['q']) ?>" placeholder="Περιγραφή, αναφορά (π.χ. αρ. παραγγελίας), IP, δεδομένα…" data-al-q><kbd>/</kbd></label>
       </div>
-      <div class="al-row">
+      <button type="button" class="btn sm al-ftog" data-al-ftog aria-expanded="false"><?= icon('filter', 14) ?> Περισσότερα φίλτρα<?= $active ? ' <i>' . count($active) . '</i>' : '' ?></button>
+      <div class="al-row al-more">
         <select class="select sm" name="user" aria-label="Χρήστης" data-al-auto><option value="">Όλοι οι χρήστες</option><?php foreach ($users as $u): ?><option value="<?= (int) $u['id'] ?>" <?= $f['user'] === (string) $u['id'] ? 'selected' : '' ?>><?= e($u['name']) ?></option><?php endforeach; ?></select>
         <select class="select sm" name="terminal" aria-label="Τερματικό" data-al-auto><option value="">Όλα τα τερματικά</option><?php foreach ($terminals as $t): ?><option value="<?= (int) $t['id'] ?>" <?= $f['terminal'] === (string) $t['id'] ? 'selected' : '' ?>><?= e((string) $t['name']) ?></option><?php endforeach; ?></select>
         <select class="select sm" name="level" aria-label="Επίπεδο" data-al-auto><option value="">Όλα τα επίπεδα</option><?php foreach ($levels as $k => [, $l]): ?><option value="<?= $k ?>" <?= $f['level'] === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select>
@@ -160,7 +200,7 @@ $dayLabel = static fn(string $d): string => $d === $today ? 'Σήμερα' : ($d
           if ($d !== $lastDay): $lastDay = $d; ?><div class="al-day"><?= e($dayLabel($d)) ?></div><?php endif; ?>
         <div class="al-e lvl-<?= e($lv) ?><?= $routineRow ? ' quiet' : '' ?>" tabindex="-1" data-al-row>
           <button type="button" class="al-h" aria-expanded="false">
-            <span class="al-t mono"><?= e(dt($r['at'], 'H:i:s')) ?></span>
+            <span class="al-t mono" title="<?= e(ago($r['at'])) ?>"><?= e(dt($r['at'], 'H:i:s')) ?></span>
             <span class="al-ic <?= $tone ?>" title="<?= e($lvl) ?>"><?= icon($tone ? $lic : ($modIc[$m] ?? 'activity'), 14) ?></span>
             <span class="al-s"><b><?= e($summaryOf($r, $data)) ?></b>
               <small><span class="mono"><?= e((string) $r['type']) ?></span><?= $r['ref'] !== null && $r['ref'] !== '' ? ' · <span class="mono">' . e((string) $r['ref']) . '</span>' : '' ?></small></span>
@@ -182,7 +222,7 @@ $dayLabel = static fn(string $d): string => $d === $today ? 'Σήμερα' : ($d
               <table class="al-kv"><tbody>
               <?php foreach ($data as $k => $v): $diff = is_array($v) && array_key_exists('from', $v) && array_key_exists('to', $v) && count($v) === 2; ?>
                 <tr><th><?= e($k === '_' ? 'δεδομένα' : (string) $k) ?></th>
-                  <td><?php if ($diff): ?><span class="al-from"><?= $val($v['from']) ?></span> <span class="al-arrow">→</span> <span class="al-to"><?= $val($v['to']) ?></span><?php else: ?><?= $val($v) ?><?php endif; ?></td></tr>
+                  <td><?php if ($diff): ?><?= $diffHtml($v['from'], $v['to']) ?><?php else: ?><?= $val($v) ?><?php endif; ?></td></tr>
               <?php endforeach; ?>
               </tbody></table>
             <?php else: ?><p class="muted al-nodata">Χωρίς επιπλέον δεδομένα.</p><?php endif; ?>
@@ -198,6 +238,7 @@ $dayLabel = static fn(string $d): string => $d === $today ? 'Σήμερα' : ($d
       <?php endforeach; ?>
       <div class="al-foot">
         <span class="muted"><?= number_format(($page - 1) * $per + 1, 0, ',', '.') ?>–<?= number_format(min($total, $page * $per), 0, ',', '.') ?> από <?= number_format($total, 0, ',', '.') ?></span>
+        <button type="button" class="btn sm ghost" data-al-all>Άνοιγμα όλων</button>
         <span class="hide-m muted al-keys"><kbd>/</kbd> αναζήτηση <kbd>↑</kbd><kbd>↓</kbd> μετακίνηση <kbd>Enter</kbd> λεπτομέρειες</span>
         <?php if ($pages > 1): ?>
           <div class="al-pages">
@@ -231,6 +272,11 @@ $dayLabel = static fn(string $d): string => $d === $today ? 'Σήμερα' : ($d
     rows[cur].scrollIntoView({ block: 'nearest' });
   }
   rows.forEach(function (r, k) { r.querySelector('.al-h').addEventListener('click', function () { cur = k; rows.forEach(function (x, j) { x.classList.toggle('sel', j === k); }); toggle(r); }); });
+
+  var allB = document.querySelector('[data-al-all]');
+  if (allB) { allB.addEventListener('click', function () { var open = !rows.some(function (r) { return r.classList.contains('open'); }); rows.forEach(function (r) { toggle(r, open); }); allB.textContent = open ? 'Κλείσιμο όλων' : 'Άνοιγμα όλων'; }); }
+  var ft = document.querySelector('[data-al-ftog]');
+  if (ft) { ft.addEventListener('click', function () { var o = form.classList.toggle('fopen'); ft.setAttribute('aria-expanded', o ? 'true' : 'false'); }); }
 
   document.querySelectorAll('[data-al-copy]').forEach(function (b) {
     b.addEventListener('click', function () {
