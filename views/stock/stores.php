@@ -3,7 +3,7 @@
 $IF = static fn(string $k) => \App\Services\ItemFields::show('stock', $k);
 $vr = static fn($i) => \App\Services\ItemFields::variant('stock', $i);
 $pc = static fn($a, $b) => $b > 0 ? round(100 * $a / $b, 1) : 0;
-$all = ['m' => ['Αποθήκη', $main, $kpi['main']]];
+$all = ['m' => [\App\Services\Stores::mainName(), $main, $kpi['main']]];
 foreach ($stores as $c => $label) {
     $all['s' . $c] = [$label, $c, $kpi['stores'][$c]];
 }
@@ -94,7 +94,7 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $all)));
     </table></div>
     <div class="empty sm" data-sr-empty hidden>Κανένα είδος δεν ταιριάζει.</div>
     <div class="sr-more" data-sr-more hidden><button type="button" class="btn sm">Εμφάνιση περισσότερων</button></div>
-    <div class="f-hint sr-hint">Η <b>Αποθήκη</b> (Qty<?= e($main) ?>) είναι το απόθεμα της κατανομής και της εκτέλεσης. Οι άλλοι χώροι είναι ενημερωτικοί: η στήλη «Από άλλο χώρο» δείχνει πόσα τεμάχια μιας έλλειψης θα κάλυπτε μια μεταφορά. Τα είδη είναι όσα εμφανίζονται στις παραγγελίες που συγχρονίζονται<?= ((array) \App\Core\App::config('soft1.endpoints'))['stock'] ?? '' ? ' και στην υπηρεσία αποθέματος' : '' ?>.</div>
+    <div class="f-hint sr-hint">Ο χώρος <b><?= e(\App\Services\Stores::mainName()) ?></b> (Qty<?= e($main) ?>) είναι το απόθεμα της κατανομής και της εκτέλεσης. Οι άλλοι χώροι είναι ενημερωτικοί: η στήλη «Από άλλο χώρο» δείχνει πόσα τεμάχια μιας έλλειψης θα κάλυπτε μια μεταφορά. Τα είδη είναι όσα εμφανίζονται στις παραγγελίες που συγχρονίζονται<?= ((array) \App\Core\App::config('soft1.endpoints'))['stock'] ?? '' ? ' και στην υπηρεσία αποθέματος' : '' ?>.</div>
   </div>
 </div>
 <script>

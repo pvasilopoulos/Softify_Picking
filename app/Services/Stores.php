@@ -19,6 +19,13 @@ final class Stores
         return $m !== '' ? $m : '1000';
     }
 
+    /** Τίτλος του κύριου χώρου (Ρυθμίσεις → Χώροι αποθήκης). */
+    public static function mainName(): string
+    {
+        $n = trim((string) App::config('app.stock_main_name', ''));
+        return $n !== '' ? $n : 'Αποθήκη';
+    }
+
     /** @return array<string,string> κωδικός χώρου => όνομα (μόνο οι ενημερωτικοί) */
     public static function names(): array
     {

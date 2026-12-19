@@ -312,6 +312,7 @@ final class SettingsController
                 }
             }
             Settings::set('app.stock_main', mb_substr($main, 0, 8));
+            Settings::set('app.stock_main_name', mb_substr(trim((string) input('stock_main_name', '')), 0, 40));
             Settings::set('app.stock_stores', $names);
         }
         if (isset($_POST['short_policy'])) {

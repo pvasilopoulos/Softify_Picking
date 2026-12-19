@@ -3657,3 +3657,4 @@ td.r .st-chips{justify-content:flex-end}
 .sr-more{display:flex;justify-content:center;padding:12px}
 .sr-hint{padding:0 16px 14px}
 .tb-quick{white-space:nowrap}.tb-quick.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-ink)}.tb-quick b{font-weight:700}
+.st-main{display:flex;flex-direction:column;gap:12px}

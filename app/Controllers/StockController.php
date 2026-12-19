@@ -98,7 +98,7 @@ final class StockController
         fwrite($out, "\xEF\xBB\xBF");
         $num = static fn($v) => str_replace('.', ',', (string) round((float) $v, 2));
         $safe = static fn($v) => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
-        fputcsv($out, array_merge(['SKU', 'Μοντέλο', 'Είδος', 'Χρώμα', 'Μέγεθος', 'Θέση', 'Barcode', 'Αποθήκη ' . $r['main']], array_values($r['stores']),
+        fputcsv($out, array_merge(['SKU', 'Μοντέλο', 'Είδος', 'Χρώμα', 'Μέγεθος', 'Θέση', 'Barcode', \App\Services\Stores::mainName()], array_values($r['stores']),
             ['Σύνολο', 'Ζήτηση εκκρεμών', 'Παραγγελίες', 'Έλλειψη αποθήκης', 'Υπάρχει σε άλλο χώρο']), ';');
         foreach ($r['rows'] as $i) {
             fputcsv($out, array_map($safe, array_merge([$i['code'], $i['model'], $i['name'], $i['color'], $i['size'], $i['bin'], $i['barcode'], $num($i['main'])],

@@ -298,10 +298,13 @@ $navWarn = array_filter([
   <section class="card" id="stores" data-stores>
     <div class="card-h"><?= icon('database') ?> Χώροι αποθήκης</div>
     <div class="st-set">
+      <div class="st-main">
+      <label class="f"><span>Τίτλος κύριου χώρου</span><input class="input" name="stock_main_name" value="<?= e(\App\Services\Stores::mainName()) ?>" placeholder="Αποθήκη" maxlength="40"></label>
       <label class="f"><span>Κύριος χώρος (απόθεμα εφαρμογής)</span><span class="unit-in"><em>Qty</em><input class="input mono" name="stock_main" value="<?= e($stMain) ?>" inputmode="numeric" placeholder="1000"></span>
         <small class="f-sub">Το πεδίο <code>Qty<?= e($stMain) ?></code> στα DETAILS της υπηρεσίας παραγγελιών είναι το απόθεμα για κατανομή, εκτέλεση και ελλείψεις (δεκτό και το παλιό <code>Ypol<?= e($stMain) ?></code>).</small></label>
+      </div>
       <div class="st-list">
-        <div class="st-list-h"><b>Ενημερωτικοί χώροι</b><small class="muted">Κάθε άλλο <code>Qty&lt;κωδικός&gt;</code> εμφανίζεται δίπλα στο απόθεμα στις παραγγελίες, στην ανάλυση και στις ελλείψεις — δεν μετρά πουθενά.</small></div>
+        <div class="st-list-h"><b>Ενημερωτικοί χώροι · τίτλοι</b><small class="muted">Κάθε άλλο <code>Qty&lt;κωδικός&gt;</code> εμφανίζεται δίπλα στο απόθεμα στις παραγγελίες, στην ανάλυση και στις ελλείψεις — δεν μετρά πουθενά.</small></div>
         <div data-st-rows>
           <?php foreach ($stCodes as $sc): if ($sc === $stMain) { continue; } ?>
             <div class="st-row"><span class="mono st-code">Qty<?= e($sc) ?></span><input class="input sm" name="stock_stores[<?= e($sc) ?>]" value="<?= e($stNames[$sc] ?? '') ?>" placeholder="Όνομα, π.χ. Showroom" aria-label="Όνομα χώρου <?= e($sc) ?>"></div>
