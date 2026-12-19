@@ -75,12 +75,47 @@ final class AuthController
         redirect('/login');
     }
 
-    /** Ο λογαριασμός μου: αλλαγή κωδικού / PIN (υποχρεωτική όταν must_change). */
+    /** Ο λογαριασμός μου: προφίλ, αλλαγή κωδικού / PIN (υποχρεωτική όταν must_change), συνδέσεις, προτιμήσεις. */
     public function account(): string
     {
         $u = Auth::user();
-        $sessions = App::db()->all('SELECT s.*, t.name AS terminal_name FROM user_sessions s LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id WHERE s.tenant_id = {T} AND s.user_id = ? ORDER BY s.id DESC LIMIT 10', [$u['id']]);
-        return view('auth/account', ['title' => 'Ο λογαριασμός μου', 'nav' => 'account', 'u' => $u, 'sessions' => $sessions, 'forced' => (bool) $u['must_change']]);
+        $db = App::db();
+        $sessions = $db->all('SELECT s.*, t.name AS terminal_name, t.hostname, b.name AS by_name FROM user_sessions s
+                              LEFT JOIN terminals t ON t.tenant_id = {T} AND t.id = s.terminal_id
+                              LEFT JOIN users b ON b.tenant_id = {T} AND b.id = s.ended_by
+                              WHERE s.tenant_id = {T} AND s.user_id = ? ORDER BY s.id DESC LIMIT 30', [$u['id']]);
+        $ws = !empty($u['workstation_id']) ? $db->one('SELECT id, name FROM workstations WHERE tenant_id = {T} AND id = ?', [(int) $u['workstation_id']]) : null;
+        $prefs = json_decode((string) ($u['prefs'] ?? ''), true);
+        $tenant = Tenant::find(Tenant::id());
+        return view('auth/account', ['title' => 'Ο λογαριασμός μου', 'nav' => 'account', 'u' => $u, 'sessions' => $sessions, 'forced' => (bool) $u['must_change'],
+            'perms' => Auth::permsFor($u), 'ws' => $ws, 'prefCount' => is_array($prefs) ? count($prefs) : 0,
+            'tenants' => \App\Services\TenantAccess::available(), 'company' => (string) ($tenant['name'] ?? '')]);
+    }
+
+    /** Αποσύνδεση των υπόλοιπων συνεδριών μου (εκτός της τρέχουσας). */
+    public function endOtherSessions(): never
+    {
+        $u = Auth::user();
+        $n = 0;
+        foreach (App::db()->column('SELECT id FROM user_sessions WHERE tenant_id = {T} AND user_id = ? AND ended_at IS NULL AND id <> ?', [$u['id'], (int) ($_SESSION['sess'] ?? 0)]) as $sid) {
+            Sessions::end((int) $sid, 'self', (int) $u['id']);
+            $n++;
+        }
+        if ($n) {
+            Audit::log('session.end_others', (string) $u['id'], ['count' => $n], 'Αποσύνδεση από ' . $n . ($n === 1 ? ' άλλο τερματικό' : ' άλλα τερματικά'), 'security', 'security');
+        }
+        flash($n ? 'success' : 'info', $n ? ($n === 1 ? 'Αποσυνδεθήκατε από 1 άλλο τερματικό.' : "Αποσυνδεθήκατε από {$n} άλλα τερματικά.") : 'Δεν υπήρχαν άλλες ενεργές συνδέσεις.');
+        redirect('/account/password#acc-sessions');
+    }
+
+    /** Επαναφορά προτιμήσεων (ορατές στήλες λιστών κ.λπ.). */
+    public function resetPrefs(): never
+    {
+        $u = Auth::user();
+        App::db()->update('users', ['prefs' => null], 'id = ?', [(int) $u['id']]);
+        Audit::log('prefs.reset', (string) $u['id'], [], 'Επαναφορά προτιμήσεων λογαριασμού', 'info', 'users');
+        flash('success', 'Οι προτιμήσεις επανήλθαν στις προεπιλογές.');
+        redirect('/account/password#acc-prefs');
     }
 
     public function savePassword(): never

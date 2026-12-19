@@ -190,6 +190,7 @@ final class Sessions
             'terminal_blocked' => 'Αποκλεισμός τερματικού',
             'user_disabled' => 'Απενεργοποίηση χρήστη',
             'password' => 'Αλλαγή κωδικού',
+            'self' => 'Από άλλο τερματικό σας',
             default => (string) $r,
         };
     }
