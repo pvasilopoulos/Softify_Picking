@@ -142,7 +142,7 @@ window.KB = (function () {
     if (form) { $('[data-clear-sel]', form).addEventListener('click', function () { $$('input[name="ids[]"], [data-check-all]').forEach(function (c) { c.checked = false; }); sync(); }); }
     // Πλοήγηση με πληκτρολόγιο (Ρυθμίσεις → Συντομεύσεις → Λίστα παραγγελιών)
     var cur = -1;
-    var rowsAll = function () { return $$('tr[data-findoc]', table); };
+    var rowsAll = function () { return $$('tr[data-findoc]', table).filter(function (r) { return r.offsetParent !== null; }); };
     var focusRow = function (i) {
       var rows = rowsAll(); if (!rows.length) { return; }
       cur = Math.max(0, Math.min(rows.length - 1, i));
@@ -154,7 +154,10 @@ window.KB = (function () {
       var a = KB.action(e, ['ord_next', 'ord_prev', 'ord_open', 'ord_select', 'ord_full', 'ord_batch']);
       if (!a) { return; }
       e.preventDefault();
-      var r = rowsAll()[cur];
+      var vis = rowsAll();
+      // Χωρίς επιλεγμένη γραμμή (π.χ. μία μόνο παραγγελία μετά από αναζήτηση): ανοίγει / επιλέγει την πρώτη
+      if ((a === 'ord_open' || a === 'ord_select') && (cur < 0 || !vis[cur]) && vis.length) { focusRow(0); }
+      var r = vis[cur];
       if (a === 'ord_next') { focusRow(cur + 1); }
       else if (a === 'ord_prev') { focusRow(cur < 0 ? 0 : cur - 1); }
       else if (a === 'ord_open' && r) { r.click(); }
@@ -162,6 +165,12 @@ window.KB = (function () {
       else if (a === 'ord_full') { var b = $('[data-sel-full]'); if (b) { b.click(); } }
       else if (a === 'ord_batch' && form && !form.hidden) { form.requestSubmit(); }
     });
+    // Μία μόνο παραγγελία: εστίαση σε αυτή· αν προέκυψε από αναζήτηση, ανοίγει αμέσως
+    (function () {
+      var vis = rowsAll(); if (vis.length !== 1) { return; }
+      focusRow(0);
+      if (new URLSearchParams(location.search).get('q')) { vis[0].click(); }
+    })();
     // Προειδοποίηση: επιλεγμένες χωρίς πλήρη διαθεσιμότητα
     var warnSel = function () {
       var w = form && $('[data-sel-warn]', form); if (!w) { return; }
