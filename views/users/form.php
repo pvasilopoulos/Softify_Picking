@@ -25,7 +25,7 @@ if (!$u) {
     $state = ['ok', 'Ενεργός'];
 }
 ?>
-<div class="topbar"><a class="btn ghost sm" href="/users" aria-label="Πίσω">←</a>
+<div class="topbar"><a class="btn ghost sm rl-back" href="/users" aria-label="Πίσω στους χρήστες" title="Πίσω στους χρήστες"><?= icon('arrow-r', 16) ?></a>
   <div><h1><?= $u ? e($u['name']) : 'Νέος χρήστης' ?></h1><div class="sub"><?= $u ? '<span class="mono">' . e($u['username']) . '</span> · ' . e(Auth::roleLabel($u['role'])) : 'Δημιουργία λογαριασμού για την ομάδα' ?></div></div>
   <div class="grow"></div>
   <?php if ($u && can('audit.view')): ?><a class="btn" href="/audit?user=<?= (int) $u['id'] ?>&from=<?= date('Y-m-d', strtotime('-30 days')) ?>"><?= icon('activity', 16) ?><span class="hide-m">Ενέργειες</span></a><?php endif; ?>
@@ -82,11 +82,11 @@ if (!$u) {
               <tr class="uf-p" data-p="<?= e($p) ?>" data-mod-of="<?= e($m) ?>" data-q="<?= e(mb_strtolower($pl . ' ' . $p . ' ' . $ml)) ?>">
                 <td><?= e($pl) ?> <small class="muted mono"><?= e($p) ?></small></td>
                 <td class="c" data-role-has="<?= e($p) ?>">—</td>
-                <td><select class="select sm uf-ov" name="perm[<?= e($p) ?>]" <?= $canRoles ? '' : 'disabled' ?>>
-                  <option value="" <?= $ov === '' ? 'selected' : '' ?>>Όπως ο ρόλος</option>
-                  <option value="allow" <?= $ov === 'allow' ? 'selected' : '' ?>>✓ Επιτρέπεται</option>
-                  <option value="deny" <?= $ov === 'deny' ? 'selected' : '' ?>>✕ Απαγορεύεται</option>
-                </select></td>
+                <td><div class="seg sm uf-seg" role="radiogroup" aria-label="<?= e($pl) ?>">
+                  <?php foreach (["" => ["Ρόλος", "Όπως ο ρόλος"], "allow" => ["✓ Ναι", "Επιτρέπεται πάντα για αυτόν τον χρήστη"], "deny" => ["✕ Όχι", "Απαγορεύεται πάντα για αυτόν τον χρήστη"]] as $v => [$sl, $st]): ?>
+                    <label class="sg-<?= $v ?: 'role' ?>" title="<?= e($st) ?>"><input type="radio" class="uf-ov" name="perm[<?= e($p) ?>]" value="<?= $v ?>" <?= $ov === $v ? 'checked' : '' ?> <?= $canRoles ? '' : 'disabled' ?>><span><?= $sl ?><?= $v === '' ? ' <i data-rv></i>' : '' ?></span></label>
+                  <?php endforeach; ?>
+                </div></td>
                 <td class="c" data-eff>—</td>
               </tr>
             <?php endforeach; ?>
@@ -210,16 +210,18 @@ if (!$u) {
   // ---- Δικαιώματα: ρόλος → τελικό αποτέλεσμα ----
   var pf = 'all', pq = '';
   function role() { return $('input[name=role]:checked'); }
+  function ovOf(tr) { var c = $('.uf-ov:checked', tr); return c ? c.value : ''; }
   function perms() {
     var r = role(); if (!r) { return; }
     var list = JSON.parse(r.dataset.perms || '[]'), all = list.indexOf('*') >= 0, eff = 0, tot = 0, exc = 0;
     $('[data-uf-admin]').hidden = !all; $('[data-uf-permbody]').hidden = all;
     $('[data-uf-prole]').textContent = r.parentNode.querySelector('b').textContent;
     $$('.uf-p').forEach(function (tr) {
-      var p = tr.dataset.p, has = all || list.indexOf(p) >= 0, ov = $('select', tr).value, fin = ov === 'allow' ? true : ov === 'deny' ? false : has;
+      var p = tr.dataset.p, has = all || list.indexOf(p) >= 0, ov = ovOf(tr), fin = ov === 'allow' ? true : ov === 'deny' ? false : has;
       if (all) { fin = true; }
       tot++; if (fin) { eff++; } if (ov) { exc++; }
       $('[data-role-has]', tr).innerHTML = has ? ICON_OK : ICON_NO;
+      var rv = $('[data-rv]', tr); rv.textContent = has ? '✓' : '✕'; rv.className = has ? 'y' : 'n';
       var e = $('[data-eff]', tr); e.innerHTML = fin ? '<span class="badge ok">✓</span>' : '<span class="badge">✕</span>';
       tr.classList.toggle('ov-allow', ov === 'allow'); tr.classList.toggle('ov-deny', ov === 'deny');
       tr.classList.toggle('ov-moot', !!ov && (ov === 'allow') === has);
@@ -235,7 +237,7 @@ if (!$u) {
   function pfilter() {
     var shown = 0, mods = {};
     $$('.uf-p').forEach(function (tr) {
-      var ov = $('select', tr).value;
+      var ov = ovOf(tr);
       var ok = (pf === 'all' || (pf === 'has' ? tr.dataset.fin === '1' : !!ov)) && (!pq || tr.dataset.q.indexOf(pq) >= 0);
       tr.hidden = !ok; if (ok) { shown++; }
       var m = mods[tr.dataset.modOf] = mods[tr.dataset.modOf] || { n: 0, on: 0, t: 0 };
@@ -249,7 +251,7 @@ if (!$u) {
   $$('.uf-ov').forEach(function (s) { s.addEventListener('change', perms); });
   $$('[data-uf-pf] button').forEach(function (b) { b.addEventListener('click', function () { pf = b.dataset.f; pfilter(); }); });
   $('[data-uf-pq]').addEventListener('input', function (e) { pq = e.target.value.trim().toLowerCase(); pfilter(); });
-  var clr = $('[data-uf-pclear]'); if (clr) { clr.addEventListener('click', function () { $$('.uf-ov').forEach(function (s) { s.value = ''; }); perms(); scan(); }); }
+  var clr = $('[data-uf-pclear]'); if (clr) { clr.addEventListener('click', function () { $$('.uf-ov[value=""]').forEach(function (s) { s.checked = true; }); perms(); scan(); }); }
 
   // ---- Όνομα χρήστη: πρόταση από ονοματεπώνυμο (νέος χρήστης) ----
   var GR = { 'α':'a','ά':'a','β':'v','γ':'g','δ':'d','ε':'e','έ':'e','ζ':'z','η':'i','ή':'i','θ':'th','ι':'i','ί':'i','ϊ':'i','ΐ':'i','κ':'k','λ':'l','μ':'m','ν':'n','ξ':'x','ο':'o','ό':'o','π':'p','ρ':'r','σ':'s','ς':'s','τ':'t','υ':'y','ύ':'y','ϋ':'y','ΰ':'y','φ':'f','χ':'ch','ψ':'ps','ω':'o','ώ':'o' };

@@ -9,6 +9,18 @@ $grp = static function (array $u) use ($isLocked): string {
     }
     return ($isLocked($u) || $u['must_change'] || (!$u['password_hash'] && !$u['pin_hash'])) ? 'attn' : 'ok';
 };
+$why = static function (array $u) use ($isLocked): string {
+    if (!$u['active']) {
+        return '';
+    }
+    if ($isLocked($u)) {
+        return 'κλειδωμένος έως ' . dt($u['locked_until'], 'H:i') . ' · ' . (int) $u['failed_logins'] . ' αποτυχίες';
+    }
+    if (!$u['password_hash'] && !$u['pin_hash']) {
+        return 'δεν μπορεί να συνδεθεί: χωρίς κωδικό ή PIN';
+    }
+    return $u['must_change'] ? 'θα ζητηθεί νέος κωδικός στη σύνδεση' : '';
+};
 $nOn = count(array_filter($users, static fn($u) => $u['online']));
 $nAct = count(array_filter($users, static fn($u) => $u['active']));
 $nOff = count($users) - $nAct;
@@ -54,6 +66,9 @@ $usedRoles = array_unique(array_column($users, 'role'));
         </select>
       <?php endif; ?>
       <label class="s1-q"><?= icon('search', 14) ?><input type="search" placeholder="Όνομα, όνομα χρήστη, τερματικό…" data-u-q><kbd>/</kbd></label>
+      <select class="select us-role us-sort" data-u-sort aria-label="Ταξινόμηση">
+        <option value="">Ταξινόμηση: κατάσταση</option><option value="name">Όνομα</option><option value="last">Τελευταία σύνδεση</option><option value="act">Δραστηριότητα 14 ημ.</option><option value="today">Εκτελέσεις σήμερα</option>
+      </select>
     </div>
     <div class="tbl-wrap"><table class="tbl users-tbl">
       <thead><tr><th>Χρήστης</th><th>Ρόλος</th><th>Σύνδεση</th><th class="hide-m">Ασφάλεια</th><th class="hide-m">Εκτελέσεις 14 ημ.</th><th class="r">Σήμερα</th><th>Κατάσταση</th><th></th></tr></thead>
@@ -61,14 +76,15 @@ $usedRoles = array_unique(array_column($users, 'role'));
       <?php foreach ($users as $u):
           $g = $grp($u); $locked = $isLocked($u); $ua = $act[(int) $u['id']] ?? []; $sum14 = array_sum($ua);
           $pwAge = $u['password_changed_at'] ? (int) floor(($now - strtotime((string) $u['password_changed_at'])) / 86400) : null; ?>
-        <tr class="us-row us-<?= $g ?>" data-href="/users/<?= (int) $u['id'] ?>" data-g="<?= $g ?>" data-on="<?= $u['online'] ? 1 : 0 ?>" data-role="<?= e($u['role']) ?>"
+        <tr class="us-row us-<?= $g ?>" data-href="/users/<?= (int) $u['id'] ?>" data-g="<?= $g ?>" data-on="<?= $u['online'] ? 1 : 0 ?>" data-role="<?= e($u['role']) ?>" data-name="<?= e(mb_strtolower($u['name'])) ?>"
+            data-last="<?= $u['online'] ? PHP_INT_MAX : ($u['last_login_at'] ? strtotime((string) $u['last_login_at']) : 0) ?>" data-act="<?= $sum14 ?>" data-today="<?= (int) $u['today'] ?>"
             data-q="<?= e(mb_strtolower($u['name'] . ' ' . $u['username'] . ' ' . Auth::roleLabel($u['role']) . ' ' . ($u['online_at'] ?? ''))) ?>" tabindex="-1">
-          <td><div class="us-who">
+          <td class="c-who"><div class="us-who">
             <span class="avatar us-av" style="--h:<?= $hue((string) $u['username']) ?>"><?= e(mb_strtoupper(mb_substr($u['name'], 0, 1))) ?><?php if ($u['online']): ?><i class="us-dot" title="Συνδεδεμένος"></i><?php endif; ?></span>
             <div class="cust"><a href="/users/<?= (int) $u['id'] ?>" class="us-name"><b><?= e($u['name']) ?></b></a><small class="mono"><?= e($u['username']) ?><?= (int) $u['id'] === Auth::id() ? ' · <span class="us-me">εσείς</span>' : '' ?></small></div>
           </div></td>
-          <td><span class="badge <?= $u['role'] === 'admin' ? 'brand' : '' ?>"><?= e(Auth::roleLabel($u['role'])) ?></span><?= $u['perms'] ? ' <span class="us-exc" title="Έχει εξαιρέσεις δικαιωμάτων από τον ρόλο">+' . count((array) json_decode((string) $u['perms'], true)) . '</span>' : '' ?></td>
-          <td><?php if ($u['online']): ?><span class="us-live"><span class="dot"></span> Τώρα<?= $u['online_at'] ? '<small> · ' . e($u['online_at']) . '</small>' : '' ?></span>
+          <td class="c-role"><span class="badge <?= $u['role'] === 'admin' ? 'brand' : '' ?>"><?= e(Auth::roleLabel($u['role'])) ?></span><?= $u['perms'] ? ' <span class="us-exc" title="Έχει εξαιρέσεις δικαιωμάτων από τον ρόλο">+' . count((array) json_decode((string) $u['perms'], true)) . '</span>' : '' ?></td>
+          <td class="c-login"><?php if ($u['online']): ?><span class="us-live"><span class="dot"></span> Τώρα<?= $u['online_at'] ? '<small> · ' . e($u['online_at']) . '</small>' : '' ?></span>
             <?php elseif ($u['last_login_at']): ?><span class="muted" title="<?= e(dt($u['last_login_at'], 'd/m/Y H:i')) ?>"><?= e(ago($u['last_login_at'])) ?></span>
             <?php else: ?><span class="muted">ποτέ</span><?php endif; ?></td>
           <td class="hide-m"><div class="us-sec">
@@ -81,9 +97,9 @@ $usedRoles = array_unique(array_column($users, 'role'));
             <?php foreach ($days as $d): $n = $ua[$d] ?? 0; ?><i style="height:<?= $n ? max(12, round(100 * $n / $actMax)) : 4 ?>%" class="<?= $n ? '' : 'z' ?>" title="<?= e(dt($d . ' 00:00:00', 'd/m')) ?> · <?= $n ?>"></i><?php endforeach; ?>
             <b class="num"><?= $sum14 ?: '' ?></b>
           </div></td>
-          <td class="r num"><?= (int) $u['today'] ?: '<span class="muted">—</span>' ?></td>
-          <td><?= !$u['active'] ? '<span class="badge">Ανενεργός</span>' : ($locked ? '<span class="badge bad">' . icon('lock', 11) . ' Κλειδωμένος</span>' : ($u['must_change'] ? '<span class="badge warn">Αλλαγή κωδικού</span>' : (!$u['password_hash'] && !$u['pin_hash'] ? '<span class="badge warn">Χωρίς κωδικό</span>' : '<span class="badge ok">Ενεργός</span>'))) ?></td>
-          <td class="us-go"><?= icon('chevron', 15) ?></td>
+          <td class="r num c-today"><span class="us-mlbl">σήμερα </span><?= (int) $u['today'] ?: '<span class="muted">—</span>' ?></td>
+          <td class="c-st"><?= !$u['active'] ? '<span class="badge">Ανενεργός</span>' : ($locked ? '<span class="badge bad">' . icon('lock', 11) . ' Κλειδωμένος</span>' : ($u['must_change'] ? '<span class="badge warn">Αλλαγή κωδικού</span>' : (!$u['password_hash'] && !$u['pin_hash'] ? '<span class="badge warn">Χωρίς κωδικό</span>' : '<span class="badge ok">Ενεργός</span>'))) ?><?php if ($w = $why($u)): ?><small class="us-why"><?= e($w) ?></small><?php endif; ?></td>
+          <td class="us-go c-go"><?= icon('chevron', 15) ?></td>
         </tr>
       <?php endforeach; ?>
         <tr class="us-empty" hidden><td colspan="8"><div class="empty-s"><?= icon('search', 20) ?><b>Κανένας χρήστης</b><span class="muted">Δεν βρέθηκαν χρήστες με αυτά τα κριτήρια.</span> <button type="button" class="btn sm" data-u-reset>Καθαρισμός φίλτρων</button></div></td></tr>
@@ -96,7 +112,15 @@ $usedRoles = array_unique(array_column($users, 'role'));
 (function () {
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var rows = $$('.us-row'), q = document.querySelector('[data-u-q]'), role = document.querySelector('[data-u-role]');
-  var st = { f: 'all', q: '', role: '' }, cur = -1;
+  var st = { f: 'all', q: '', role: '' }, cur = -1, sortSel = document.querySelector('[data-u-sort]'), orig = rows.slice();
+  function sort() {
+    var k = sortSel.value, tb = rows[0] ? rows[0].parentNode : null; if (!tb) { return; }
+    rows = orig.slice();
+    if (k) { rows.sort(function (a, b) { return k === 'name' ? a.dataset.name.localeCompare(b.dataset.name, 'el') : (+b.dataset[k] - +a.dataset[k]) || a.dataset.name.localeCompare(b.dataset.name, 'el'); }); }
+    var empty = tb.querySelector('.us-empty'); rows.forEach(function (r) { tb.insertBefore(r, empty); });
+    focus(-1);
+  }
+  sortSel.addEventListener('change', sort);
   function vis() { return rows.filter(function (r) { return !r.hidden; }); }
   function apply() {
     var n = 0;
@@ -118,7 +142,7 @@ $usedRoles = array_unique(array_column($users, 'role'));
   $$('[data-u-go]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); st.f = a.dataset.uGo; apply(); document.querySelector('.us-card').scrollIntoView({ behavior: 'smooth', block: 'start' }); }); });
   if (role) { role.addEventListener('change', function () { st.role = role.value; apply(); }); }
   q.addEventListener('input', function () { st.q = q.value.trim().toLowerCase(); apply(); });
-  document.querySelector('[data-u-reset]').addEventListener('click', function () { st = { f: 'all', q: '', role: '' }; q.value = ''; if (role) { role.value = ''; } apply(); });
+  document.querySelector('[data-u-reset]').addEventListener('click', function () { st = { f: 'all', q: '', role: '' }; q.value = ''; sortSel.value = ''; sort(); if (role) { role.value = ''; } apply(); });
   rows.forEach(function (r) { r.addEventListener('click', function (e) { if (!e.target.closest('a')) { location.href = r.dataset.href; } }); });
   document.addEventListener('keydown', function (e) {
     var t = e.target, typing = !!(t.matches && t.matches('input,select,textarea'));

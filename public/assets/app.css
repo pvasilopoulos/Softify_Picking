@@ -3103,3 +3103,61 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
 .co-held{flex-wrap:wrap;align-items:center}
 .co-held>span{flex:1 1 320px}
 .co-held form{margin:0}
+
+/* ---- Χρήστες: ταξινόμηση, αιτία, κάρτες σε κινητό ---- */
+.us-sort{max-width:210px}
+.us-tools .s1-q{flex:1 1 180px;min-width:0;width:auto;max-width:none}
+.us-tools .s1-q input{min-width:0;width:100%}
+.us-why{display:block;margin-top:4px;font-size:11px;color:var(--warn);font-weight:600;max-width:190px;white-space:normal;line-height:1.3}
+.us-row.us-off .us-why{color:var(--muted)}
+.us-mlbl{display:none}
+.users-tbl tbody tr.us-row{transition:background .12s}
+.users-tbl tbody tr.us-row:hover td{background:color-mix(in srgb,var(--brand-soft) 45%,transparent)}
+@media (max-width:700px){
+  .us-tools{padding:12px}
+  .us-tools .s1-f{width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .us-tools .s1-f button{flex:none}
+  .us-tools .s1-q{flex:1 1 100%;order:-1}
+  .us-tools .us-role{flex:1 1 0;max-width:none;min-width:0}
+  .users-tbl thead{display:none}
+  .users-tbl,.users-tbl tbody{display:block}
+  .users-tbl tr.us-row{display:grid;grid-template-areas:"who who who st" "role login today today";grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px 10px;padding:12px 14px;border-bottom:1px solid var(--line-2)}
+  .users-tbl tr.us-row[hidden]{display:none}
+  .users-tbl tr.us-row td{display:block;padding:0!important;border:0!important;background:none!important}
+  .users-tbl tr.us-row.sel{background:var(--brand-soft)}
+  .users-tbl .c-who{grid-area:who;min-width:0}
+  .users-tbl .c-who .cust{min-width:0}.users-tbl .c-who b{white-space:normal}
+  .users-tbl .c-st{grid-area:st;text-align:right}
+  .users-tbl .c-st{max-width:46vw}.users-tbl .c-st .us-why{margin-left:auto;max-width:none;text-align:right}
+  .users-tbl .c-role,.users-tbl .c-login,.users-tbl .c-today{grid-row:2;display:inline-flex!important;align-items:center;font-size:12.5px}
+  .users-tbl .c-role{grid-area:role}.users-tbl .c-login{grid-area:login;padding-left:4px!important}.users-tbl .c-today{grid-area:today;justify-content:flex-end}
+  .users-tbl .c-go,.users-tbl tr.us-row td.hide-m,.users-tbl .us-live small{display:none!important}
+  .us-mlbl{display:inline;color:var(--muted);font-weight:500;margin-right:3px}
+  .us-row.us-attn{box-shadow:inset 3px 0 0 var(--warn)}.us-row.us-attn>td:first-child{box-shadow:none}
+}
+
+/* ---- Φόρμα χρήστη: εξαιρέσεις δικαιωμάτων με Ρόλος / Ναι / Όχι ---- */
+.uf-seg{display:inline-grid;grid-template-columns:repeat(3,auto);margin:0;white-space:nowrap}
+.uf-seg label{padding:4px 10px;font-size:12px}
+.uf-seg label i{font-style:normal;font-weight:800;margin-left:2px}
+.uf-seg label i.y{color:var(--ok)}.uf-seg label i.n{color:var(--muted)}
+.uf-seg label.sg-allow:has(input:checked){background:var(--ok-soft);color:var(--ok);box-shadow:0 0 0 1px color-mix(in srgb,var(--ok) 35%,transparent)}
+.uf-seg label.sg-deny:has(input:checked){background:var(--bad-soft);color:var(--bad);box-shadow:0 0 0 1px color-mix(in srgb,var(--bad) 35%,transparent)}
+.uf-seg label:has(input:disabled){cursor:not-allowed;opacity:.6}
+.uf-seg label.chg{outline:2px dashed color-mix(in srgb,var(--brand-2) 60%,transparent);outline-offset:-2px}
+.uf-p.ov-moot td:nth-child(3)::after{vertical-align:middle}
+.uf-ptbl tr.uf-p:hover td{background:color-mix(in srgb,var(--brand-soft) 40%,transparent)}
+@media (max-width:700px){
+  .uf-ptbl thead{display:none}
+  .uf-ptbl,.uf-ptbl tbody{display:block}
+  .uf-ptbl tr.perm-mod{display:block}.uf-ptbl tr.perm-mod td{display:block}
+  .uf-ptbl tr.uf-p{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 12px;border-bottom:1px solid var(--line-2)}
+  .uf-ptbl tr.uf-p[hidden],.uf-ptbl tr.perm-mod[hidden]{display:none}
+  .uf-ptbl tr.uf-p td{display:block;padding:0!important;border:0!important}
+  .uf-ptbl tr.uf-p td:first-child{grid-column:1/-1}
+  .uf-ptbl tr.uf-p td:nth-child(2){display:none}
+  .uf-ptbl tr.uf-p td:nth-child(4){align-self:center}
+  .uf-p.ov-allow,.uf-p.ov-deny{box-shadow:inset 3px 0 0 var(--ok)}.uf-p.ov-deny{box-shadow:inset 3px 0 0 var(--bad)}
+  .uf-p.ov-moot td:nth-child(3)::after{display:block;margin:3px 0 0}
+  .uf-ptools .s1-q{flex:1 1 100%}
+}
