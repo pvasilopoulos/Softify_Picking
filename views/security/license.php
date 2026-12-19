@@ -17,6 +17,40 @@ $meter = static function (string $label, string $ic, int $used, int $max, string
         . '<div class="meter-foot"><small>' . e($hint) . ($max > 0 ? ' · <b class="meter-free">' . ($max - $used > 0 ? ($max - $used) . ' ελεύθερ' . ($max - $used === 1 ? 'η' : 'ες') : 'καμία ελεύθερη') . '</b>' : '') . '</small>'
         . ($href !== '' ? '<a href="' . e($href) . '" class="meter-go">Διαχείριση ' . icon('arrow-r', 12) . '</a>' : '') . '</div></div>';
 };
+// Χρονογραμμή ισχύος: από την εγκατάσταση του κλειδιού έως τη λήξη
+$tl = null;
+if ($L['licensed'] && $L['expires'] && $installedAt) {
+    $t0 = strtotime(substr((string) $installedAt, 0, 10)); $t1 = strtotime((string) $L['expires']);
+    if ($t1 > $t0) {
+        $tl = ['from' => $t0, 'to' => $t1, 'pct' => max(0, min(100, (int) round((time() - $t0) * 100 / ($t1 - $t0))))];
+    }
+}
+// Έλεγχος ασφαλείας: [τόνος, εικονίδιο, τίτλος, λεπτομέρεια, σύνδεσμος, κείμενο συνδέσμου]
+$C = $checks;
+$chk = [];
+$chk[] = $C['idle'] <= 60 ? ['ok', 'clock', 'Αποσύνδεση μετά από ' . $C['idle'] . '′ αδράνειας', 'Οι ξεχασμένες συνδέσεις κλείνουν γρήγορα.', '', '']
+    : ($C['idle'] <= 240 ? ['info', 'clock', 'Αποσύνδεση μετά από ' . ($C['idle'] >= 120 ? round($C['idle'] / 60, 1) . ' ώρες' : $C['idle'] . '′'), 'Λογικό για βάρδιες· πιο σύντομο όριο ελευθερώνει θέσεις άδειας νωρίτερα.', '#policy', 'Αλλαγή']
+    : ['warn', 'clock', 'Μεγάλο όριο αδράνειας (' . round($C['idle'] / 60, 1) . ' ώρες)', 'Ανοιχτές συνδέσεις κρατούν θέσεις άδειας και μένουν εκτεθειμένες.', '#policy', 'Αλλαγή']);
+$chk[] = $C['single'] ? ['ok', 'lock', 'Μία σύνδεση ανά χρήστη', 'Ο ίδιος λογαριασμός δεν χρησιμοποιείται ταυτόχρονα από δύο συσκευές.', '', '']
+    : ['info', 'lock', 'Επιτρέπονται πολλές συνδέσεις ανά χρήστη', 'Κοινόχρηστοι λογαριασμοί δεν εντοπίζονται εύκολα.', '#policy', 'Αλλαγή'];
+$chk[] = $C['failed24'] ? ['warn', 'shield', $C['failed24'] . ' αποτυχημένες συνδέσεις το 24ωρο', 'Ελέγξτε αν πρόκειται για ξεχασμένο κωδικό ή απόπειρα πρόσβασης.', can('audit.view') ? '/audit?level=security' : '', 'Audit log']
+    : ['ok', 'shield', 'Καμία αποτυχημένη σύνδεση το 24ωρο', '', '', ''];
+if ($C['locked']) {
+    $chk[] = ['warn', 'lock', $C['locked'] . ($C['locked'] === 1 ? ' κλειδωμένος λογαριασμός' : ' κλειδωμένοι λογαριασμοί'), 'Ξεκλειδώνουν αυτόματα ή από τη σελίδα του χρήστη.', can('users.manage') ? '/users' : '', 'Χρήστες'];
+}
+if ($C['nosecret']) {
+    $chk[] = ['warn', 'key', $C['nosecret'] . ($C['nosecret'] === 1 ? ' χρήστης' : ' χρήστες') . ' χωρίς κωδικό ή PIN', 'Δεν μπορούν να συνδεθούν μέχρι να οριστεί κωδικός ή PIN.', can('users.manage') ? '/users' : '', 'Χρήστες'];
+}
+if ($C['mustc']) {
+    $chk[] = ['info', 'key', $C['mustc'] . ($C['mustc'] === 1 ? ' χρήστης θα αλλάξει' : ' χρήστες θα αλλάξουν') . ' κωδικό', 'Ζητείται νέος κωδικός στην επόμενη σύνδεση.', '', ''];
+}
+$chk[] = $C['admins'] <= 3 ? ['ok', 'users', $C['admins'] . ($C['admins'] === 1 ? ' διαχειριστής' : ' διαχειριστές'), 'Λίγοι λογαριασμοί με πλήρη δικαιώματα.', '', '']
+    : ['warn', 'users', $C['admins'] . ' διαχειριστές', 'Κρατήστε λίγους λογαριασμούς με πλήρη δικαιώματα· οι υπόλοιποι με πιο περιορισμένο ρόλο.', can('users.manage') ? '/users' : '', 'Χρήστες'];
+$chk[] = $auditDays === 0 ? ['info', 'activity', 'Το audit log κρατιέται για πάντα', 'Η βάση μεγαλώνει συνεχώς· 1–2 έτη αρκούν συνήθως.', '#policy', 'Αλλαγή']
+    : ($auditDays < 90 ? ['warn', 'activity', 'Σύντομη διατήρηση audit log (' . $auditDays . ' ημέρες)', 'Παλαιότερα συμβάντα δεν θα μπορούν να ελεγχθούν.', '#policy', 'Αλλαγή']
+    : ['ok', 'activity', 'Διατήρηση audit log ' . ($auditDays >= 365 && $auditDays % 365 === 0 ? ($auditDays / 365) . ($auditDays === 365 ? ' έτος' : ' έτη') : $auditDays . ' ημέρες'), '', '', '']);
+$nOk = count(array_filter($chk, static fn($c) => $c[0] === 'ok'));
+$nWarn = count(array_filter($chk, static fn($c) => $c[0] === 'warn'));
 ?>
 <div class="topbar"><div><h1>Άδεια χρήσης & ασφάλεια</h1><div class="sub"><?= $L['licensed'] ? 'Αδειοδοτημένο σε ' . e((string) $L['customer']) : 'Χωρίς έγκυρη άδεια' ?></div></div><div class="grow"></div>
   <nav class="lic-nav hide-m"><?php if (can('license.manage')): ?><a href="#lic"><?= icon('shield', 14) ?> Άδεια</a><a href="#policy"><?= icon('sliders', 14) ?> Πολιτική</a><?php endif; ?><?php if ($issuer): ?><a href="#issuer"><?= icon('key', 14) ?> Έκδοση αδειών</a><?php endif; ?></nav></div>
@@ -37,6 +71,12 @@ $meter = static function (string $label, string $ic, int $used, int $max, string
           <?php elseif ($L['licensed']): ?>Χωρίς ημερομηνία λήξης<?php else: ?>Ισχύουν τα όρια χωρίς άδεια<?php endif; ?>
         </div>
       </div>
+      <?php if ($tl): ?>
+        <div class="lic-tl" title="Πέρασε το <?= $tl['pct'] ?>% της περιόδου ισχύος">
+          <div class="lic-tl-bar <?= $left !== null && $left <= 30 ? 'warn' : '' ?>"><i style="width:<?= $tl['pct'] ?>%"></i><b style="left:<?= $tl['pct'] ?>%"></b></div>
+          <div class="lic-tl-ax"><span>Εγκατάσταση <?= e(date('d/m/Y', $tl['from'])) ?></span><?php if ($tl['pct'] >= 15 && $tl['pct'] <= 85): ?><span class="lic-tl-now" style="left:<?= $tl['pct'] ?>%">Σήμερα</span><?php endif; ?><span>Λήξη <?= e(date('d/m/Y', $tl['to'])) ?></span></div>
+        </div>
+      <?php endif; ?>
       <div class="lic-install">
         <small><?= icon('id', 14) ?> Install ID</small>
         <div class="copy-chip"><code id="instId"><?= e($installId) ?></code><button type="button" class="btn ghost sm" data-copy="#instId" title="Αντιγραφή"><?= icon('copy', 14) ?> Αντιγραφή</button></div>
@@ -76,6 +116,7 @@ $meter = static function (string $label, string $ic, int $used, int $max, string
 
   <form method="post" action="/license/policy" class="lic-policy" id="policy">
     <?= csrf_field() ?>
+    <div class="lic-col">
     <section class="card">
       <div class="card-h"><span class="h-ic"><?= icon('lock', 16) ?></span><div class="h-t"><b>Συνδέσεις</b><small>Αδράνεια και ταυτόχρονες συνδέσεις</small></div></div>
       <div class="card-b">
@@ -90,12 +131,25 @@ $meter = static function (string $label, string $ic, int $used, int $max, string
       </div>
     </section>
 
+    <section class="card lic-chk" id="checks">
+      <div class="card-h"><span class="h-ic"><?= icon('shield', 16) ?></span><div class="h-t"><b>Έλεγχος ασφαλείας</b><small>Γρήγορη εικόνα της τρέχουσας πολιτικής και των λογαριασμών</small></div>
+        <span class="lic-score <?= $nWarn ? 'warn' : 'ok' ?>"><?= $nOk ?>/<?= count($chk) ?> εντάξει</span></div>
+      <ul class="chk-list">
+        <?php foreach ($chk as [$tone, $ic, $t, $d, $href, $hl]): ?>
+          <li class="chk <?= $tone ?>"><span class="chk-ic"><?= icon($tone === 'ok' ? 'check' : ($tone === 'warn' ? 'alert' : $ic), 14) ?></span>
+            <span class="chk-b"><b><?= e($t) ?></b><?= $d !== '' ? '<small>' . e($d) . '</small>' : '' ?></span>
+            <?php if ($href !== ''): ?><a class="chk-go" href="<?= e($href) ?>"><?= e($hl) ?> <?= icon('arrow-r', 12) ?></a><?php endif; ?></li>
+        <?php endforeach; ?>
+      </ul>
+    </section>
+    </div>
+
     <section class="card">
       <div class="card-h"><span class="h-ic"><?= icon('activity', 16) ?></span><div class="h-t"><b>Καταγραφή ανά ενότητα</b><small>Τα συμβάντα ασφαλείας καταγράφονται πάντα</small></div>
         <div class="lic-all"><span class="muted">Όλες:</span><?php foreach (Audit::LEVELS as $k => $kl): ?><button type="button" class="chip-b" data-lvl-all="<?= $k ?>"><?= e($kl) ?></button><?php endforeach; ?></div></div>
       <div class="lvl-list">
         <?php foreach (Perms::moduleLabels() as $m => $l): $cur = $levels[$m] ?? 'basic'; ?>
-          <div class="lvl-row"><span><?= e($l) ?><em class="lvl-was" hidden></em></span>
+          <div class="lvl-row"><span><?= e($l) ?><?php $vn = $vol[$m] ?? 0; ?><small class="lvl-vol" title="Μέσος όρος εγγραφών ημέρας, τελευταίες 7 ημέρες"><?= $vn ? '~' . number_format($vn, 0, ',', '.') . ' / ημέρα' : 'καμία εγγραφή' ?></small><em class="lvl-was" hidden></em></span>
             <div class="seg sm lvl"><?php foreach (Audit::LEVELS as $k => $kl): ?><label><input type="radio" name="level[<?= e($m) ?>]" value="<?= $k ?>" <?= $cur === $k ? 'checked' : '' ?>><?= e($kl) ?></label><?php endforeach; ?></div>
           </div>
         <?php endforeach; ?>

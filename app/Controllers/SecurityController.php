@@ -349,7 +349,21 @@ final class SecurityController
         if (!Auth::can('license.manage') && !LicenseIssuer::eligible()) {
             abort(403);
         }
+        $db = App::db();
+        // Όγκος καταγραφής ανά ενότητα (μέσος όρος ημέρας, 7 ημέρες) — βοηθά στην επιλογή επιπέδου
+        $vol = [];
+        foreach ($db->all("SELECT COALESCE(module, 'system') m, COUNT(*) n FROM events WHERE tenant_id = {T} AND at >= ? GROUP BY COALESCE(module, 'system')", [date('Y-m-d H:i:s', strtotime('-7 days'))]) as $r) {
+            $vol[$r['m']] = (int) round($r['n'] / 7);
+        }
+        $u = $db->one("SELECT SUM(CASE WHEN password_hash IS NULL AND pin_hash IS NULL THEN 1 ELSE 0 END) nosecret, SUM(CASE WHEN must_change = 1 THEN 1 ELSE 0 END) mustc,
+                               SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) admins, SUM(CASE WHEN locked_until > ? THEN 1 ELSE 0 END) locked FROM users WHERE tenant_id = {T} AND active = 1", [now()]) ?? [];
+        $checks = [
+            'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'nosecret' => (int) ($u['nosecret'] ?? 0), 'mustc' => (int) ($u['mustc'] ?? 0),
+            'admins' => (int) ($u['admins'] ?? 0), 'locked' => (int) ($u['locked'] ?? 0),
+            'failed24' => (int) $db->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND type IN ('login.failed', 'login.lockout', 'login.denied') AND at >= ?", [date('Y-m-d H:i:s', time() - 86400)]),
+        ];
         return view('security/license', ['title' => 'Άδεια χρήσης & ασφάλεια', 'nav' => 'license', 'license' => License::info(), 'usage' => Sessions::usage(),
+            'vol' => $vol, 'checks' => $checks, 'installedAt' => $db->value("SELECT MAX(at) FROM events WHERE tenant_id = {T} AND type = 'license.install'"),
             'named' => (int) App::db()->value('SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND active = 1'), 'installId' => License::installId(),
             'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'auditDays' => (int) (Settings::get('audit.days') ?? 365),
             'levels' => array_combine(array_keys(Perms::moduleLabels()), array_map([Audit::class, 'level'], array_keys(Perms::moduleLabels()))),

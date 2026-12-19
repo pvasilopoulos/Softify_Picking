@@ -3261,3 +3261,40 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
 .al-chip{text-decoration:none!important;padding:2px 7px;border-radius:6px;min-width:0;justify-self:start;max-width:100%}
 .al-chip.al-from{background:var(--bad-soft)}.al-chip.al-to{background:var(--ok-soft)}
 .al-chip .al-json{background:var(--surface)}
+
+/* ---- Άδεια χρήσης: χρονογραμμή, έλεγχος ασφαλείας, όγκος καταγραφής ---- */
+.lic-tl{grid-column:1/-1;order:5;display:flex;flex-direction:column;gap:6px;margin-top:2px}
+.lic-tl-bar{position:relative;height:8px;border-radius:8px;background:var(--line-2)}
+.lic-tl-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 55%,transparent),var(--ok))}
+.lic-tl-bar.warn i{background:linear-gradient(90deg,color-mix(in srgb,var(--warn) 55%,transparent),var(--warn))}
+.lic-tl-bar b{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--surface);border:3px solid var(--ok);box-shadow:0 1px 3px rgba(16,24,40,.2)}
+.lic-tl-bar.warn b{border-color:var(--warn)}
+.lic-tl-ax{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.lic-tl-ax{position:relative}.lic-tl-now{position:absolute;transform:translateX(-50%);font-weight:650;color:var(--text-2)}
+.lic-col{display:flex;flex-direction:column;gap:18px;min-width:0}
+.lic-score{margin-left:auto;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px}
+.lic-score.ok{background:var(--ok-soft);color:var(--ok)}.lic-score.warn{background:var(--warn-soft);color:var(--warn)}
+.chk-list{list-style:none;margin:0;padding:4px 18px 12px}
+.chk{display:flex;align-items:flex-start;gap:11px;padding:10px 0;border-bottom:1px solid var(--line-2)}
+.chk:last-child{border-bottom:0}
+.chk-ic{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--surface-2);color:var(--muted)}
+.chk.ok .chk-ic{background:var(--ok-soft);color:var(--ok)}
+.chk.warn .chk-ic{background:var(--warn-soft);color:var(--warn)}
+.chk.info .chk-ic{background:var(--brand-soft);color:var(--brand-ink)}
+.chk-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.chk-b b{font-size:13px;font-weight:650}
+.chk-b small{font-size:12px;color:var(--muted);line-height:1.4}
+.chk-go{flex:none;align-self:center;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:650;color:var(--brand);text-decoration:none;padding:4px 8px;border-radius:7px}
+.chk-go:hover{background:var(--brand-soft)}
+.lvl-row>span{display:flex;flex-direction:column;gap:1px}
+.lvl-vol{font-size:11px;font-weight:500;color:var(--muted)}
+.lvl-was{font-style:normal;font-size:11px;font-weight:600;color:var(--brand)}
+@media (max-width:760px){
+  .lic-tl-now{display:none}
+  .lic-nav{display:none}
+  .chk-list{padding:2px 14px 10px}
+  .chk{flex-wrap:wrap}.chk-go{margin-left:37px;padding-left:0}
+  .lvl-row .seg.lvl{width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lvl-row .seg.lvl label{white-space:normal;font-size:12px;padding:6px 4px}
+  .lic-save{flex-wrap:wrap}.lic-save .muted{flex-basis:100%}
+}
