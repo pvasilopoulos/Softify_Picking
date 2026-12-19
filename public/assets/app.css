@@ -3520,3 +3520,15 @@ button.rl-frac{border:0;font:inherit;font-size:11px;font-weight:700;cursor:defau
 }
 .sh-page .sh-grid.one{grid-template-columns:minmax(0,860px)}
 .sh-grp a>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Σενάρια μετασχηματισμού ανά σειρά παραγγελίας */
+.xr{display:grid;gap:10px;margin:0 18px 14px;padding:14px;border:1px dashed var(--line-strong);border-radius:var(--r)}
+.xr-h{display:grid;gap:4px}.xr-h small{line-height:1.6}
+.xr-seen{display:inline-flex;gap:4px;align-items:center;margin-left:6px;padding:1px 8px;border-radius:20px;background:var(--surface-2);font-weight:600;color:var(--text-2)}
+.xr-seen em{font-style:normal;font-weight:500;color:var(--muted)}.xr-seen.on{background:var(--ok-soft);color:var(--ok)}
+.xr-row{display:grid;grid-template-columns:minmax(0,1.2fr) auto 120px minmax(0,1.2fr) minmax(0,1fr) auto;gap:10px;align-items:end;padding:12px;border-radius:var(--r-sm);background:var(--surface-2)}
+.xr-arrow{font-style:normal;font-size:18px;color:var(--muted);padding-bottom:9px}
+.xr-del{margin-bottom:2px}
+.xr [data-xr-add]{justify-self:start}
+@media(max-width:1200px){.xr-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.xr-arrow{display:none}.xr-row .xr-del{grid-column:1/-1;justify-self:end}}
+@media(max-width:640px){.xr-row{grid-template-columns:minmax(0,1fr)}}
+.xr .ser-pick .input{width:110px}.xr-row .xr-del{justify-self:end}

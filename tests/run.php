@@ -289,6 +289,25 @@ try {
     $d->run('DELETE FROM batches WHERE tenant_id = {T} AND id IN (?, ?, ?)', [$sb3, $sb4, $nb['id']]);
     $d->run('DELETE FROM stock WHERE tenant_id = {T} AND mtrl IN (777001, 777002, 777003)');
 
+    echo "▶ Σενάρια μετασχηματισμού ανά σειρά παραγγελίας\n";
+    $prevExec = \App\Core\App::config('soft1.execute');
+    \App\Core\Settings::set('soft1.execute', ['object' => 'SALDOC', 'series' => 7021, 'header' => ['WHOUSE' => 1000], 'rules' => [
+        ['from' => 7001, 'object' => '', 'series' => 7061, 'header' => []],
+        ['from' => 7002, 'object' => 'RETAILDOC', 'series' => 9001, 'header' => ['WHOUSE' => 2000]],
+    ]]);
+    $X = \App\Services\Execute::class;
+    $t1 = $X::target(['series' => 7001]);
+    $t2 = $X::target(['series' => 7002]);
+    $t0 = $X::target(['series' => 7999]);
+    $ord = ['findoc' => 1, 'fincode' => 'T-1', 'trdr' => 5, 'series' => 7002, 'batch_id' => null, 'picked_at' => null];
+    $pl = (new \App\Services\Execute())->payload($ord, [['mtrl' => 1, 'qty_open' => 1, 'qty_alloc' => 1, 'qty_picked' => 0, 'mtrlines' => 1, 'price' => 1]]);
+    $mapped = \App\Services\PayloadMap::apply($pl, $ord, ['rules' => [['sec' => 'SALDOC', 'field' => 'CCCX', 'value' => 'ok', 'type' => 'text', 'skip' => false]], 'lines' => 'standard', 'line_fields' => [], 'softify' => true]);
+    check('Σειρά παραγγελίας → δικό της παραστατικό (object/σειρά/πεδία), αλλιώς η προεπιλογή· οι κανόνες payload «SALDOC» πάνε στην κεφαλίδα',
+        $t1['object'] === 'SALDOC' && $t1['series'] === 7061 && $t1['header'] === ['WHOUSE' => 1000] && $t2['object'] === 'RETAILDOC' && $t2['series'] === 9001 && $t2['header'] === ['WHOUSE' => 2000]
+        && $t0['series'] === 7021 && $t0['rule'] === null && isset($pl['RETAILDOC'][0]) && !isset($pl['SALDOC']) && $pl['RETAILDOC'][0]['SERIES'] === 9001
+        && ($mapped['RETAILDOC'][0]['CCCX'] ?? null) === 'ok' && !isset($mapped['SALDOC']), json_encode([$t1, $t2, $t0]));
+    \App\Core\Settings::set('soft1.execute', $prevExec);
+
     echo "▶ Εκτέλεση\n";
     $o = $d->one('SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote LIMIT 1', [$b1['id']]);
     $ex = new Execute();

@@ -193,8 +193,30 @@ final class SettingsController
             flash('error', 'Τα επιπλέον πεδία παραστατικού πρέπει να είναι έγκυρο JSON, π.χ. {"WHOUSE": 1000}.');
             redirect('/settings?pane=docs#docs');
         }
+        // Σενάρια ανά σειρά παραγγελίας
+        $rules = [];
+        foreach ((array) ($_POST['exec_rules'] ?? []) as $r) {
+            $r = (array) $r;
+            $pick = static fn(string $k) => max(0, (int) ((string) ($r[$k] ?? '') === '__other' ? ($r[$k . '_other'] ?? 0) : ($r[$k] ?? 0)));
+            $from = $pick('from');
+            if ($from <= 0) {
+                continue;
+            }
+            $rh = trim((string) ($r['header'] ?? ''));
+            if ($rh !== '' && !is_array(json_decode($rh, true))) {
+                flash('error', 'Κανόνας σειράς ' . $from . ': τα επιπλέον πεδία πρέπει να είναι έγκυρο JSON, π.χ. {"WHOUSE": 1000}.');
+                redirect('/settings?pane=docs#docs');
+            }
+            if (isset($rules[$from])) {
+                flash('error', 'Η σειρά παραγγελίας ' . $from . ' υπάρχει σε δύο κανόνες.');
+                redirect('/settings?pane=docs#docs');
+            }
+            $rules[$from] = ['from' => $from, 'object' => strtoupper(mb_substr(preg_replace('/[^A-Za-z0-9_]/', '', (string) ($r['object'] ?? '')), 0, 30)),
+                'series' => $pick('series'), 'header' => $rh === '' ? [] : json_decode($rh, true)];
+        }
         Settings::set('soft1.execute', ['object' => trim((string) input('exec_object', 'SALDOC')) ?: 'SALDOC', 'series' => \App\Services\Series::input('exec_series'),
-            'header' => $header === '' ? [] : json_decode($header, true), 'voucher_field' => mb_substr(trim((string) input('voucher_field', '')), 0, 60)]);
+            'header' => $header === '' ? [] : json_decode($header, true), 'voucher_field' => mb_substr(trim((string) input('voucher_field', '')), 0, 60),
+            'rules' => array_values($rules)]);
         $fh = trim((string) input('fix_header', ''));
         if ($fh !== '' && !is_array(json_decode($fh, true))) {
             flash('error', 'Τα επιπλέον πεδία της διόρθωσης αποθέματος πρέπει να είναι έγκυρο JSON, π.χ. {"WHOUSE": 1000}.');

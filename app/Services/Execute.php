@@ -38,6 +38,24 @@ final class Execute
         return App::config('app.convert_mode', 'immediate') === 'batch' ? 'batch' : 'immediate';
     }
 
+    /**
+     * Σενάριο μετασχηματισμού για την παραγγελία: κανόνας ανά σειρά παραγγελίας, αλλιώς η προεπιλογή.
+     * @return array{object:string, series:int, header:array, rule:?int} rule = θέση του κανόνα που ταίριαξε
+     */
+    public static function target(array $o): array
+    {
+        $cfg = (array) App::config('soft1.execute');
+        $t = ['object' => (string) ($cfg['object'] ?? 'SALDOC') ?: 'SALDOC', 'series' => (int) ($cfg['series'] ?? 0), 'header' => (array) ($cfg['header'] ?? []), 'rule' => null];
+        $from = (int) ($o['series'] ?? 0);
+        foreach ((array) ($cfg['rules'] ?? []) as $i => $r) {
+            if ($from > 0 && (int) ($r['from'] ?? 0) === $from) {
+                return ['object' => trim((string) ($r['object'] ?? '')) ?: $t['object'], 'series' => (int) ($r['series'] ?? 0) ?: $t['series'],
+                    'header' => array_merge($t['header'], (array) ($r['header'] ?? [])), 'rule' => (int) $i];
+            }
+        }
+        return $t;
+    }
+
     public static function requireCheck(): bool
     {
         return (bool) App::config('app.require_check', false);
@@ -58,6 +76,7 @@ final class Execute
     public function payload(array $o, array $lines, ?array $voucher = null, bool $raw = false): array
     {
         $cfg = (array) App::config('soft1.execute');
+        $tg = self::target($o);
         $items = [];
         $tot = ['LINES' => 0, 'QTY' => 0.0, 'VALUE' => 0.0, 'ORDERED' => 0.0, 'SHORT' => 0.0];
         foreach ($lines as $l) {
@@ -107,7 +126,8 @@ final class Execute
             : null;
         $user = Auth::user();
         $data = [
-            'SALDOC'   => [array_merge(['SERIES' => (int) ($cfg['series'] ?? 0), 'TRDR' => (int) $o['trdr'], 'COMMENTS' => 'Softify Picking · ' . $o['fincode']], (array) ($cfg['header'] ?? []))],
+            // Κεφαλίδα με το όνομα του object (SALDOC, RETAILDOC, …)
+            $tg['object'] => [array_merge(['SERIES' => $tg['series'], 'TRDR' => (int) $o['trdr'], 'COMMENTS' => 'Softify Picking · ' . $o['fincode']], $tg['header'])],
             'ITELINES' => $items,
             // Πλήρη στοιχεία παραγγελίας / αποστολής / picking (για το custom web service· δεν στέλνονται στο τυπικό setData)
             'SOFTIFY'  => [
@@ -311,7 +331,7 @@ final class Execute
         if (!$payload['ITELINES']) {
             throw new \RuntimeException('Δεν υπάρχουν ποσότητες για εκτέλεση.');
         }
-        $object = (string) (((array) App::config('soft1.execute'))['object'] ?? 'SALDOC') ?: 'SALDOC';
+        $object = self::target($o)['object'];
         $job = $db->insert('outbox', ['kind' => 'execute', 'findoc' => $findoc, 'payload' => json_encode(['object' => $object, 'data' => $payload], JSON_UNESCAPED_UNICODE),
             'status' => 'sending', 'attempts' => 1, 'created_at' => now()]);
         try {

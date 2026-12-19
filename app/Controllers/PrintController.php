@@ -76,14 +76,14 @@ final class PrintController
     /** Παραστατικό SoftOne (απόδειξη / τιμολόγιο) σε PDF· κρατιέται τοπικά μετά την πρώτη λήψη. */
     public function doc(string $findoc): string
     {
-        $o = App::db()->one('SELECT findoc, fincode, status, erp_doc, erp_findoc FROM orders WHERE tenant_id = {T} AND findoc = ?', [(int) $findoc]) ?? abort(404);
+        $o = App::db()->one('SELECT findoc, fincode, series, status, erp_doc, erp_findoc FROM orders WHERE tenant_id = {T} AND findoc = ?', [(int) $findoc]) ?? abort(404);
         if ($o['status'] !== 'executed' || !$o['erp_findoc']) {
             return $this->docError($o, $o['status'] !== 'executed' ? 'Η παραγγελία δεν έχει μετασχηματιστεί ακόμη στο SoftOne.' : 'Δεν είναι γνωστό το id του παραστατικού στο SoftOne.');
         }
         $file = \App\Core\Tenant::dir() . '/docs/' . (int) $o['erp_findoc'] . '.pdf';
         if (!is_file($file) || isset($_GET['fresh'])) {
             try {
-                $object = (string) (((array) App::config('soft1.execute'))['object'] ?? 'SALDOC') ?: 'SALDOC';
+                $object = \App\Services\Execute::target($o)['object'];
                 $pdf = App::soft1()->printDoc($object, (string) $o['erp_findoc']);
                 if (!str_starts_with($pdf, '%PDF')) {
                     throw new \RuntimeException('Το SoftOne δεν επέστρεψε PDF.');

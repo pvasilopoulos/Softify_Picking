@@ -74,12 +74,14 @@ final class PayloadMap
                     $data['ITELINES'][$i] = self::set($line, $r, $ctx + self::flat(['LINE' => $line]));
                 }
             } elseif ($r['sec'] !== 'SOFTIFY') {
-                $row = (array) ($data[$r['sec']][0] ?? []);
+                // «SALDOC» = η κεφαλίδα του παραστατικού, όποιο κι αν είναι το object (π.χ. RETAILDOC από κανόνα σειράς)
+                $sec = $r['sec'] === 'SALDOC' && !isset($data['SALDOC']) ? (string) (array_key_first(array_diff_key($data, ['ITELINES' => 1, 'SOFTIFY' => 1])) ?? 'SALDOC') : $r['sec'];
+                $row = (array) ($data[$sec][0] ?? []);
                 $row = self::set($row, $r, $ctx);
                 if ($row) {
-                    $data[$r['sec']] = [$row];
+                    $data[$sec] = [$row];
                 } else {
-                    unset($data[$r['sec']]);
+                    unset($data[$sec]);
                 }
             }
         }

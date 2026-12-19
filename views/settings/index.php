@@ -6,8 +6,14 @@ use App\Services\Workstations;
 
 $sel = static fn(bool $c) => $c ? 'selected' : '';
 // Σειρά παραστατικού: επιλογή από τη λίστα του SoftOne (ή «Άλλη» με αριθμό)
-$seriesPick = static function (string $name, int $value, string $object): string {
+$seriesPick = static function (string $name, int $value, string $object, ?string $other = null, array $extra = []): string {
     $c = \App\Services\Series::cached($object);
+    // Σειρές που υπάρχουν στις παραγγελίες αλλά όχι (ακόμη) στη λίστα του SoftOne
+    foreach ($extra as $code => $label) {
+        if (!in_array((int) $code, array_column($c['list'], 'code'), true)) {
+            $c['list'][] = ['code' => (int) $code, 'name' => $label];
+        }
+    }
     $codes = array_column($c['list'], 'code');
     $h = '<span class="ser-pick"><select class="select" name="' . $name . '" data-series-sel>'
         . '<option value="">— Χωρίς σειρά —</option>';
@@ -18,7 +24,7 @@ $seriesPick = static function (string $name, int $value, string $object): string
         $h .= '<option value="' . $value . '" selected>' . $value . ($c['list'] ? ' (δεν υπάρχει στη λίστα)' : '') . '</option>';
     }
     return $h . '<option value="__other">Άλλη σειρά (αριθμός)…</option></select>'
-        . '<input class="input" name="' . $name . '_other" inputmode="numeric" placeholder="Αριθμός σειράς" hidden data-series-other></span>';
+        . '<input class="input" name="' . ($other ?? $name . '_other') . '" inputmode="numeric" placeholder="Αριθμός σειράς" hidden data-series-other></span>';
 };
 $seriesBar = static function (string $objectInput, string $object): string {
     $c = \App\Services\Series::cached($object);
@@ -223,12 +229,37 @@ $navWarn = array_filter([
         <option value="immediate" <?= $sel($app['convert_mode'] === 'immediate') ?>>Αμέσως, με την Εκτέλεση κάθε παραγγελίας</option>
         <option value="batch" <?= $sel($app['convert_mode'] === 'batch') ?>>Στο τέλος του batch, όλες μαζί</option>
       </select></label>
-      <label class="f"><span>Object</span><input class="input" name="exec_object" value="<?= e($exec['object'] ?? 'SALDOC') ?>"></label>
-      <label class="f"><span>Σειρά παραστατικού (SERIES)</span><?= $seriesPick('exec_series', (int) ($exec['series'] ?? 0), (string) ($exec['object'] ?? 'SALDOC') ?: 'SALDOC') ?></label>
+      <label class="f"><span>Object (προεπιλογή)</span><input class="input" name="exec_object" value="<?= e($exec['object'] ?? 'SALDOC') ?>"></label>
+      <label class="f"><span>Σειρά παραστατικού (προεπιλογή)</span><?= $seriesPick('exec_series', (int) ($exec['series'] ?? 0), (string) ($exec['object'] ?? 'SALDOC') ?: 'SALDOC') ?></label>
       <label class="f"><span>Πεδίο για τον αριθμό voucher</span><input class="input mono" name="voucher_field" value="<?= e($exec['voucher_field'] ?? '') ?>" placeholder="π.χ. MTRDOC.CCCVOUCHER"></label>
       <label class="f wide"><span>Επιπλέον πεδία κεφαλίδας (JSON)</span><input class="input mono" name="exec_header" value="<?= e(($exec['header'] ?? []) ? json_encode($exec['header'], JSON_UNESCAPED_UNICODE) : '') ?>" placeholder='{"WHOUSE": 1000}'></label>
     </div>
-    <?= $seriesBar('exec_object', (string) ($exec['object'] ?? 'SALDOC') ?: 'SALDOC') ?>
+    <?php
+    $xObj = (string) ($exec['object'] ?? 'SALDOC') ?: 'SALDOC';
+    $xSeen = [];
+    foreach (\App\Core\App::db()->all('SELECT series, COUNT(*) AS n FROM orders WHERE tenant_id = {T} AND series IS NOT NULL GROUP BY series ORDER BY n DESC') as $r) {
+        $xSeen[(int) $r['series']] = (int) $r['n'];
+    }
+    $xRule = static function (string $i, array $r) use ($seriesPick, $xObj, $xSeen): string {
+        $p = 'exec_rules[' . $i . ']';
+        $h = '<div class="xr-row" data-xr>'
+            . '<label class="f"><span>Όταν η σειρά της παραγγελίας είναι</span>' . $seriesPick($p . '[from]', (int) ($r['from'] ?? 0), $xObj, $p . '[from_other]', array_map(static fn($n) => $n . ' παραγγελίες', $xSeen)) . '</label>'
+            . '<i class="xr-arrow">→</i>'
+            . '<label class="f xr-obj"><span>Object</span><input class="input mono" name="' . $p . '[object]" value="' . e((string) ($r['object'] ?? '')) . '" placeholder="' . e($xObj) . '"></label>'
+            . '<label class="f"><span>Μετασχηματισμός σε σειρά</span>' . $seriesPick($p . '[series]', (int) ($r['series'] ?? 0), $xObj, $p . '[series_other]') . '</label>'
+            . '<label class="f xr-head"><span>Επιπλέον πεδία (JSON)</span><input class="input mono" name="' . $p . '[header]" value="' . e(!empty($r['header']) ? json_encode($r['header'], JSON_UNESCAPED_UNICODE) : '') . '" placeholder=\'{"WHOUSE": 1000}\'></label>'
+            . '<button type="button" class="btn ghost sm xr-del" data-xr-del title="Διαγραφή κανόνα">' . icon('trash', 15) . '</button></div>';
+        return $h;
+    };
+    $xRules = (array) ($exec['rules'] ?? []);
+    ?>
+    <div class="xr" data-xr-list>
+      <div class="xr-h"><b>Σενάρια ανά σειρά παραγγελίας</b><small class="muted">Κάθε σειρά παραγγελίας μετασχηματίζεται σε δικό της παραστατικό. Σειρά χωρίς κανόνα → η προεπιλογή πάνω.<?php if ($xSeen): ?> Σειρές στις παραγγελίες: <?php foreach ($xSeen as $s => $n): ?><span class="xr-seen<?= in_array($s, array_map(static fn($r) => (int) ($r['from'] ?? 0), $xRules), true) ? ' on' : '' ?>"><?= $s ?> <em><?= $n ?></em></span><?php endforeach; ?><?php endif; ?></small></div>
+      <?php foreach ($xRules as $i => $r): ?><?= $xRule((string) $i, (array) $r) ?><?php endforeach; ?>
+      <template data-xr-tpl><?= $xRule('__i__', []) ?></template>
+      <button type="button" class="btn sm" data-xr-add><?= icon('plus', 15) ?> Κανόνας σειράς</button>
+    </div>
+    <?= $seriesBar('exec_object', $xObj) ?>
     <div class="f-hint"><b>Αμέσως:</b> Εκτέλεση → voucher → παραστατικό → εκτυπώσεις → επόμενη. <b>Στο τέλος του batch:</b> κάθε παραγγελία συσκευάζεται (voucher, ετικέτα) και ένα κουμπί μετασχηματίζει όλες μαζί. Οι γραμμές «διαβάζουν» την παραγγελία (<code>FINDOCS</code> / <code>MTRLINESS</code>) ώστε να ενημερώνεται το υπόλοιπό της.</div>
   </section>
   <?php $FX = \App\Services\StockFix::config(); ?>
@@ -1116,6 +1147,14 @@ document.querySelectorAll('.sum-edit input').forEach(function (i) {
     window.mysQzPrinters().then(function (list) { document.getElementById('qzPrinters').innerHTML = (list || []).map(function (p) { return '<option value="' + p.replace(/"/g, '&quot;') + '">'; }).join(''); });
   });
 })();
+// Σενάρια μετασχηματισμού ανά σειρά παραγγελίας
+document.addEventListener('click', function (e) {
+  var add = e.target.closest('[data-xr-add]'), del = e.target.closest('[data-xr-del]');
+  if (add) { var l = add.closest('[data-xr-list]'), t = l.querySelector('[data-xr-tpl]'), d = document.createElement('div');
+    d.innerHTML = t.innerHTML.replace(/__i__/g, 'n' + Date.now()); var row = d.firstElementChild; l.insertBefore(row, t); var s = row.querySelector('select'); if (s) { s.focus(); }
+    row.closest('form') && row.closest('form').dispatchEvent(new Event('input', { bubbles: true })); }
+  if (del) { var f = del.closest('form'); del.closest('[data-xr]').remove(); if (f) { f.dispatchEvent(new Event('input', { bubbles: true })); } }
+});
 // Σειρές παραστατικών από το SoftOne
 (function () {
   function sync(sel) { var o = sel.parentNode.querySelector('[data-series-other]'); o.hidden = sel.value !== '__other'; if (!o.hidden) { o.focus(); } }
