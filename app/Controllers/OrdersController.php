@@ -438,6 +438,9 @@ final class OrdersController
                 flash('warning', count($b['taken']) . ' παραγγελίες είχαν ήδη μπει σε άλλο batch και παραλείφθηκαν.');
             }
             flash('success', "Δημιουργήθηκε το batch {$b['code']}.");
+            if (\App\Services\PickList::config()['autoprint']) {
+                $_SESSION['autoprint'] = '/pick/' . (int) $b['id'] . '/print';   // τυπώνεται στην επόμενη σελίδα (εκτυπωτής «Picking list» του σταθμού)
+            }
             redirect('/execute/batch/' . $b['id']);
         } catch (\RuntimeException $e) {
             flash('error', $e->getMessage());

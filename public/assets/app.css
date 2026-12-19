@@ -3703,3 +3703,14 @@ td.r .st-chips{justify-content:flex-end}
 body.pick-big .stop-bin.multi b{font-size:24px}
 .rbin small{font-size:10px;font-weight:700;margin-left:3px;opacity:.75}
 .stk-bin{overflow-wrap:anywhere}
+/* Picking list: πρότυπα και ζωντανή προεπισκόπηση */
+.plt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.plt-o{display:flex;flex-direction:column;gap:2px;padding:11px 13px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer;background:var(--surface)}
+.plt-o input{position:absolute;opacity:0;pointer-events:none}
+.plt-o small{color:var(--muted);font-size:12px}
+.plt-o:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+.plt-o:has(input:checked) b{color:var(--brand-ink)}
+.pl-prev{margin-top:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#e5e7eb}
+.pl-prev-h{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--surface);border-bottom:1px solid var(--line-2);flex-wrap:wrap}
+.pl-prev iframe{display:block;width:100%;height:620px;border:0;background:#f3f4f6}
+@media(max-width:700px){.plt{grid-template-columns:1fr}}

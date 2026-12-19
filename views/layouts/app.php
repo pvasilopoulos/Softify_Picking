@@ -40,6 +40,7 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= e($title ?? '') ?> · <?= e(\App\Core\Brand::title()) ?></title>
 <meta name="csrf" content="<?= e(csrf_token()) ?>">
+<?php if (!empty($_SESSION['autoprint'])): ?><meta name="autoprint" content="<?= e((string) $_SESSION['autoprint']) ?>"><?php unset($_SESSION['autoprint']); endif; ?>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= asset('app.css') ?>">

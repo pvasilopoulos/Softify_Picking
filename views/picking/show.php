@@ -8,6 +8,7 @@
     <button type="button" class="btn ghost sm" data-big title="Μεγάλα γράμματα (κινητό / τερματικό)">A⁺</button>
     <button type="button" class="btn ghost sm" data-fullscreen title="Πλήρης οθόνη">⛶</button>
     <a class="btn sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank"><?= icon('printer', 15) ?><span class="hide-m"> Picking list</span></a>
+    <a class="btn ghost sm hide-m" href="/pick/<?= (int) $b['id'] ?>/print?pending=1" target="_blank" title="Επανεκτύπωση μόνο όσων δεν έχουν μαζευτεί ακόμη">⏳ Εκκρεμή</a>
     <button class="btn sm" data-undo title="Αναίρεση τελευταίας σάρωσης">↶<span class="hide-m"> Αναίρεση</span> <span data-kbd="pick_undo"></span></button>
   </div>
 </div>

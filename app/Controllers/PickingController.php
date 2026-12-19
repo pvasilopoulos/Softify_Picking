@@ -162,12 +162,31 @@ final class PickingController
         $orders = App::db()->all("SELECT o.tote, o.fincode, o.findoc, o.customer_name, o.phone, o.payment_name, o.cod_amount, o.courier_code, o.courier_name, o.shipment_id, o.carrier, o.priority, o.comments,
                                          (SELECT COALESCE(SUM(l.qty_open), 0) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS pieces
                                     FROM orders o WHERE o.tenant_id = {T} AND o.batch_id = ? AND o.status = 'batched' AND o.packed_at IS NULL ORDER BY o.tote", [(int) $id]);
-        $cfg = \App\Services\PickList::config();
-        // Προσωρινή αλλαγή από την ίδια τη σελίδα (?group= / ?sort=) χωρίς αλλαγή ρυθμίσεων
+        $PL = \App\Services\PickList::class;
+        // Ζωντανή προεπισκόπηση από τις Ρυθμίσεις (?pv=1&pl_…): οι ρυθμίσεις της φόρμας χωρίς αποθήκευση
+        $preview = input('pv') === '1' && can('settings.manage');
+        $cfg = $preview ? $PL::fromInput($_GET) : $PL::config();
+        // Προσωρινή αλλαγή από την ίδια τη σελίδα (?group= / ?sort= / ?tpl= / ?split= / ?pending=) χωρίς αλλαγή ρυθμίσεων
         $group = (string) (input('group') ?: $cfg['group']);
         $cfg['group'] = array_key_exists($group, self::GROUPS) ? $group : $cfg['group'];
         $sort = (string) input('sort', '');
-        $cfg['sort'] = array_key_exists($sort, \App\Services\PickList::SORTS) ? $sort : $cfg['sort'];
-        return view('picking/print', ['title' => $cfg['title'] . ' ' . $s['batch']['code'], 's' => $s, 'orders' => $orders, 'group' => $cfg['group'], 'cfg' => $cfg], 'print');
+        $cfg['sort'] = array_key_exists($sort, $PL::SORTS) ? $sort : $cfg['sort'];
+        $tpl = (string) input('tpl', '');
+        $cfg['template'] = array_key_exists($tpl, $PL::TEMPLATES) ? $tpl : $cfg['template'];
+        if (in_array(input('split'), ['0', '1'], true)) {
+            $cfg['split'] = input('split') === '1';
+        }
+        $pending = input('pending') === '1';
+        // Αριθμός στάσης = σειρά στη διαδρομή του τερματικού (πριν από φίλτρα / ομαδοποίηση)
+        $all = array_values($s['stops']);
+        foreach ($all as $i => &$st) {
+            $st['no'] = $i + 1;
+        }
+        unset($st);
+        $stops = $pending ? $PL::pending($all) : $all;
+        $https = ($_SERVER['HTTPS'] ?? '') !== '' && $_SERVER['HTTPS'] !== 'off' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+        $url = ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . '/pick/' . (int) $id;
+        return view('picking/print', ['title' => $cfg['title'] . ' ' . $s['batch']['code'], 's' => $s, 'stops' => $stops, 'orders' => $orders, 'group' => $cfg['group'], 'cfg' => $cfg,
+            'pending' => $pending, 'preview' => $preview, 'extras' => $PL::extras($stops), 'url' => $url], 'print');
     }
 }

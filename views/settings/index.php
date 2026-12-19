@@ -408,7 +408,12 @@ $navWarn = array_filter([
   <section class="card" id="picklist">
     <div class="card-h"><?= icon('printer') ?> Picking list (αναφορά)
       <?php if ($app['picklist_preview']): ?><a class="btn sm" style="margin-left:auto" target="_blank" href="/pick/<?= (int) $app['picklist_preview'] ?>/print"><?= icon('eye', 15) ?> Προεπισκόπηση</a><?php endif; ?></div>
-    <p class="muted" style="margin:0 0 12px">Τι τυπώνεται στο φύλλο συλλογής. Ομαδοποίηση και ταξινόμηση αλλάζουν και προσωρινά από την ίδια τη σελίδα εκτύπωσης.</p>
+    <p class="muted" style="margin:0 0 12px">Τι τυπώνεται στο φύλλο συλλογής. Ομαδοποίηση, πρότυπο, «μόνο εκκρεμή» και «φύλλο ανά ζώνη» αλλάζουν και προσωρινά από την ίδια τη σελίδα εκτύπωσης.</p>
+    <div class="plt" role="group" aria-label="Πρότυπο">
+      <?php foreach (['detailed' => ['Αναλυτικό', 'A4 · εικόνες, θέσεις, τελάρα, άλλοι χώροι'], 'compact' => ['Συμπαγές', 'A4 · πυκνό, χωρίς εικόνες, περισσότερες γραμμές'], 'thermal' => ['Θερμικό 80mm', 'Ρολό · μία στάση ανά μπλοκ']] as $k => [$t, $d]): ?>
+        <label class="plt-o"><input type="radio" name="pl_template" value="<?= $k ?>" <?= $chk($P['template'] === $k) ?> data-pl-tpl><b><?= $t ?></b><small><?= $d ?></small></label>
+      <?php endforeach; ?>
+    </div>
     <div class="fgrid">
       <label class="f"><span>Τίτλος</span><input class="input" name="pl_title" value="<?= e($P['title']) ?>" maxlength="80"></label>
       <label class="f"><span>Ομαδοποίηση</span><select class="select" name="pl_group"><?php foreach ($PL::GROUPS as $k => $l): ?><option value="<?= $k ?>" <?= $sel($P['group'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
@@ -429,10 +434,61 @@ $navWarn = array_filter([
         <label class="chk"><input type="checkbox" name="pl_show_meta" value="1" <?= $chk($P['show_meta']) ?>><span>Picker, πλήθη, ώρα εκτύπωσης</span></label>
         <label class="chk"><input type="checkbox" name="pl_group_totals" value="1" <?= $chk($P['group_totals']) ?>><span>Σύνολα ανά ομάδα</span></label>
         <label class="chk"><input type="checkbox" name="pl_signatures" value="1" <?= $chk($P['signatures']) ?>><span>Γραμμές υπογραφής (συλλογή / έλεγχος / συσκευασία)</span></label>
+        <label class="chk"><input type="checkbox" name="pl_qr" value="1" <?= $chk($P['qr']) ?>><span>QR του batch (ανοίγει το picking στο κινητό)</span></label>
+        <label class="chk"><input type="checkbox" name="pl_tote_colors" value="1" <?= $chk($P['tote_colors']) ?>><span>Χρώμα ανά τελάρο (T1 μπλε, T2 κόκκινο…)</span></label>
+        <label class="chk"><input type="checkbox" name="pl_page_numbers" value="1" <?= $chk($P['page_numbers']) ?>><span>Αρίθμηση σελίδων και ώρα στο υποσέλιδο</span></label>
+      </fieldset>
+      <fieldset><legend>Διαδρομή &amp; ζώνες</legend>
+        <label class="chk strong"><input type="checkbox" name="pl_zones" value="1" <?= $chk($P['zones']) ?>><span>Επικεφαλίδα ανά ζώνη με υποσύνολα (στην ομαδοποίηση ανά θέση)</span></label>
+        <label class="f" style="margin:6px 0 4px"><span>Ζώνη από τη θέση</span><select class="select" name="pl_zone_by"><?php foreach ($PL::ZONE_BY as $k => $l): ?><option value="<?= $k ?>" <?= $sel($P['zone_by'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+        <label class="chk"><input type="checkbox" name="pl_zone_break" value="1" <?= $chk($P['zone_break']) ?>><span>Νέα σελίδα σε κάθε ζώνη</span></label>
+        <label class="chk"><input type="checkbox" name="pl_split" value="1" <?= $chk($P['split']) ?>><span>Ξεχωριστό φύλλο ανά ζώνη (πολλοί pickers)</span></label>
+        <label class="chk"><input type="checkbox" name="pl_nobin_section" value="1" <?= $chk($P['nobin_section']) ?>><span>Ενότητα «Χωρίς θέση» στο τέλος</span></label>
+      </fieldset>
+      <fieldset><legend>Αυτόματη εκτύπωση</legend>
+        <label class="chk strong"><input type="checkbox" name="pl_autoprint" value="1" <?= $chk($P['autoprint']) ?>><span>Εκτύπωση μόλις δημιουργηθεί batch</span></label>
+        <small class="muted">Στον εκτυπωτή «Picking list» του σταθμού εργασίας (QZ Tray / kiosk = χωρίς παράθυρο, αλλιώς παράθυρο εκτύπωσης).</small>
       </fieldset>
     </div>
     <label class="f wide" style="margin-top:12px"><span>Σημείωση στο τέλος</span><textarea class="input" name="pl_footer" rows="2" maxlength="300" placeholder="π.χ. Τα ελλείποντα σημειώνονται με Χ και παραδίδονται στον υπεύθυνο."><?= e($P['footer']) ?></textarea></label>
+    <?php if ($app['picklist_preview']): ?>
+    <div class="pl-prev" data-pl-prev="<?= (int) $app['picklist_preview'] ?>">
+      <div class="pl-prev-h"><b>Ζωντανή προεπισκόπηση</b><span class="muted">με τις ρυθμίσεις της φόρμας, πριν την αποθήκευση · batch #<?= (int) $app['picklist_preview'] ?></span><div class="grow"></div>
+        <a class="btn sm ghost" target="_blank" data-pl-open href="/pick/<?= (int) $app['picklist_preview'] ?>/print"><?= icon('eye', 14) ?> Σε νέα καρτέλα</a></div>
+      <iframe title="Προεπισκόπηση picking list" data-pl-frame loading="lazy"></iframe>
+    </div>
+    <?php else: ?><p class="muted" style="margin-top:10px">Η ζωντανή προεπισκόπηση εμφανίζεται όταν υπάρχει ανοιχτό batch.</p><?php endif; ?>
   </section>
+  <script>
+  (function () {
+    var card = document.getElementById('picklist'); if (!card) { return; }
+    // Πρότυπα: προρυθμίζουν πεδία (μετά αλλάζουν ελεύθερα)
+    var set = function (n, v) { card.querySelectorAll('[name="' + n + '"]').forEach(function (el) { if (el.type === 'checkbox') { el.checked = !!v; } else { el.value = v; } }); };
+    var col = function (k, on) { var el = card.querySelector('[name="pl_columns[]"][value="' + k + '"]'); if (el) { el.checked = on; } };
+    card.querySelectorAll('[data-pl-tpl]').forEach(function (r) {
+      r.addEventListener('change', function () {
+        if (r.value === 'compact') { set('pl_font', 's'); set('pl_orientation', 'portrait'); col('image', false); col('linebc', false); }
+        if (r.value === 'detailed') { set('pl_font', 'm'); col('image', true); }
+        if (r.value === 'thermal') { col('image', false); set('pl_totes_table', true); }
+        refresh();
+      });
+    });
+    var box = card.querySelector('[data-pl-prev]'); if (!box) { return; }
+    var fr = box.querySelector('[data-pl-frame]'), open = box.querySelector('[data-pl-open]'), t = null;
+    var url = function () {
+      var p = new URLSearchParams(); p.set('pv', '1');
+      card.querySelectorAll('[name^="pl_"]').forEach(function (el) {
+        if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) { return; }
+        p.append(el.name, el.value);
+      });
+      return '/pick/' + box.dataset.plPrev + '/print?' + p.toString();
+    };
+    var refresh = function () { clearTimeout(t); t = setTimeout(function () { var u = url(); fr.src = u; open.href = u; }, 350); };
+    card.addEventListener('input', refresh); card.addEventListener('change', refresh);
+    window.plPreviewRefresh = refresh;
+    new IntersectionObserver(function (en, ob) { if (en[0].isIntersecting) { refresh(); ob.disconnect(); } }).observe(box);
+  })();
+  </script>
 </div>
 
 <!-- ============ 5. Μεταφορείς ============ -->

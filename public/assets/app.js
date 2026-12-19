@@ -673,6 +673,9 @@ document.addEventListener('change', function (e) {
 
   /** Εκτύπωση εγγράφου της εφαρμογής με τον τρόπο του σταθμού εργασίας. */
   window.mysPrint = function (url, kind) { queue.push({ url: url, kind: kind || kindOf(url) }); if (!busy) { next(); } };
+  // Αυτόματη εκτύπωση picking list μετά τη δημιουργία batch (Ρυθμίσεις → Picking list)
+  var ap = document.querySelector('meta[name="autoprint"]');
+  if (ap && /^\/pick\/\d+\/print$/.test(ap.content)) { setTimeout(function () { window.mysPrint(ap.content, 'list'); }, 400); }
   window.mysQzPrinters = function () { return loadQz().then(function (qz) { return qz.printers.find(); }); };
 
   var post = function (url, data) {

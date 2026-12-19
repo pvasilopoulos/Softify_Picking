@@ -887,6 +887,24 @@ try {
     $bins = $d->column('SELECT bin FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049 ORDER BY mtrlines');
     $ord = [['bin' => 'A-10', 'code' => 'x'], ['bin' => null, 'code' => 'y'], ['bin' => 'A-2', 'code' => 'z'], ['bin' => 'B-1', 'code' => 'w']];
     usort($ord, static fn($a, $b) => \App\Services\PickList::binCmp($a['bin'], $b['bin']));
+    // Picking list: QR (test vectors ISO 18004), ζώνες, «Χωρίς θέση», μόνο εκκρεμή
+    $qrM = (new \App\Core\Qr())->encode('https://picking.example.gr/pick/12');
+    $PLs = [
+        ['mtrl' => 1, 'bin' => 'B2CK1 / B3', 'code' => 'b', 'qty' => 2.0, 'picked' => 1.0, 'short' => 0.0, 'targets' => [['tote' => 1, 'qty' => 1.0, 'picked' => 1.0, 'short' => 0.0], ['tote' => 2, 'qty' => 1.0, 'picked' => 0.0, 'short' => 0.0]]],
+        ['mtrl' => 2, 'bin' => null, 'code' => 'n', 'qty' => 1.0, 'picked' => 0.0, 'short' => 0.0, 'targets' => [['tote' => 3, 'qty' => 1.0, 'picked' => 0.0, 'short' => 0.0]]],
+        ['mtrl' => 3, 'bin' => 'A10', 'code' => 'a', 'qty' => 1.0, 'picked' => 1.0, 'short' => 0.0, 'targets' => [['tote' => 1, 'qty' => 1.0, 'picked' => 1.0, 'short' => 0.0]]],
+        ['mtrl' => 4, 'bin' => 'A2B', 'code' => 'c', 'qty' => 1.0, 'picked' => 0.0, 'short' => 0.0, 'targets' => [['tote' => 2, 'qty' => 1.0, 'picked' => 0.0, 'short' => 0.0]]],
+    ];
+    $plg = \App\Services\PickList::groups($PLs, 'bin', 'bin', ['zones' => true, 'zone_by' => 'letter', 'nobin_section' => true]);
+    $plg2 = \App\Services\PickList::groups($PLs, 'bin', 'bin', ['zones' => true, 'zone_by' => 'aisle']);
+    $plp = \App\Services\PickList::pending($PLs);
+    check('Picking list: QR (Reed–Solomon / format / version κατά ISO 18004), ζώνες διαδρομής, «Χωρίς θέση» στο τέλος, μόνο εκκρεμή',
+        \App\Core\Qr::remainder([32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17], \App\Core\Qr::divisor(10)) === [196, 35, 39, 119, 235, 215, 231, 226, 93, 23]
+        && \App\Core\Qr::formatBits(1) === 0b101000100100101 && \App\Core\Qr::versionBits(7) === 0b000111110010010100 && count($qrM) === 29 && $qrM[0][0] && !$qrM[1][1] && $qrM[6][8] && !$qrM[6][7]
+        && str_starts_with(\App\Core\Qr::svg('x'), '<svg')
+        && array_keys($plg) === ['Ζώνη A', 'Ζώνη B', 'Χωρίς θέση'] && array_column($plg['Ζώνη A'], 'code') === ['c', 'a'] && array_keys($plg2) === ['Ζώνη A2', 'Ζώνη A10', 'Ζώνη B2', 'Χωρίς θέση']
+        && array_column($plp, 'mtrl') === [1, 2, 4] && $plp[0]['qty'] == 1.0 && array_column($plp[0]['targets'], 'tote') === [2]
+        && \App\Services\PickList::toteColor(11) === \App\Services\PickList::toteColor(1) && \App\Services\PickList::config()['group'] === 'bin', json_encode([array_keys($plg), array_keys($plg2)], JSON_UNESCAPED_UNICODE));
     check('Θέση είδους από ItemPosition (χωρίς κενά)· διαδρομή με φυσική σειρά θέσεων, χωρίς θέση στο τέλος', $bins === [null, 'A-2', 'A-10'] && array_column($ord, 'bin') === ['A-2', 'A-10', 'B-1', null]
         && \App\Services\OrderSync::bin(['ITEM_POSITION' => ' Γ-3 ']) === 'Γ-3' && \App\Services\OrderSync::bin(['ItemPosition' => 'D3A/D3B /D2AK1/']) === 'D3A / D3B / D2AK1' && \App\Services\OrderSync::bin(['ItemPosition' => 'A1B \\ A1BK1/A1BK1']) === 'A1B / A1BK1', json_encode($bins, JSON_UNESCAPED_UNICODE));
     check('Συγχρονισμός: παραλλαγή, απόθεμα, δέματα, αντικαταβολή στη βάση', $st['orders'] === 2 && (int) $line['erp_mtrl'] === 27774 && (int) $line['dim1'] === 11
