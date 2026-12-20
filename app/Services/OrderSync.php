@@ -93,9 +93,14 @@ final class OrderSync
         });
         (new Fifo())->run();
         // AI: ετικέτες για νέες / αλλαγμένες σημειώσεις (μόνο αν είναι ενεργό στις Ρυθμίσεις → AI)
-        if (\App\Services\Ai\Ai::config()['auto_flags'] && \App\Services\Ai\Ai::on('flags')) {
+        // ως «Σύστημα»: δεν χρεώνεται σε όποιον χρήστη έτυχε να ξεκινήσει τον συγχρονισμό, μετρά μόνο στο όριο της εταιρείας
+        if (\App\Services\Ai\Ai::config()['auto_flags']) {
             try {
-                $stats['ai_flags'] = \App\Services\Ai\Insights::flagPending(40);
+                $n = \App\Services\Ai\Ai::asSystem(static fn() => \App\Services\Ai\Ai::on('flags')
+                    ? \App\Services\Ai\Ai::traced('flags', 'sync', static fn() => \App\Services\Ai\Insights::flagPending(40))[0] : null);
+                if ($n !== null) {
+                    $stats['ai_flags'] = $n;
+                }
             } catch (\Throwable) {
                 // το AI δεν σταματά τον συγχρονισμό
             }

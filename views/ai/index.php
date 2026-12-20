@@ -24,7 +24,7 @@ $feat = static fn(string $k) => e(explode(':', Ai::FEATURES[$k][0] ?? $k)[0]);
 
 <?php if ($tab === 'log'): ?>
   <form class="card ai-filt" method="get" action="/ai">
-    <?php if ($all): ?><label class="f"><span>Χρήστης</span><select class="select" name="user"><option value="">Όλοι</option><?php foreach ($users as $u): ?><option value="<?= (int) $u['id'] ?>" <?= $f['user'] === (int) $u['id'] ? 'selected' : '' ?>><?= e($u['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
+    <?php if ($all): ?><label class="f"><span>Χρήστης</span><select class="select" name="user"><option value="">Όλοι</option><option value="-1" <?= $f['user'] === -1 ? 'selected' : '' ?>>Σύστημα (αυτόματα)</option><?php foreach ($users as $u): ?><option value="<?= (int) $u['id'] ?>" <?= $f['user'] === (int) $u['id'] ? 'selected' : '' ?>><?= e($u['name']) ?></option><?php endforeach; ?></select></label><?php endif; ?>
     <label class="f"><span>Λειτουργία</span><select class="select" name="feature"><option value="">Όλες</option><?php foreach (Ai::FEATURES as $k => [$l]): ?><option value="<?= $k ?>" <?= $f['feature'] === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
     <label class="f"><span>Κατάσταση</span><select class="select" name="status"><option value="">Όλες</option><?php foreach (Ai::STATUS as $k => [$l]): ?><option value="<?= $k ?>" <?= $f['status'] === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
     <label class="f"><span>Αξιολόγηση</span><select class="select" name="fb"><option value="">Όλες</option><option value="up" <?= $f['fb'] === 'up' ? 'selected' : '' ?>>👍</option><option value="down" <?= $f['fb'] === 'down' ? 'selected' : '' ?>>👎</option><option value="none" <?= $f['fb'] === 'none' ? 'selected' : '' ?>>Χωρίς</option></select></label>
@@ -43,7 +43,7 @@ $feat = static fn(string $k) => e(explode(':', Ai::FEATURES[$k][0] ?? $k)[0]);
       <?php foreach ($rows as $r): $acc = $r['accepted'] ? (json_decode((string) $r['accepted'], true) ?: []) : []; ?>
         <tr data-ai-row="<?= (int) $r['id'] ?>" tabindex="0">
           <td class="nowrap num" title="<?= e(dt($r['created_at'], 'd/m/Y H:i:s')) ?>"><?= e(dt($r['created_at'], 'd/m H:i')) ?></td>
-          <?php if ($all): ?><td class="nowrap"><?= $r['user_id'] ? e((string) $r['user_name']) : '<span class="muted">αυτόματα</span>' ?></td><?php endif; ?>
+          <?php if ($all): ?><td class="nowrap"><?= $r['user_id'] ? e((string) $r['user_name']) : '<span class="muted">Σύστημα (αυτόματα)</span>' ?></td><?php endif; ?>
           <td class="nowrap"><?= $feat($r['feature']) ?></td>
           <td class="ai-q"><?= $r['question'] !== null && $r['question'] !== '' && $r['feature'] === 'assistant' ? e(mb_substr((string) $r['question'], 0, 120)) : '<span class="muted">' . e((string) ($r['ref'] ?? '—')) . '</span>' ?>
             <?php if ($r['error']): ?><small class="ai-err"><?= e(mb_substr((string) $r['error'], 0, 120)) ?></small><?php endif; ?></td>
@@ -80,7 +80,7 @@ $feat = static fn(string $k) => e(explode(':', Ai::FEATURES[$k][0] ?? $k)[0]);
         if (!r.ok) { body.innerHTML = '<p class="ai-errt">' + esc(r.error) + '</p>'; return; }
         var x = r.run, md = window.AI ? window.AI.md : esc, h = '';
         panel.querySelector('[data-ai-run-title]').textContent = '#' + x.id + ' · ' + x.label;
-        h += '<dl class="ai-kv"><dt>Ώρα</dt><dd>' + esc(x.created_at) + '</dd><dt>Χρήστης</dt><dd>' + esc(x.user_name || 'αυτόματα') + '</dd><dt>Κατάσταση</dt><dd>' + esc(ST[x.status] || x.status) + (x.error ? ' · <span class="ai-errt">' + esc(x.error) + '</span>' : '') + '</dd>'
+        h += '<dl class="ai-kv"><dt>Ώρα</dt><dd>' + esc(x.created_at) + '</dd><dt>Χρήστης</dt><dd>' + esc(x.user_name || 'Σύστημα (αυτόματα)') + '</dd><dt>Κατάσταση</dt><dd>' + esc(ST[x.status] || x.status) + (x.error ? ' · <span class="ai-errt">' + esc(x.error) + '</span>' : '') + '</dd>'
           + (x.ref ? '<dt>Αναφορά</dt><dd class="mono">' + esc(x.ref) + '</dd>' : '') + '<dt>Μοντέλο</dt><dd>' + esc(x.model || '—') + '</dd>'
           + '<dt>Κόστος</dt><dd>$' + Number(x.cost).toFixed(4) + ' · ' + x.calls + ' κλήσεις · ' + (Number(x.tokens_in) + Number(x.tokens_out)).toLocaleString('el-GR') + ' tokens · ' + (x.ms / 1000).toFixed(1) + '″</dd>'
           + (x.feedback ? '<dt>Αξιολόγηση</dt><dd>' + (x.feedback > 0 ? '👍' : '👎') + (x.feedback_note ? ' ' + esc(x.feedback_note) : '') + '</dd>' : '')
@@ -131,7 +131,7 @@ $feat = static fn(string $k) => e(explode(':', Ai::FEATURES[$k][0] ?? $k)[0]);
       <?php if (!$U['users']): ?><div class="empty sm">Καμία χρήση.</div><?php else: ?>
       <table class="tbl compact"><thead><tr><th>Χρήστης</th><th class="r">Ενέργειες</th><th class="r">Κόστος</th><th class="r">Μήνας / όριο</th><th class="r">Σφάλμ.</th><th class="r">Χρήση</th><th class="r">👍/👎</th></tr></thead><tbody>
       <?php foreach ($U['users'] as $u): $L = $u['limits']; ?>
-        <tr><td><?= $u['user_id'] ? '<a href="/ai?user=' . (int) $u['user_id'] . '">' . e((string) $u['name']) . '</a>' : '<span class="muted">αυτόματα</span>' ?><?= $L && $L['off'] ? ' <span class="badge warn">χωρίς AI</span>' : '' ?></td>
+        <tr><td><?= $u['user_id'] ? '<a href="/ai?user=' . (int) $u['user_id'] . '">' . e((string) $u['name']) . '</a>' : '<a href="/ai?user=-1" class="muted">Σύστημα (αυτόματα)</a>' ?><?= $L && $L['off'] ? ' <span class="badge warn">χωρίς AI</span>' : '' ?></td>
           <td class="r num"><?= $u['runs'] ?></td><td class="r num"><?= $money($u['cost']) ?></td>
           <td class="r num"><?= $L ? $money($u['month']) . ($L['budget'] > 0 ? ' / $' . number_format($L['budget'], 2) : '') : '' ?></td>
           <td class="r num"><?= $u['errors'] + $u['refusals'] ?: '' ?></td><td class="r num"><?= $u['acc_rate'] === null ? '—' : $u['acc_rate'] . '%' ?></td><td class="r num"><?= $u['up'] ?>/<?= $u['down'] ?></td></tr>

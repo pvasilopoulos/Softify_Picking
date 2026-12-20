@@ -990,6 +990,13 @@ try {
     \App\Core\Settings::set('ai.users', [$me => ['off' => true]]);
     $offMsg = (string) $AIc::blocker('assistant');
     $aiOnOff = ai_on('assistant');
+    // Σύστημα (αυτόματες ετικέτες στον συγχρονισμό): δεν το σταματά ο «χωρίς AI» του χρήστη, γράφεται χωρίς χρήστη
+    $fakeAi->q = [['content' => [['type' => 'text', 'text' => 'ok']], 'stop' => 'end_turn']];
+    $sysRun = $AIc::asSystem(fn() => $AIc::on('flags') ? $AIc::traced('flags', 'sync', fn() => $AIc::text('flags', 's', 'u'))[1] : null);
+    $sysRow = $sysRun ? $d->one('SELECT user_id, status, ref FROM ai_runs WHERE tenant_id = {T} AND id = ?', [$sysRun]) : null;
+    $sysOk = $sysRow && $sysRow['user_id'] === null && $sysRow['status'] === 'ok' && $sysRow['ref'] === 'sync'
+        && (int) $d->value('SELECT user_id FROM ai_log WHERE tenant_id = {T} AND run_id = ?', [$sysRun]) === 0 && $AIc::blocker('assistant') !== null
+        && \App\Services\Ai\AiAudit::count(\App\Services\Ai\AiAudit::filters(['user' => -1], true)) === 1;
     \App\Core\Settings::set('ai.users', [$me => ['daily' => 0]]);
     $okAgain = $AIc::blocker('assistant') === null && $AIc::limits($me)['daily'] === 0;
     \App\Core\Settings::set('ai.users', null);
@@ -1032,9 +1039,9 @@ try {
         $d->pdo->prepare('UPDATE users SET perms = NULL WHERE id = ?')->execute([$picker]);
     });
     check('AI audit: ενέργεια με ερώτηση όπως στάλθηκε, εργαλεία και κλήσεις· μόνο μεταδεδομένα· όρια ανά χρήστη· 👍/👎 και χρήση πρότασης μόνο σε δικές σας· ορατότητα· χρήση· διατήρηση· μεταφορά ai.use',
-        $runOk && $metaOk && str_starts_with($blk, 'blocked:') && str_contains($blk, 'ημερήσιο') && $lastSt === 'blocked' && str_contains($offMsg, 'κλειστό') && !$aiOnOff && $okAgain
+        $runOk && $metaOk && str_starts_with($blk, 'blocked:') && str_contains($blk, 'ημερήσιο') && $lastSt === 'blocked' && str_contains($offMsg, 'κλειστό') && !$aiOnOff && $sysOk && $okAgain
         && $fbOk && $visOk && $useOk && $purged && $migOk,
-        json_encode([$runOk, $metaOk, $blk, $lastSt, $offMsg, $aiOnOff, $okAgain, $fbOk, $visOk, $useOk, $purged, $migOk, $use['total'], array_keys($use['top'])], JSON_UNESCAPED_UNICODE));
+        json_encode([$runOk, $metaOk, $blk, $lastSt, $offMsg, $aiOnOff, $sysOk, $okAgain, $fbOk, $visOk, $useOk, $purged, $migOk, $use['total'], array_keys($use['top'])], JSON_UNESCAPED_UNICODE));
     $d->run('DELETE FROM ai_runs WHERE tenant_id = {T}');
     $AIc::fake(null);
     $AIc::saveKey('');

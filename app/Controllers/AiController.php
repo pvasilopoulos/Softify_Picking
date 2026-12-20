@@ -169,7 +169,7 @@ final class AiController
         fwrite($out, "\xEF\xBB\xBF");
         fputcsv($out, ['id', 'ώρα', 'χρήστης', 'λειτουργία', 'αναφορά', 'κατάσταση', 'μοντέλο', 'κλήσεις', 'tokens in', 'tokens out', 'κόστος $', 'ms', 'αξιολόγηση', 'αποδοχή', 'σφάλμα', 'ερώτηση', 'απάντηση', 'εργαλεία'], ';');
         foreach (AiAudit::search($f, 50000, 0, true) as $r) {
-            fputcsv($out, [$r['id'], $r['created_at'], $r['user_name'], $r['feature'], $r['ref'], $r['status'], $r['model'], $r['calls'], $r['tokens_in'], $r['tokens_out'],
+            fputcsv($out, [$r['id'], $r['created_at'], $r['user_id'] ? $r['user_name'] : 'Σύστημα (αυτόματα)', $r['feature'], $r['ref'], $r['status'], $r['model'], $r['calls'], $r['tokens_in'], $r['tokens_out'],
                 number_format((float) $r['cost'], 6, '.', ''), $r['ms'], $r['feedback'], $r['accepted'], $r['error'], $r['question'], $r['answer'], $r['tools']], ';');
         }
         fclose($out);

@@ -46,6 +46,26 @@ final class Ai
     private static ?Transport $transport = null;
     /** Η ενέργεια (ai_runs) που καταγράφεται τώρα */
     private static ?array $run = null;
+    /** Εργασία του συστήματος (π.χ. αυτόματες ετικέτες στον συγχρονισμό): χωρίς χρήστη, μόνο το όριο της εταιρείας */
+    private static bool $system = false;
+
+    /** Εκτελεί το $fn ως «Σύστημα (αυτόματα)»: δεν χρεώνεται σε χρήστη ούτε μετρά στα όρια χρηστών. */
+    public static function asSystem(callable $fn): mixed
+    {
+        $prev = self::$system;
+        self::$system = true;
+        try {
+            return $fn();
+        } finally {
+            self::$system = $prev;
+        }
+    }
+
+    /** Ο χρήστης στον οποίο γράφεται η ενέργεια (null = σύστημα). */
+    private static function uid(): ?int
+    {
+        return self::$system ? null : \App\Core\Auth::id();
+    }
 
     public static function config(): array
     {
@@ -162,7 +182,7 @@ final class Ai
         if ($c['budget'] > 0 && self::spent() >= $c['budget']) {
             return 'Έφτασε το μηνιαίο όριο κόστους AI ($' . number_format($c['budget'], 2) . ').';
         }
-        if (($uid = \App\Core\Auth::id()) !== null) {
+        if (($uid = self::uid()) !== null) {
             $l = self::limits($uid);
             if ($l['off']) {
                 return 'Το AI είναι κλειστό για τον λογαριασμό σας.';
@@ -263,7 +283,7 @@ final class Ai
     public static function deny(string $feature, ?string $ref, string $why): void
     {
         try {
-            App::db()->insert('ai_runs', ['user_id' => \App\Core\Auth::id(), 'feature' => $feature, 'ref' => $ref === null ? null : mb_substr($ref, 0, 60),
+            App::db()->insert('ai_runs', ['user_id' => self::uid(), 'feature' => $feature, 'ref' => $ref === null ? null : mb_substr($ref, 0, 60),
                 'status' => 'blocked', 'error' => mb_substr($why, 0, 250), 'created_at' => now()]);
         } catch (\Throwable) {
         }
@@ -272,7 +292,7 @@ final class Ai
     private static function open(string $feature, ?string $ref): ?int
     {
         try {
-            return App::db()->insert('ai_runs', ['user_id' => \App\Core\Auth::id(), 'feature' => $feature, 'ref' => $ref === null ? null : mb_substr($ref, 0, 60), 'status' => 'running', 'created_at' => now()]);
+            return App::db()->insert('ai_runs', ['user_id' => self::uid(), 'feature' => $feature, 'ref' => $ref === null ? null : mb_substr($ref, 0, 60), 'status' => 'running', 'created_at' => now()]);
         } catch (\Throwable) {
             return null;
         }
@@ -423,7 +443,7 @@ final class Ai
     {
         try {
             App::db()->insert('ai_log', [
-                'feature' => $feature, 'user_id' => \App\Core\Auth::id(), 'model' => $model, 'tokens_in' => (int) $u['in'] + (int) $u['cache_read'] + (int) $u['cache_write'],
+                'feature' => $feature, 'user_id' => self::uid(), 'model' => $model, 'tokens_in' => (int) $u['in'] + (int) $u['cache_read'] + (int) $u['cache_write'],
                 'tokens_out' => (int) $u['out'], 'cost' => round($cost, 6), 'ms' => $ms, 'ok' => $ok ? 1 : 0, 'error' => $error === null ? null : mb_substr($error, 0, 250),
                 'ref' => $ref === null ? null : mb_substr($ref, 0, 60), 'run_id' => self::$run['id'] ?? null, 'created_at' => now(),
             ]);

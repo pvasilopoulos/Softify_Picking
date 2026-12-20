@@ -17,7 +17,7 @@ final class AiAudit
     {
         $d = static fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $v) ? (string) $v : '';
         return [
-            'user' => $all ? (int) ($in['user'] ?? 0) : (int) Auth::id(),
+            'user' => $all ? max(-1, (int) ($in['user'] ?? 0)) : (int) Auth::id(), // -1 = Σύστημα (αυτόματα)
             'feature' => array_key_exists((string) ($in['feature'] ?? ''), Ai::FEATURES) ? (string) $in['feature'] : '',
             'status' => array_key_exists((string) ($in['status'] ?? ''), Ai::STATUS) ? (string) $in['status'] : '',
             'from' => $d($in['from'] ?? '') ?: date('Y-m-d', strtotime('-30 days')),
@@ -39,6 +39,8 @@ final class AiAudit
         if ($f['user'] > 0) {
             $w[] = 'r.user_id = ?';
             $p[] = $f['user'];
+        } elseif ($f['user'] === -1) {
+            $w[] = 'r.user_id IS NULL';
         }
         if ($f['feature'] !== '') {
             $w[] = 'r.feature = ?';
