@@ -40,7 +40,7 @@ final class SettingsController
         return view('settings/index', [
             'title' => 'Ρυθμίσεις', 'nav' => 'settings', 'v' => $v,
             'ai' => \App\Services\Ai\Ai::config() + ['key_hint' => \App\Services\Ai\Ai::keyHint(), 'spent' => \App\Services\Ai\Ai::spent(), 'usage' => \App\Services\Ai\Ai::usage(),
-                'sdk' => \App\Services\Ai\SdkTransport::available()],
+                'sdk' => \App\Services\Ai\SdkTransport::available(), 'sdk_why' => \App\Services\Ai\SdkTransport::problem()],
             'mode' => App::config('soft1.mode'), 'hasPassword' => (bool) (Settings::get('soft1.password_enc') ?: App::config('soft1.password')),
             'exec' => (array) App::config('soft1.execute'), 'app' => [
                 'batch_max' => (int) App::config('app.batch_max', 30), 'totes' => \App\Services\Totes::config(), 'quick_select' => (int) App::config('app.quick_select', 0), 'require_check' => (bool) App::config('app.require_check', false),

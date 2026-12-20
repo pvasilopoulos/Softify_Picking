@@ -110,8 +110,8 @@ final class Ai
         if ($c['budget'] > 0 && self::spent() >= $c['budget']) {
             return 'Έφτασε το μηνιαίο όριο κόστους AI ($' . number_format($c['budget'], 2) . ').';
         }
-        if (self::$transport === null && !SdkTransport::available()) {
-            return 'Λείπει το Anthropic PHP SDK (φάκελος vendor) στον server.';
+        if (self::$transport === null && ($why = SdkTransport::problem()) !== null) {
+            return $why;
         }
         return null;
     }

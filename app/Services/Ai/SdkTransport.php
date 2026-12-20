@@ -16,16 +16,45 @@ final class SdkTransport implements Transport
 
     public static function available(): bool
     {
-        if (!class_exists(\Anthropic\Client::class) && is_file(ROOT . '/vendor/autoload.php')) {
-            require_once ROOT . '/vendor/autoload.php';
+        return self::problem() === null;
+    }
+
+    /** Γιατί δεν φορτώνεται το SDK (null = όλα εντάξει): λείπει το vendor, παλιά PHP ή σφάλμα φόρτωσης. */
+    public static function problem(): ?string
+    {
+        static $why = false;
+        if ($why !== false) {
+            return $why;
         }
-        return class_exists(\Anthropic\Client::class);
+        if (class_exists(\Anthropic\Client::class, false)) {
+            return $why = null;
+        }
+        if (!is_file(ROOT . '/vendor/autoload.php')) {
+            return $why = 'Λείπει ο φάκελος vendor (Anthropic PHP SDK) στον server: ανεβάστε το τελευταίο πακέτο Plesk, που τον περιέχει, πάνω από το παλιό.';
+        }
+        if (PHP_VERSION_ID < 80200) {
+            return $why = 'Το Anthropic PHP SDK θέλει PHP 8.2 ή νεότερη· ο server τρέχει PHP ' . PHP_VERSION . ' (Plesk → PHP Settings).';
+        }
+        try {
+            require_once ROOT . '/vendor/autoload.php';
+        } catch (\Throwable $e) {
+            return $why = 'Το Anthropic PHP SDK δεν φορτώθηκε: ' . mb_substr($e->getMessage(), 0, 200);
+        }
+        if (!class_exists(\Anthropic\Client::class)) {
+            return $why = 'Ο φάκελος vendor είναι ελλιπής (λείπει το anthropic-ai/sdk): ανεβάστε ξανά ολόκληρο το πακέτο Plesk.';
+        }
+        foreach (['curl', 'json', 'mbstring'] as $x) {
+            if (!extension_loaded($x)) {
+                return $why = 'Λείπει η επέκταση PHP «' . $x . '» στον server (Plesk → PHP Settings).';
+            }
+        }
+        return $why = null;
     }
 
     public function send(array $req): array
     {
         if (!self::available()) {
-            throw new \RuntimeException('Λείπει το Anthropic PHP SDK (vendor).');
+            throw new \RuntimeException((string) self::problem());
         }
         $client = new \Anthropic\Client(
             apiKey: $this->key,

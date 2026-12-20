@@ -761,6 +761,7 @@ $navWarn = array_filter([
   <section class="card" id="ai-conn">
     <div class="card-h"><?= icon('sparkles') ?> Σύνδεση
       <span class="ai-st <?= $AI['enabled'] && $AI['key_hint'] && $AI['sdk'] ? 'ok' : '' ?>" style="margin-left:auto"><?= !$AI['sdk'] ? 'Λείπει το SDK στον server' : ($AI['key_hint'] ? ($AI['enabled'] ? 'Ενεργό' : 'Ανενεργό') : 'Χωρίς κλειδί') ?></span></div>
+    <?php if ($AI['sdk_why']): ?><div class="flash warning" style="margin:14px 18px 0"><?= icon('alert', 16) ?><span><?= e($AI['sdk_why']) ?></span></div><?php endif; ?>
     <div class="fgrid">
       <label class="f toggle wide"><input type="checkbox" name="ai_enabled" value="1" <?= $chk($AI['enabled']) ?>><span><b>Ενεργοποίηση AI</b><small>Κεντρικός διακόπτης για όλες τις λειτουργίες AI αυτής της εταιρείας.</small></span></label>
       <label class="f"><span>Κλειδί API Anthropic</span><input class="input" type="password" name="ai_key" autocomplete="new-password" placeholder="<?= $AI['key_hint'] ? e($AI['key_hint']) . ' · αφήστε κενό για να μείνει' : 'sk-ant-…' ?>">
