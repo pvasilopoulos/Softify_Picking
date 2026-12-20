@@ -123,6 +123,13 @@ $totQ = max(0.0001, array_sum(array_map(static fn($x) => $x[2]['qty'], $parts)))
     <div class="f-hint sr-hint">Ο χώρος <b><?= e(\App\Services\Stores::mainName()) ?></b> (Qty<?= e($main) ?>) είναι το απόθεμα της κατανομής και της εκτέλεσης. Οι άλλοι χώροι είναι ενημερωτικοί: η στήλη «Από άλλο χώρο» δείχνει πόσα τεμάχια μιας έλλειψης θα κάλυπτε μια μεταφορά. Τα είδη είναι όσα εμφανίζονται στις παραγγελίες που συγχρονίζονται<?= ((array) \App\Core\App::config('soft1.endpoints'))['stock'] ?? '' ? ' και στην υπηρεσία αποθέματος' : '' ?>.</div>
   </div>
 
+  <?php if (ai_on('stock')): ?>
+  <div class="card sr-card ai-card">
+    <div class="card-h"><?= icon('sparkles') ?> Προτάσεις AI για το απόθεμα <span class="muted" style="font-weight:500">· κάλυψη ημερών, ενδοδιακινήσεις, καταμετρήσεις θέσεων</span><div class="grow"></div>
+      <button type="button" class="btn sm" data-ai-run="/ai/stock" data-ai-kind="stock" data-ai-out="#aiStockOut"><?= icon('sparkles', 14) ?> Ανάλυση</button></div>
+    <div class="ai-result" id="aiStockOut" hidden></div>
+  </div>
+  <?php endif; ?>
   <?php if ($trRecent || $tr): ?>
   <div class="card sr-card" id="transfers">
     <div class="card-h"><?= icon('truck') ?> Ενδοδιακινήσεις <span class="muted" style="font-weight:500">· τελευταίες</span><div class="grow"></div>

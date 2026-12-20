@@ -63,6 +63,14 @@ if ($kpi['urgent']) { $alerts[] = ['info', 'zap', $kpi['urgent'] . ' επείγ�
     <a class="dkc link" href="/orders?late=1"><small>Καθυστερημένες</small><b class="num <?= $kpi['late'] ? 'bad-t' : '' ?>"><?= $kpi['late'] ?></b><span><em>παλαιότερη <?= e(ago($kpi['oldest'])) ?></em></span></a>
   </div>
 
+  <?php if (ai_on('daily')): $AD = \App\Services\Ai\Insights::lastDaily(); ?>
+  <section class="card ai-card">
+    <div class="card-h"><?= icon('sparkles', 16) ?><div class="h-t"><b>Σύνοψη ημέρας</b><small><?= $AD ? 'AI · ' . e($AD['ref']) . ' · ' . e(ago($AD['created_at'])) : 'AI · ροή, picking, ομάδα, ελλείψεις, SoftOne' ?></small></div><div class="grow"></div>
+      <input class="input sm" type="date" name="day" id="aiDay" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" aria-label="Ημέρα">
+      <button type="button" class="btn sm" data-ai-run="/ai/daily" data-ai-kind="daily" data-ai-out="#aiDailyOut" data-ai-fields="#aiDay"><?= icon('sparkles', 14) ?> <?= $AD ? 'Νέα σύνοψη' : 'Σύνοψη' ?></button></div>
+    <div class="ai-result" id="aiDailyOut"<?= $AD ? '' : ' hidden' ?>><?php if ($AD): ?><div data-ai-md><?= e($AD['body']) ?></div><?php endif; ?></div>
+  </section>
+  <?php endif; ?>
   <section class="card dpipe">
     <div class="card-h"><?= icon('activity', 16) ?><div class="h-t"><b>Ροή παραγγελιών</b><small>Πού βρίσκεται τώρα κάθε παραγγελία</small></div><div class="grow"></div><?php if ($M): ?><span class="muted">αξία έτοιμων: <b><?= money($kpi['open_value']) ?></b></span><?php endif; ?></div>
     <div class="pipe-bar">

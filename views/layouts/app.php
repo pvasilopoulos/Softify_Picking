@@ -113,5 +113,9 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
 <script>window.KEYS = <?= json_encode(\App\Services\Shortcuts::client(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script>window.PRINT = <?= json_encode(\App\Services\Workstations::client(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="<?= asset('app.js') ?>"></script>
+<?php if (ai_on() && !preg_match('#^/pick/\d+#', (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH))): ?>
+<?= partial('partials/ai_drawer', ['assistant' => ai_on('assistant')]) ?>
+<script src="<?= asset('ai.js') ?>"></script>
+<?php elseif (ai_on()): ?><script src="<?= asset('ai.js') ?>"></script><?php endif; ?>
 </body>
 </html>

@@ -128,6 +128,7 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
         <address<?= cp_attr(trim($o['ship_address'] . ', ' . trim($o['ship_zip'] . ' ' . $o['ship_city']), ', '), 'Διεύθυνση') ?>>
           <?= e((string) $o['ship_address']) ?><br><b><?= e(trim($o['ship_zip'] . ' ' . $o['ship_city'])) ?></b>
         </address>
+        <?php if (ai_on('address') && empty($o['voucher'])): ?><button type="button" class="btn ghost sm ai-btn" data-ai-run="/ai/orders/<?= (int) $o['findoc'] ?>/address" data-ai-kind="address" title="Το AI ελέγχει ΤΚ, οδό, αριθμό, όροφο πριν βγει voucher"><?= icon('sparkles', 14) ?> Έλεγχος διεύθυνσης</button><div data-ai-result hidden></div><?php endif; ?>
       <?php endif; ?>
       <?php if (!empty($o['voucher'])): ?><div class="od-kv"><span>Voucher</span><b class="mono"<?= cp_attr($o['voucher'], 'Voucher') ?>><?= e($o['voucher']) ?></b></div><?php endif; ?>
       <?php if (!empty($opt['acs_services'])): ?><div class="od-kv"><span>Υπηρεσίες ACS</span><b class="mono"><?= e((string) $opt['acs_services']) ?></b></div><?php endif; ?>
@@ -147,6 +148,7 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
       <?php if ($o['erp_doc']): ?><div class="od-kv"><span>Παραστατικό</span><b<?= cp_attr($o['erp_doc'], 'Παραστατικό') ?>><?= e($o['erp_doc']) ?></b><em><?= e(dt($o['executed_at'])) ?></em></div><?php endif; ?>
     </div>
     <?php if ($o['comments']): ?><div class="od-note"><?= icon('info', 14) ?> <span><?= nl2br(e($o['comments'])) ?></span></div><?php endif; ?>
+    <?php $AF = \App\Services\Ai\Insights::storedFlags($o['ai_flags'] ?? null); if ($AF['tags'] || $AF['note'] !== ''): ?><div class="ai-tags od-ai"><?= icon('sparkles', 13) ?><?php foreach ($AF['tags'] as $t): ?><span class="ai-tag t-<?= e($t['key']) ?>"><?= e($t['label']) ?></span><?php endforeach; ?><?php if ($AF['note'] !== ''): ?><small><?= e($AF['note']) ?></small><?php endif; ?></div><?php endif; ?>
   </section>
   </div>
   <?php if ($M): ?><footer class="od-total">

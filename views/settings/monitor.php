@@ -126,6 +126,7 @@ $secs = static fn($ms) => $ms === null ? '—' : ((int) $ms >= 1000 ? number_for
             <td class="hide-m muted num" title="<?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m/Y H:i:s')) ?>"><?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m H:i')) ?></td>
             <td class="job-det"><?= $j['status'] === 'done' ? '<span class="s1-doc">' . icon('check', 13) . '<b class="mono">' . e($doc) . '</b>' . (isset($resp['manual']) ? ' <small class="muted">χειροκίνητα</small>' : '') . '</span>' : ($j['last_error'] ? '<span class="err-clamp" title="' . e((string) $j['last_error']) . '">' . icon('alert', 14) . '<span>' . e((string) $j['last_error']) . '</span></span>' : '<span class="muted">—</span>') ?></td>
             <td class="job-act-cell">
+              <?php if ($j['last_error'] && $grp($j['status']) === 'open' && ai_on('outbox')): ?><button type="button" class="btn ghost sm ai-btn" data-ai-run="/ai/outbox/<?= (int) $j['id'] ?>" data-ai-out="#aiJob<?= (int) $j['id'] ?>" title="Το AI εξηγεί το σφάλμα σε απλά ελληνικά και προτείνει τι να ελέγξετε"><?= icon('sparkles', 14) ?> Εξήγηση</button><div class="ai-result ai-pop" id="aiJob<?= (int) $j['id'] ?>" hidden></div><?php endif; ?>
               <?php if ($grp($j['status']) === 'open' && ($tra ? can('stock.transfer') : ($fix ? can('stock.adjust') : can('execute.run')))): ?>
                 <details class="xmore s1-fix"><summary class="btn sm primary">Επίλυση</summary>
                   <div class="xmore-m">

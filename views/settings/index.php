@@ -43,6 +43,7 @@ $panes = [
     ['printing', 'printer', 'Εκτυπωτές', 'Σταθμοί εργασίας'],
     ['keys', 'key', 'Συντομεύσεις', 'Πλήκτρα · κανόνες'],
     ['items', 'eye', 'Εμφάνιση ειδών', 'Στοιχεία ειδών · ποσά'],
+    ['ai', 'sparkles', 'AI', 'Βοηθός · προτάσεις · κόστος'],
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
 ];
 ?>
@@ -753,6 +754,63 @@ $navWarn = array_filter([
 <?= partial('settings/_items', ['itemFields' => $itemFields, 'money' => $money]) ?>
 
 <!-- ============ 7. Γενικά ============ -->
+<?php $AI = $ai; $AIS = \App\Services\Ai\Ai::class; ?>
+<div class="set-pane" id="pane-ai">
+  <h2>AI</h2>
+  <p class="lead">Βοηθός και προτάσεις με το Claude της Anthropic. Το AI <b>προτείνει</b>· τίποτα δεν εφαρμόζεται, δεν στέλνεται στο SoftOne ή στον πελάτη χωρίς δικό σας κλικ.</p>
+  <section class="card" id="ai-conn">
+    <div class="card-h"><?= icon('sparkles') ?> Σύνδεση
+      <span class="ai-st <?= $AI['enabled'] && $AI['key_hint'] && $AI['sdk'] ? 'ok' : '' ?>" style="margin-left:auto"><?= !$AI['sdk'] ? 'Λείπει το SDK στον server' : ($AI['key_hint'] ? ($AI['enabled'] ? 'Ενεργό' : 'Ανενεργό') : 'Χωρίς κλειδί') ?></span></div>
+    <div class="fgrid">
+      <label class="f toggle wide"><input type="checkbox" name="ai_enabled" value="1" <?= $chk($AI['enabled']) ?>><span><b>Ενεργοποίηση AI</b><small>Κεντρικός διακόπτης για όλες τις λειτουργίες AI αυτής της εταιρείας.</small></span></label>
+      <label class="f"><span>Κλειδί API Anthropic</span><input class="input" type="password" name="ai_key" autocomplete="new-password" placeholder="<?= $AI['key_hint'] ? e($AI['key_hint']) . ' · αφήστε κενό για να μείνει' : 'sk-ant-…' ?>">
+        <small class="f-sub">Από το Claude Console (platform.claude.com → API keys). Αποθηκεύεται κρυπτογραφημένο και δεν εμφανίζεται ξανά.</small></label>
+      <?php if ($AI['key_hint']): ?><label class="f toggle"><input type="checkbox" name="ai_key_remove" value="1"><span><b>Διαγραφή κλειδιού</b><small>Με την αποθήκευση.</small></span></label><?php endif; ?>
+      <label class="f"><span>Μοντέλο</span><select class="select" name="ai_model"><?php foreach ($AIS::MODELS as $k => $l): ?><option value="<?= $k ?>" <?= $sel($AI['model'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <label class="f"><span>Μοντέλο για μαζικές εργασίες</span><select class="select" name="ai_bulk_model"><?php foreach ($AIS::MODELS as $k => $l): ?><option value="<?= $k ?>" <?= $sel($AI['bulk_model'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select>
+        <small class="f-sub">Ετικέτες σημειώσεων, έλεγχος διεύθυνσης, εξήγηση σφαλμάτων: πολλές μικρές κλήσεις, όπου ένα φθηνότερο μοντέλο συνήθως αρκεί.</small></label>
+    </div>
+    <div class="ai-test"><button type="button" class="btn sm" data-ai-test <?= $AI['key_hint'] && $AI['enabled'] ? '' : 'disabled' ?>><?= icon('zap', 14) ?> Δοκιμή σύνδεσης</button><span class="muted" data-ai-test-out>Μία πολύ μικρή κλήση· αποθηκεύστε πρώτα τις αλλαγές.</span></div>
+  </section>
+  <section class="card" id="ai-features">
+    <div class="card-h"><?= icon('sliders') ?> Λειτουργίες</div>
+    <div class="ai-feats">
+      <?php foreach ($AIS::FEATURES as $k => [$l, $bulk]): ?>
+        <label class="chk"><input type="checkbox" name="ai_features[]" value="<?= $k ?>" <?= $chk(in_array($k, $AI['features'], true)) ?>><span><?= e($l) ?><?= $bulk ? ' <small class="muted">· μαζική</small>' : '' ?></span></label>
+      <?php endforeach; ?>
+    </div>
+    <label class="f toggle" style="margin-top:10px"><input type="checkbox" name="ai_auto_flags" value="1" <?= $chk($AI['auto_flags']) ?>><span><b>Αυτόματες ετικέτες σε κάθε συγχρονισμό</b><small>Νέες ή αλλαγμένες σημειώσεις αναλύονται μόνες τους (έως 40 ανά συγχρονισμό). Αλλιώς με το κουμπί «✨ Ετικέτες» στις Παραγγελίες.</small></span></label>
+    <label class="f wide" style="margin-top:10px"><span>Ύφος μηνυμάτων προς πελάτες</span><input class="input" name="ai_tone" maxlength="300" value="<?= e($AI['tone']) ?>" placeholder="π.χ. Φιλικό, στον πληθυντικό ευγενείας, χωρίς emoji, σύντομο."></label>
+  </section>
+  <section class="card" id="ai-cost">
+    <div class="card-h"><?= icon('activity') ?> Κόστος &amp; προσωπικά δεδομένα</div>
+    <div class="fgrid">
+      <label class="f"><span>Μηνιαίο όριο κόστους</span><span class="unit-in"><input class="input" name="ai_budget" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format($AI['budget'], 2, '.', ''), '0'), '.')) ?>"><em>$ / μήνα</em></span>
+        <small class="f-sub">Μόλις φτάσει, το AI σταματά μέχρι την 1η του επόμενου μήνα. 0 = χωρίς όριο.</small></label>
+      <label class="f"><span>Προσωπικά δεδομένα πελατών</span><select class="select" name="ai_pii"><?php foreach ($AIS::PII as $k => $l): ?><option value="<?= $k ?>" <?= $sel($AI['pii'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select>
+        <small class="f-sub">Με απόκρυψη, το AI βλέπει «Πελάτης#1», «Τηλ#1»· τα πραγματικά επανέρχονται μόνο στην οθόνη σας. Ο έλεγχος διεύθυνσης στέλνει οδό, πόλη και ΤΚ.</small></label>
+    </div>
+    <?php $pct = $AI['budget'] > 0 ? min(100, (int) round(100 * $AI['spent'] / $AI['budget'])) : 0; ?>
+    <div class="ai-meter"><div><b>$<?= number_format($AI['spent'], 2) ?></b> αυτόν τον μήνα<?= $AI['budget'] > 0 ? ' από $' . number_format($AI['budget'], 2) : '' ?></div><i class="rbar"><i style="width:<?= $pct ?>%"></i></i></div>
+    <?php if ($AI['usage']): ?>
+      <table class="tbl compact" style="margin-top:10px"><thead><tr><th>Λειτουργία</th><th class="r">Κλήσεις</th><th class="r">Tokens</th><th class="r">Σφάλματα</th><th class="r">Κόστος</th></tr></thead><tbody>
+      <?php foreach ($AI['usage'] as $u): ?><tr><td><?= e($AIS::FEATURES[$u['feature']][0] ?? $u['feature']) ?></td><td class="r"><?= $u['calls'] ?></td><td class="r"><?= number_format($u['tokens'], 0, ',', '.') ?></td><td class="r"><?= $u['errors'] ?: '—' ?></td><td class="r">$<?= number_format($u['cost'], 3) ?></td></tr><?php endforeach; ?>
+      </tbody></table>
+    <?php endif; ?>
+  </section>
+  <script>
+  (function () {
+    var b = document.querySelector('[data-ai-test]'); if (!b) { return; }
+    b.addEventListener('click', function () {
+      var out = document.querySelector('[data-ai-test-out]'); b.disabled = true; out.textContent = 'Δοκιμή…';
+      fetch('/ai/test', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': document.querySelector('meta[name="csrf"]').content, 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); }).then(function (r) { out.textContent = r.ok ? '✓ Η σύνδεση λειτουργεί (' + r.text + ')' : '✕ ' + r.error; })
+        .catch(function () { out.textContent = '✕ Σφάλμα δικτύου'; }).then(function () { b.disabled = false; });
+    });
+  })();
+  </script>
+</div>
+
 <div class="set-pane" id="pane-general">
   <h2>Γενικά</h2>
   <p class="lead">Εμφάνιση της εφαρμογής, στοιχεία αποστολέα για ετικέτες / δελτία και συγχρονισμός.</p>
@@ -1072,6 +1130,7 @@ $navWarn = array_filter([
       (row.querySelector(d.path ? '[data-ab-val]' : '[name$="[path]"]')).focus();
     };
     card.querySelectorAll('[data-ab-add]').forEach(function (b) { b.addEventListener('click', function () { add(JSON.parse(b.dataset.abAdd || '{}')); }); });
+    card._abAdd = add;   // για τους κανόνες που προτείνει το AI
     rows.addEventListener('click', function (e) {
       var del = e.target.closest('[data-ab-del]'), tg = e.target.closest('[data-ab-iftoggle]');
       if (del) { del.closest('[data-ab-row]').remove(); count(); refresh(); card.dispatchEvent(new Event('change', { bubbles: true })); }

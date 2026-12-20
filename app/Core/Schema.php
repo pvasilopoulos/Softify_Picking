@@ -263,6 +263,20 @@ final class Schema
                 'ALTER TABLE stock_issues MODIFY bin VARCHAR(160) NULL',
                 'ALTER TABLE stock_counts MODIFY bin VARCHAR(160) NULL',
             ] : [],
+            29 => [
+                // AI module: ιστορικό κλήσεων και κόστους, ετικέτες από τις σημειώσεις παραγγελιών, αποθηκευμένες συνόψεις
+                "CREATE TABLE ai_log (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, feature VARCHAR(20) NOT NULL, user_id INTEGER NULL, model VARCHAR(40) NOT NULL,
+                    tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost DECIMAL(12,6) NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0,
+                    ok INTEGER NOT NULL DEFAULT 1, error VARCHAR(255) NULL, ref VARCHAR(60) NULL, created_at DATETIME NOT NULL)",
+                'CREATE INDEX ix_ai_log ON ai_log (tenant_id, created_at)',
+                "CREATE TABLE ai_notes (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, kind VARCHAR(20) NOT NULL, ref VARCHAR(60) NULL, body $txt NOT NULL,
+                    created_by INTEGER NULL, created_at DATETIME NOT NULL)",
+                'CREATE INDEX ix_ai_notes ON ai_notes (tenant_id, kind, ref)',
+                "ALTER TABLE orders ADD COLUMN ai_flags $txt NULL",
+                'ALTER TABLE orders ADD COLUMN ai_hash VARCHAR(40) NULL',
+            ],
         ];
     }
 

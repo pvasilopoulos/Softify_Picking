@@ -41,6 +41,13 @@ foreach (['storage/.gitkeep', 'storage/.htaccess'] as $must) {
         $files[] = $must;
     }
 }
+// Composer (Anthropic SDK για το AI): δεν είναι στο git, μπαίνει αυτούσιο στο πακέτο αν υπάρχει
+if (is_dir(ROOT . '/vendor')) {
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(ROOT . '/vendor', FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $f) {
+        $files[] = str_replace('\\', '/', substr($f->getPathname(), strlen(ROOT) + 1));
+    }
+}
 sort($files);
 
 $zipPath = "$dist/softify-picking-plesk-$stamp.zip";

@@ -113,6 +113,12 @@ $apLines = static function (array $lines): string {
               </div>
             <?php endif; ?>
             
+            <?php if (ai_on('payload')): ?>
+              <div class="ab-ai"><?= icon('sparkles', 15) ?><input class="input" data-name="wish" id="abWish-<?= e($call) ?>" maxlength="1000" placeholder="Περιγράψτε τι θέλετε, π.χ. «βάλε το voucher στα σχόλια και αποθήκη 2000 όταν ο μεταφορέας είναι ACS»"
+                  onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.nextElementSibling.click(); }">
+                <button type="button" class="btn sm" data-ai-run="/ai/payload" data-ai-kind="payload" data-ai-param-call="<?= e($call) ?>" data-ai-fields="#abWish-<?= e($call) ?>" data-ai-out="#abAi-<?= e($call) ?>">Κανόνες με AI</button></div>
+              <div class="ai-result" id="abAi-<?= e($call) ?>" hidden></div>
+            <?php endif; ?>
             <div class="ab-rows" data-ab-rows>
               <?php foreach ($apCfg[$call] ?? [] as $ri => $r) { echo $apRow($call, $ri, $r); } ?>
             </div>

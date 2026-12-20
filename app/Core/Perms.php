@@ -25,6 +25,7 @@ final class Perms
             'stock.transfer' => 'Ενδοδιακίνηση αποθέματος μεταξύ χώρων (ITEDOC στο SoftOne)',
         ]],
         'execute'   => ['Εκτέλεση', ['execute.run' => 'Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις']],
+        'ai'        => ['AI', ['ai.use' => 'Χρήση του AI (βοηθός, προτάσεις, συνόψεις)']],
         'soft1'     => ['SoftOne', ['soft1.monitor' => 'Παρακολούθηση κλήσεων και εκκρεμοτήτων']],
         'settings'  => ['Ρυθμίσεις', ['settings.manage' => 'Αλλαγή ρυθμίσεων (SoftOne, μεταφορείς, εκτυπωτές)']],
         'users'     => ['Χρήστες & ρόλοι', [
@@ -43,7 +44,7 @@ final class Perms
     /** Προεπιλεγμένοι ρόλοι (δημιουργούνται στην πρώτη εκκίνηση· εκτός του admin, επεξεργάσιμοι). */
     public const DEFAULT_ROLES = [
         'admin'      => ['Διαχειριστής', ['*']],
-        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view']],
+        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view', 'ai.use']],
         'picker'     => ['Picker', ['orders.view', 'prices.view', 'batches.create', 'picking.run']],
         'packer'     => ['Packer / εκτέλεση', ['orders.view', 'prices.view', 'picking.run', 'execute.run']],
     ];

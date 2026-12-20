@@ -887,6 +887,63 @@ try {
     $bins = $d->column('SELECT bin FROM order_lines WHERE tenant_id = {T} AND findoc = 2314049 ORDER BY mtrlines');
     $ord = [['bin' => 'A-10', 'code' => 'x'], ['bin' => null, 'code' => 'y'], ['bin' => 'A-2', 'code' => 'z'], ['bin' => 'B-1', 'code' => 'w']];
     usort($ord, static fn($a, $b) => \App\Services\PickList::binCmp($a['bin'], $b['bin']));
+    // AI module: ψεύτικη σύνδεση (καμία πραγματική κλήση), εργαλεία βοηθού, ψευδώνυμα, έλεγχος εξόδου, όριο κόστους
+    $AIc = \App\Services\Ai\Ai::class;
+    \App\Core\Settings::set('ai.config', ['enabled' => true, 'features' => array_keys($AIc::FEATURES), 'budget' => 5, 'pii' => 'mask']);
+    $AIc::saveKey('sk-test-0000');
+    $fakeAi = new class implements \App\Services\Ai\Transport {
+        public array $q = [];
+        public array $seen = [];
+        public function send(array $req): array
+        {
+            $this->seen[] = $req;
+            $r = array_shift($this->q) ?? ['content' => [['type' => 'text', 'text' => '']], 'stop' => 'end_turn'];
+            return $r + ['raw' => $r['content'], 'model' => $req['model'], 'usage' => ['in' => 1000, 'out' => 200, 'cache_read' => 0, 'cache_write' => 0]];
+        }
+    };
+    $AIc::fake($fakeAi);
+    $pii = new \App\Services\Ai\Pii(true);
+    $mt = $pii->text('Καλέστε στο 691 234 5678 ή γράψτε στο maria@example.gr');
+    $mr = $pii->row(['customer_name' => 'Μαρία Π.', 'phone' => '6912345678', 'comments' => 'κουδούνι Παπα']);
+    $piiOk = !str_contains($mt, '5678') && !str_contains($mt, 'maria@') && str_starts_with($mr['customer_name'], 'Πελάτης#') && $pii->restore('Γεια σου ' . $mr['customer_name']) === 'Γεια σου Μαρία Π.';
+    // Βοηθός: ένα εργαλείο και μετά απάντηση
+    $first = $d->one("SELECT customer_name FROM orders WHERE tenant_id = {T} AND customer_name IS NOT NULL AND customer_name <> '' ORDER BY priority DESC, trndate LIMIT 1");
+    $fakeAi->q = [
+        ['content' => [['type' => 'tool_use', 'id' => 'tu1', 'name' => 'search_orders', 'input' => ['status' => 'any', 'limit' => 3]]], 'stop' => 'tool_use'],
+        ['content' => [['type' => 'text', 'text' => 'Η πρώτη είναι του Πελάτης#1.']], 'stop' => 'end_turn'],
+    ];
+    $ans = \App\Services\Ai\Assistant::ask('Ποιες παραγγελίες υπάρχουν;');
+    $toolMsg = json_encode($fakeAi->seen[1]['messages'] ?? [], JSON_UNESCAPED_UNICODE);
+    $asstOk = count($fakeAi->seen) === 2 && $ans['tools'] === ['search_orders'] && str_contains($toolMsg, 'Πελάτης#1') && ($first === null || !str_contains($toolMsg, (string) $first['customer_name']))
+        && ($first === null || str_contains($ans['answer'], (string) $first['customer_name'])) && $fakeAi->seen[0]['model'] === 'claude-opus-5-5' && !empty($fakeAi->seen[0]['tools']);
+    // Ετικέτες: μόνο γνωστά κλειδιά, ψευδώνυμα πίσω στην οθόνη
+    $fakeAi->q = [['content' => [['type' => 'text', 'text' => json_encode(['items' => [['id' => 77, 'tags' => [['key' => 'gift', 'label' => 'Δώρο'], ['key' => 'bogus', 'label' => 'x']], 'note' => 'Τηλέφωνο στο Τηλ#1 πριν'], ['id' => 999, 'tags' => [], 'note' => '']]], JSON_UNESCAPED_UNICODE)]], 'stop' => 'end_turn']];
+    $fl = \App\Services\Ai\Insights::flags([['findoc' => 77, 'comments' => 'Είναι δώρο, πάρτε 6912345678 πριν']]);
+    $sentFl = $fakeAi->seen[2]['messages'][0]['content'] ?? '';
+    $flOk = array_keys($fl) === [77] && array_column($fl[77]['tags'], 'key') === ['gift'] && $fl[77]['note'] === 'Τηλέφωνο στο 6912345678 πριν' && !str_contains($sentFl, '6912345678')
+        && $fakeAi->seen[2]['effort'] === 'low';
+    // Payload: κανόνες καθαρίζονται από το ApiPayload::clean
+    $fakeAi->q = [['content' => [['type' => 'text', 'text' => json_encode(['rules' => [['path' => 'data.SALDOC.COMMENTS<script>', 'value' => '{SHIPPING.VOUCHER}', 'type' => 'string', 'skip' => true, 'if_var' => 'SHIPPING.CARRIER', 'if_op' => 'eq', 'if_val' => 'acs'], ['path' => '', 'value' => 'x', 'type' => 'auto', 'skip' => false, 'if_var' => '', 'if_op' => '', 'if_val' => '']], 'note' => 'ok'])]], 'stop' => 'end_turn']];
+    $pr = \App\Services\Ai\Insights::payloadRules('convert', 'voucher στα σχόλια για ACS');
+    $prOk = count($pr['rules']) === 1 && $pr['rules'][0]['path'] === 'data.SALDOC.COMMENTSscript' && $pr['rules'][0]['skip'] === true && $pr['rules'][0]['if_var'] === 'SHIPPING.CARRIER';
+    // Άρνηση, μη έγκυρο JSON, όριο κόστους
+    $fakeAi->q = [['content' => [], 'stop' => 'refusal']];
+    $refErr = '';
+    try { $AIc::text('outbox', 'x', 'y'); } catch (\App\Services\Ai\AiException $e) { $refErr = $e->getMessage(); }
+    $spent = $AIc::spent();
+    $d->insert('ai_log', ['feature' => 'test', 'model' => 'claude-opus-5-5', 'cost' => 10, 'ok' => 1, 'created_at' => now()]);
+    $budgetBlock = (string) $AIc::blocker('assistant');
+    \App\Core\Settings::set('ai.config', ['enabled' => true, 'features' => ['assistant']]);
+    $featBlock = (string) $AIc::blocker('stock');
+    check('AI: ψευδώνυμα προσωπικών δεδομένων, βοηθός με εργαλεία μόνο ανάγνωσης, ετικέτες σημειώσεων, κανόνες payload, άρνηση, όριο κόστους, κλειστή λειτουργία',
+        $piiOk && $asstOk && $flOk && $prOk && str_contains($refErr, 'αρνήθηκε') && $spent > 0 && str_contains($budgetBlock, 'όριο') && str_contains($featBlock, 'κλειστή')
+        && abs($AIc::cost('claude-opus-5-5', ['in' => 1e6, 'out' => 1e6, 'cache_read' => 0, 'cache_write' => 0]) - 24.0) < 1e-9 && $AIc::keyHint() === '••••0000'
+        && (int) $d->value("SELECT COUNT(*) FROM ai_log WHERE tenant_id = {T} AND feature = 'assistant'") === 2,
+        json_encode([$piiOk, $asstOk, $flOk, $prOk, $refErr, $budgetBlock, $featBlock, $ans['answer'] ?? null], JSON_UNESCAPED_UNICODE));
+    $AIc::fake(null);
+    $AIc::saveKey('');
+    \App\Core\Settings::set('ai.config', null);
+    $d->run('DELETE FROM ai_log WHERE tenant_id = {T}');
     // Τελάρα: ένα ανά παραγγελία / κοινά / όλα σε ένα, σειρά ανάθεσης, χωρητικότητα batch
     $TO = \App\Services\Totes::class;
     $tos = [['findoc' => 30, 'priority' => 0, 'courier_code' => 'ACS'], ['findoc' => 10, 'priority' => 0, 'courier_code' => 'GT'], ['findoc' => 20, 'priority' => 1, 'courier_code' => 'ACS'], ['findoc' => 40, 'priority' => 0, 'courier_code' => 'GT']];

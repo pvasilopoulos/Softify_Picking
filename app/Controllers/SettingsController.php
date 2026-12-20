@@ -39,6 +39,8 @@ final class SettingsController
         $user = user();
         return view('settings/index', [
             'title' => 'Ρυθμίσεις', 'nav' => 'settings', 'v' => $v,
+            'ai' => \App\Services\Ai\Ai::config() + ['key_hint' => \App\Services\Ai\Ai::keyHint(), 'spent' => \App\Services\Ai\Ai::spent(), 'usage' => \App\Services\Ai\Ai::usage(),
+                'sdk' => \App\Services\Ai\SdkTransport::available()],
             'mode' => App::config('soft1.mode'), 'hasPassword' => (bool) (Settings::get('soft1.password_enc') ?: App::config('soft1.password')),
             'exec' => (array) App::config('soft1.execute'), 'app' => [
                 'batch_max' => (int) App::config('app.batch_max', 30), 'totes' => \App\Services\Totes::config(), 'quick_select' => (int) App::config('app.quick_select', 0), 'require_check' => (bool) App::config('app.require_check', false),
@@ -312,6 +314,14 @@ final class SettingsController
         Settings::set('app.batch_max', max(1, min(200, (int) input('batch_max', 30))));
         Settings::set('app.quick_select', max(0, min(500, (int) input('quick_select', 0))));
         Settings::set('app.totes', \App\Services\Totes::fromInput($_POST));
+        if (isset($_POST['ai_model'])) {
+            Settings::set('ai.config', \App\Services\Ai\Ai::fromInput($_POST));
+            if (input('ai_key_remove') === '1') {
+                \App\Services\Ai\Ai::saveKey('');
+            } elseif (trim((string) input('ai_key', '')) !== '') {
+                \App\Services\Ai\Ai::saveKey((string) input('ai_key'));   // κρυπτογραφημένο· δεν εμφανίζεται ξανά
+            }
+        }
         Settings::set('app.require_check', (bool) input('require_check'));
         Settings::set('app.pick_multi', (bool) input('pick_multi'));
         Settings::set('app.stock_hold', (bool) input('stock_hold'));

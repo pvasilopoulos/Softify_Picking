@@ -148,3 +148,16 @@ $r->post('/license/issuer/auth', [SecurityController::class, 'issuerAuth'], 'lic
 $r->post('/license/issuer/lock', [SecurityController::class, 'issuerLock'], 'license.issue');
 $r->post('/license/issuer/issue', [SecurityController::class, 'issuerIssue'], 'license.issue');
 $r->post('/license/issuer/verify', [SecurityController::class, 'issuerVerify'], 'license.issue');
+
+// AI module (Ρυθμίσεις → AI): βοηθός και προτάσεις· όλα με ai.use + το δικαίωμα της περιοχής (έλεγχος στον controller)
+$r->post('/ai/chat', [App\Controllers\AiController::class, 'chat'], 'ai.use');
+$r->post('/ai/history', [App\Controllers\AiController::class, 'history'], 'ai.use');
+$r->post('/ai/flags', [App\Controllers\AiController::class, 'flags'], 'ai.use');
+$r->post('/ai/orders/{findoc}/address', [App\Controllers\AiController::class, 'address'], 'ai.use');
+$r->post('/ai/batch', [App\Controllers\AiController::class, 'batch'], 'ai.use');
+$r->post('/ai/shortage/{findoc}', [App\Controllers\AiController::class, 'shortage'], 'ai.use');
+$r->post('/ai/stock', [App\Controllers\AiController::class, 'stock'], 'ai.use');
+$r->post('/ai/daily', [App\Controllers\AiController::class, 'daily'], 'ai.use');
+$r->post('/ai/payload', [App\Controllers\AiController::class, 'payload'], 'ai.use');
+$r->post('/ai/outbox/{id}', [App\Controllers\AiController::class, 'outbox'], 'ai.use');
+$r->post('/ai/test', [App\Controllers\AiController::class, 'test'], 'settings.manage');

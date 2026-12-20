@@ -46,6 +46,13 @@ $last = $history[0] ?? null;
         </ul>
       </section>
 
+      <?php if ($canDecide && ai_on('shortage')): ?>
+      <section class="card ai-card">
+        <div class="card-h"><?= icon('sparkles', 16) ?> Πρόταση AI <span class="muted">· απόφαση, υποκατάστατα και μήνυμα προς τον πελάτη</span>
+          <button type="button" class="btn sm" style="margin-left:auto" data-ai-run="/ai/shortage/<?= (int) $o['findoc'] ?>" data-ai-kind="shortage" data-ai-out="#aiShortOut"><?= icon('sparkles', 14) ?> Πρόταση</button></div>
+        <div class="ai-result" id="aiShortOut" hidden></div>
+      </section>
+      <?php endif; ?>
       <?php if ($canDecide): ?>
       <form method="post" action="/shortages/<?= (int) $o['findoc'] ?>" class="card sh-decide" data-sh-form><?= csrf_field() ?>
         <input type="hidden" name="back" value="<?= e($back) ?>">
@@ -53,7 +60,7 @@ $last = $history[0] ?? null;
         <div class="sh-opts" role="radiogroup" aria-label="Απόφαση">
           <?php foreach (SH::DECISIONS as $k => [$lbl, $hint, $ic]): $ok = in_array($k, $allowed, true); ?>
           <label class="sh-opt <?= $ok ? '' : 'off' ?>" <?= $ok ? '' : 'title="Δεν μαζεύτηκε κανένα τεμάχιο"' ?>>
-            <input type="radio" name="decision" value="<?= $k ?>" required <?= $ok ? '' : 'disabled' ?> <?= $cur === $k ? 'checked' : '' ?> data-sh-opt>
+            <input type="radio" name="decision" value="<?= $k ?>" required <?= $ok ? '' : 'disabled' ?> <?= $cur === $k ? 'checked' : '' ?> data-sh-opt data-ai-decision>
             <span class="sh-ic"><?= icon($ic, 18) ?></span><span class="sh-ot"><b><?= e($lbl) ?></b><small><?= e($hint) ?></small></span>
           </label>
           <?php endforeach; ?>

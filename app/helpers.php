@@ -213,3 +213,13 @@ function hidden_col_classes(array $all, array $visible): string
 {
     return implode(' ', array_map(static fn($k) => 'hcol-' . $k, array_diff(array_keys($all), $visible)));
 }
+/** Εμφάνιση κουμπιών AI: δικαίωμα ai.use, AI ενεργό με κλειδί και (προαιρετικά) η λειτουργία ανοιχτή. */
+function ai_on(?string $feature = null): bool
+{
+    static $c = null;
+    if (!can('ai.use')) {
+        return false;
+    }
+    $c ??= \App\Services\Ai\Ai::config() + ['key' => \App\Services\Ai\Ai::hasKey()];
+    return $c['enabled'] && $c['key'] && ($feature === null || in_array($feature, $c['features'], true));
+}

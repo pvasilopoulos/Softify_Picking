@@ -15,3 +15,7 @@ Thumbs.db
 
 # Πακέτα εγκατάστασης (μπορεί να περιέχουν δεδομένα)
 dist/
+
+# Composer: το SDK της Anthropic μπαίνει στο πακέτο Plesk, όχι στο git
+vendor/
+composer.phar
