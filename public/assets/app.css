@@ -4007,10 +4007,12 @@ html.term .pk-actions .grow,html.term .pk-actions .kbd,html.term .pk-actions [da
 html.term .pk-actions .btn{min-height:48px;padding:0 6px;justify-content:center;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Επόμενες στάσεις: μόνο οι 2 πρώτες, σε μία γραμμή η καθεμία */
 html.term .pk-upnext .card-h{padding:8px 10px;font-size:12.5px}
-html.term .pk-upnext .un-row:nth-child(n+3){display:none}
+html.term .pk-upnext .un-row[hidden]{display:none}
 html.term .pk-upnext .un-row{padding:6px 10px;gap:8px}
 html.term .pk-upnext .rthumb{width:32px;height:32px}
-html.term .pk-upnext .rinfo small{display:none}
+html.term .pk-upnext .rinfo{min-width:0}
+html.term .pk-upnext .rinfo b,html.term .pk-upnext .rinfo small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.term .pk-upnext .rinfo small{font-size:12px;color:var(--text-2)}
 /* Τελάρα · Διαδρομή · Σαρώσεις σε πάνελ από κάτω */
 html.term .pick-side{order:5;position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.12);padding-bottom:env(safe-area-inset-bottom)}
 html.term .pick-side>.card{display:none;margin:0;border:0;box-shadow:none;max-height:68vh;overflow:auto}

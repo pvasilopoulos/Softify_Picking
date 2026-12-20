@@ -548,7 +548,7 @@ window.KB = (function () {
           (P.manual ? '<button class="btn" data-manual title="+1 χωρίς scan">' + (TERM ? '+1' : '+1 χωρίς scan ' + kb('pick_manual')) + '</button>' + (need > 1 ? '<button class="btn" data-all title="Όλα τα τεμάχια στα τελάρα τους, χωρίς scan">Όλα (' + q(need) + ')</button>' : '') : '') +
           '<button class="btn danger" data-short title="Δεν υπάρχει (ή δεν φτάνει) στο ράφι">' + (s.picked > 0 ? 'Λείπουν ' + q(need) : 'Λείπει') + ' ' + kb('pick_short') + '</button><div class="grow"></div>' +
           '<button class="btn" data-skip>' + (TERM ? 'Παράλειψη' : 'Παράλειψη → ' + kb('pick_skip')) + '</button></div>';
-      var up = upcoming(c, 4);
+      var up = upcoming(c, TERM ? 10 : 4);
       $('#upNext').innerHTML = up.length ? up.map(function (j, k) {
         var n = st.stops[j];
         return '<div class="un-row" data-i="' + j + '"><span class="un-n">' + (k + 1) + '</span>' + binS(n) + img(n, 'rthumb') +
@@ -561,7 +561,17 @@ window.KB = (function () {
     $('#finishForm').hidden = !(st.total.qty > 0 && done >= st.total.qty);
     $('[data-short-note]').textContent = st.total.short > 0 ? '· ' + q(st.total.short) + ' τεμ. σε έλλειψη' : '';
     var on = $('#route .rstop.on'); if (on && tab === 'route') { on.scrollIntoView({ block: 'nearest' }); }
+    fitNext();
   }
+  function fitNext() {
+    if (!TERM) { return; }
+    var acts = document.querySelector('#currentStop .pk-actions'), rows = [].slice.call(document.querySelectorAll('#upNext .un-row'));
+    rows.forEach(function (r) { r.hidden = false; });
+    if (!acts || !rows.length) { return; }
+    var limit = acts.getBoundingClientRect().top + window.scrollY - 8, shown = 0;
+    rows.forEach(function (r) { var b = r.getBoundingClientRect().bottom + window.scrollY; if (shown >= 1 && b > limit) { r.hidden = true; } else { shown++; } });
+  }
+  window.addEventListener('resize', function () { fitNext(); });
   function log(ok, bigTxt, small) {
     var d = new Date(); hist.unshift({ ok: ok, big: bigTxt, small: small, at: ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2) });
     hist = hist.slice(0, 30);
