@@ -3862,8 +3862,19 @@ body.ai-open .ai-fab{opacity:0;pointer-events:none}
 .pick-big .pk-live{height:38px;font-size:15px;padding:0 14px}
 @media (prefers-reduced-motion:reduce){.pk-live i{animation:none!important}}
 /* Μενού: όταν τα στοιχεία δεν χωρούν στην οθόνη, κυλάει μόνο η λίστα· το κάτω μέρος (χρήστης, αποσύνδεση) μένει πάντα ορατό */
-.side .nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-right:-8px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
-.side .nav::-webkit-scrollbar{width:6px}
-.side .nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:6px}
-.side .nav::-webkit-scrollbar-track{background:transparent}
+.side .nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none;display:block}
+.side .nav::-webkit-scrollbar{display:none;width:0;height:0}
+/* Ομάδες μενού που ανοιγοκλείνουν (η επιλογή αποθηκεύεται στον λογαριασμό) */
+.nav-g{display:flex;flex-direction:column}
+button.nav-l{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;cursor:pointer;text-align:left;font-family:inherit;border-radius:8px;transition:color .15s}
+button.nav-l:hover{color:#aeb4cc}
+button.nav-l:focus-visible{outline:2px solid #818cf8;outline-offset:-2px}
+button.nav-l .ic{margin-left:auto;transform:rotate(90deg);transition:transform .2s;opacity:.7}
+.nav-g.closed button.nav-l .ic{transform:rotate(0deg)}
+.nav-sum{display:none;font-size:10px;font-weight:700;letter-spacing:0;background:#1f2747;color:#c7d2fe;border-radius:20px;padding:0 6px;line-height:16px}
+.nav-g.closed .nav-sum{display:inline-block}
+.nav-gi{display:grid;grid-template-rows:1fr;transition:grid-template-rows .22s ease}
+.nav-gi>div{min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+.nav-g.closed .nav-gi{grid-template-rows:0fr}
+@media (prefers-reduced-motion:reduce){.nav-gi,button.nav-l .ic{transition:none}}
 .side-foot{flex:none}

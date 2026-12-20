@@ -272,7 +272,11 @@ window.KB = (function () {
   var QK = 'mys.pick.q.' + P.id + '.' + P.me, queue = [], conflicts = [], flushing = false, authLost = false, netDown = false;
   try { queue = JSON.parse(localStorage.getItem(QK) || '[]') || []; } catch (e) { queue = []; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  var SK = 'mys.pick.s.' + P.id + '.' + P.me;
+  function srvNow() { return (P.ts || 0) + (Date.now() - t0) / 1000; }
+  try { var snap = JSON.parse(localStorage.getItem(SK) || 'null'); if (snap && snap.state && snap.at > (P.ts || 0)) { st = snap.state; } } catch (e) {}
   var base = clone(st);
+  function keep(s) { base = s; try { localStorage.setItem(SK, JSON.stringify({ at: srvNow(), state: s })); } catch (e) {} }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
   function saveQ() { try { if (queue.length) { localStorage.setItem(QK, JSON.stringify(queue)); } else { localStorage.removeItem(QK); } } catch (e) {} renderNet(); }
   function stopLeft(x) { return Math.max(0, x.qty - x.picked - x.short); }
@@ -336,7 +340,7 @@ window.KB = (function () {
     send(it.kind, it.data, it).then(function (r) {
       queue.shift(); authLost = false; flushing = false;
       if (!r.ok && r.result !== 'dup' && !it.bad) { conflicts.push({ it: it, msg: r.message || r.result }); }
-      if (r.state) { base = r.state; }
+      if (r.state) { keep(r.state); }
       saveQ();
       if (queue.length) { flush(); return; }
       st = clone(base); render();
@@ -383,8 +387,14 @@ window.KB = (function () {
     if (e.target.closest('[data-net-ok]')) { conflicts = []; renderNet(); }
     if (e.target.closest('[data-net-login]')) { window.location.reload(); }
   });
-  // Αποθήκευση της σελίδας για άνοιγμα χωρίς σύνδεση (service worker)
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
+  // Η σελίδα και τα αρχεία της αποθηκεύονται στη συσκευή αμέσως (όχι μόνο στο επόμενο άνοιγμα), ώστε ανανέωση χωρίς δίκτυο να μη χάνει τη σελίδα
+  if ('caches' in window && navigator.onLine !== false && location.protocol !== 'file:') {
+    var own = [].slice.call(document.querySelectorAll('link[rel=stylesheet][href^="/"], script[src^="/"]')).map(function (n) { return n.getAttribute('href') || n.getAttribute('src'); });
+    caches.open('mys-pick-v2').then(function (c) {
+      return fetch(location.pathname, { credentials: 'same-origin' }).then(function (res) { if (res.ok && !res.redirected) { return c.put(location.pathname, res); } })
+        .then(function () { return c.addAll(own); });
+    }).catch(function () {});
+  }
   function toast(ok, bigTxt, small, tote) {
     var t = $('#toast'); t.hidden = false; t.className = 'pick-toast ' + (ok ? 'ok' : 'err');
     t.innerHTML = (tote ? '<span class="pt-tote">T' + esc(tote) + '</span>' : '') + '<div><b>' + esc(bigTxt) + '</b><span>' + esc(small || '') + '</span></div>';
@@ -540,7 +550,7 @@ window.KB = (function () {
   setInterval(function () {
     var m = Math.floor((Date.now() - t0) / 60000), el = $('[data-elapsed]'); if (el) { el.textContent = m < 60 ? m + '′' : Math.floor(m / 60) + 'ω ' + (m % 60) + '′'; }
   }, 15000);
-  function apply(r) { if (r && r.state && !queue.length) { base = r.state; st = clone(base); } render(); }
+  function apply(r) { if (r && r.state && !queue.length) { keep(r.state); st = clone(base); } render(); }
   // Ζωντανή ενημέρωση: κινήσεις άλλων picker, κλείδωμα, παραγγελίες που έκλεισαν στο SoftOne (κάθε 8″ με πολλούς picker, αλλιώς 20″)
   var lastPoll = 0;
   setInterval(function () {
@@ -553,7 +563,7 @@ window.KB = (function () {
       return r.ok ? r.json() : null;
     }, function (e) { clearTimeout(pt); if (!netDown) { netDown = true; renderNet(); } throw e; }).then(function (s) {
       if (!s || !s.stops || busy || sheet || queue.length) { return; }
-      base = s;
+      keep(s);
       var changed = s.sig !== st.sig || JSON.stringify(s.gone || []) !== JSON.stringify(st.gone || []) || JSON.stringify(s.lock) !== JSON.stringify(st.lock) || JSON.stringify(s.pickers) !== JSON.stringify(st.pickers);
       if (changed) { st = s; render(); }
     }).catch(function () {});
@@ -1507,5 +1517,20 @@ document.addEventListener('input', function (e) {
 /* Μενού: η τρέχουσα σελίδα να φαίνεται όταν η λίστα κυλάει */
 (function () {
   var a = document.querySelector('.side .nav a.on');
-  if (a && a.parentNode.scrollHeight > a.parentNode.clientHeight) { a.scrollIntoView({ block: 'nearest' }); }
+  var nv = a && a.closest('.nav'); if (nv && nv.scrollHeight > nv.clientHeight) { a.scrollIntoView({ block: 'nearest' }); }
 })();
+
+/* Service worker: σελίδες picking διαθέσιμες χωρίς δίκτυο, αντί για τη σελίδα σφάλματος του browser */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
+
+/* Μενού: ομάδες που ανοιγοκλείνουν· η επιλογή αποθηκεύεται στον λογαριασμό του χρήστη */
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-nav-toggle]'); if (!b) { return; }
+  var g = b.closest('.nav-g'), closed = g.classList.toggle('closed');
+  b.setAttribute('aria-expanded', closed ? 'false' : 'true');
+  g.querySelectorAll('.nav-gi a').forEach(function (a) { if (closed) { a.setAttribute('tabindex', '-1'); } else { a.removeAttribute('tabindex'); } });
+  var body = new URLSearchParams(), tok = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  document.querySelectorAll('.nav-g.closed[data-nav-g]').forEach(function (x) { body.append('closed[]', x.getAttribute('data-nav-g')); });
+  body.append('_csrf', tok);
+  fetch('/account/nav', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRF-Token': tok }, body: body }).catch(function () {});
+});

@@ -62,4 +62,4 @@
     <button class="btn primary"><?= icon('check', 16) ?> Ολοκλήρωση → Εκτέλεση</button>
   </form>
 </div>
-<script>window.PICK = <?= json_encode(['id' => (int) $b['id'], 'state' => $s, 'manual' => can('picking.run'), 'me' => \App\Core\Auth::id(), 'lockMin' => \App\Services\Picking::LOCK_MINUTES, 'fields' => \App\Services\ItemFields::forJs('picking')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>
+<script>window.PICK = <?= json_encode(['id' => (int) $b['id'], 'ts' => time(), 'state' => $s, 'manual' => can('picking.run'), 'me' => \App\Core\Auth::id(), 'lockMin' => \App\Services\Picking::LOCK_MINUTES, 'fields' => \App\Services\ItemFields::forJs('picking')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?>;</script>

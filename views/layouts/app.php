@@ -62,11 +62,21 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
   <aside class="side" id="side">
     <div class="brand"><?= \App\Core\Brand::markHtml() ?><span><?= e(\App\Core\Brand::name()) ?><small><?= e(\App\Core\Brand::subtitle() ?: (App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα')) ?></small></span></div>
     <nav class="nav">
-      <?php foreach ($items as [$label, $links]): ?>
-        <?php if ($label !== '' && array_filter($links, static fn($x) => $x[4])): ?><div class="nav-l"><?= e($label) ?></div><?php endif; ?>
-        <?php foreach ($links as [$key, $href, $ic, $text, $allowed, $cnt]): if (!$allowed) continue; ?>
-          <a href="<?= $href ?>" class="<?= $nav === $key ? 'on' : '' ?>"><?= icon($ic) ?><span><?= e($text) ?></span><?php if ($cnt): ?><span class="pill num"><?= $cnt ?></span><?php endif; ?></a>
-        <?php endforeach; ?>
+      <?php $navClosed = (array) Auth::pref('nav.closed', []); foreach ($items as [$label, $links]):
+          $vis = array_values(array_filter($links, static fn($x) => $x[4]));
+          if (!$vis) { continue; }
+          $hasOn = (bool) array_filter($vis, static fn($x) => $x[0] === $nav);
+          // Ομάδα κλειστή όπως την άφησε ο χρήστης — εκτός αν περιέχει τη σελίδα που είναι ανοιχτή τώρα
+          $closed = $label !== '' && in_array($label, $navClosed, true) && !$hasOn;
+          $sum = array_sum(array_map(static fn($x) => (int) $x[5], $vis)); ?>
+        <div class="nav-g<?= $closed ? ' closed' : '' ?>"<?= $label !== '' ? ' data-nav-g="' . e($label) . '"' : '' ?>>
+          <?php if ($label !== ''): ?><button type="button" class="nav-l" data-nav-toggle aria-expanded="<?= $closed ? 'false' : 'true' ?>"><span><?= e($label) ?></span><?php if ($sum): ?><span class="nav-sum"><?= $sum ?></span><?php endif; ?><?= icon('chevron', 14) ?></button><?php endif; ?>
+          <div class="nav-gi"><div>
+          <?php foreach ($vis as [$key, $href, $ic, $text, $allowed, $cnt]): ?>
+            <a href="<?= $href ?>" class="<?= $nav === $key ? 'on' : '' ?>"<?= $closed ? ' tabindex="-1"' : '' ?>><?= icon($ic) ?><span><?= e($text) ?></span><?php if ($cnt): ?><span class="pill num"><?= $cnt ?></span><?php endif; ?></a>
+          <?php endforeach; ?>
+          </div></div>
+        </div>
       <?php endforeach; ?>
     </nav>
     <div class="side-foot">

@@ -123,6 +123,7 @@ $r->get('/account/password', [AuthController::class, 'account']);
 $r->post('/account/password', [AuthController::class, 'savePassword']);
 $r->post('/account/sessions/others', [AuthController::class, 'endOtherSessions']);
 $r->post('/account/prefs/reset', [AuthController::class, 'resetPrefs']);
+$r->post('/account/nav', [AuthController::class, 'saveNav']);
 $r->get('/roles', [SecurityController::class, 'roles'], 'roles.manage');
 $r->get('/roles/new', [SecurityController::class, 'role'], 'roles.manage');
 $r->get('/roles/{code}', [SecurityController::class, 'role'], 'roles.manage');

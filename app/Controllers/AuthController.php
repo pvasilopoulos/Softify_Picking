@@ -109,6 +109,14 @@ final class AuthController
     }
 
     /** Επαναφορά προτιμήσεων (ορατές στήλες λιστών κ.λπ.). */
+    /** Μενού: ποιες ομάδες έκλεισε ο χρήστης (αποθηκεύεται στον λογαριασμό του, ισχύει σε κάθε συσκευή). */
+    public function saveNav(): never
+    {
+        $closed = array_values(array_unique(array_filter(array_map(static fn($x) => mb_substr(trim((string) $x), 0, 40), (array) input('closed', [])))));
+        Auth::setPref('nav.closed', $closed ? array_slice($closed, 0, 20) : null);
+        json_out(['ok' => true]);
+    }
+
     public function resetPrefs(): never
     {
         $u = Auth::user();
