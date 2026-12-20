@@ -25,7 +25,19 @@ final class Perms
             'stock.transfer' => 'Ενδοδιακίνηση αποθέματος μεταξύ χώρων (ITEDOC στο SoftOne)',
         ]],
         'execute'   => ['Εκτέλεση', ['execute.run' => 'Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις']],
-        'ai'        => ['AI', ['ai.use' => 'Χρήση του AI (βοηθός, προτάσεις, συνόψεις)']],
+        'ai'        => ['AI', [
+            'ai.assistant' => 'AI · Βοηθός «Ρώτα το Softify»',
+            'ai.flags'     => 'AI · Ετικέτες από τις σημειώσεις παραγγελιών',
+            'ai.address'   => 'AI · Έλεγχος διεύθυνσης πριν το voucher',
+            'ai.batch'     => 'AI · Πρόταση batch',
+            'ai.shortage'  => 'AI · Ελλείψεις: απόφαση, υποκατάστατα, μήνυμα πελάτη',
+            'ai.stock'     => 'AI · Προτάσεις αποθέματος',
+            'ai.daily'     => 'AI · Σύνοψη ημέρας',
+            'ai.payload'   => 'AI · Κανόνες payload από περιγραφή',
+            'ai.outbox'    => 'AI · Εξήγηση σφαλμάτων SoftOne',
+            'ai.audit'     => 'AI · Ιστορικό και χρήση όλων των χρηστών',
+            'ai.admin'     => 'AI · Ρυθμίσεις (κλειδί, μοντέλα, όρια, χρήστες)',
+        ]],
         'soft1'     => ['SoftOne', ['soft1.monitor' => 'Παρακολούθηση κλήσεων και εκκρεμοτήτων']],
         'settings'  => ['Ρυθμίσεις', ['settings.manage' => 'Αλλαγή ρυθμίσεων (SoftOne, μεταφορείς, εκτυπωτές)']],
         'users'     => ['Χρήστες & ρόλοι', [
@@ -44,7 +56,7 @@ final class Perms
     /** Προεπιλεγμένοι ρόλοι (δημιουργούνται στην πρώτη εκκίνηση· εκτός του admin, επεξεργάσιμοι). */
     public const DEFAULT_ROLES = [
         'admin'      => ['Διαχειριστής', ['*']],
-        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view', 'ai.use']],
+        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view', 'ai.assistant', 'ai.flags', 'ai.address', 'ai.batch', 'ai.shortage', 'ai.stock', 'ai.daily', 'ai.outbox']],
         'picker'     => ['Picker', ['orders.view', 'prices.view', 'batches.create', 'picking.run']],
         'packer'     => ['Packer / εκτέλεση', ['orders.view', 'prices.view', 'picking.run', 'execute.run']],
     ];

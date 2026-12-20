@@ -46,6 +46,7 @@ $panes = [
     ['ai', 'sparkles', 'AI', 'Βοηθός · προτάσεις · κόστος'],
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
 ];
+$panes = array_values(array_filter($panes, static fn($p) => $p[0] !== 'ai' || can('ai.admin')));
 ?>
 <?php
 $activeC = array_filter($carriers, static fn($c) => $c['mode'] !== 'off');
@@ -755,6 +756,7 @@ $navWarn = array_filter([
 
 <!-- ============ 7. Γενικά ============ -->
 <?php $AI = $ai; $AIS = \App\Services\Ai\Ai::class; ?>
+<?php if (can('ai.admin')): ?>
 <div class="set-pane" id="pane-ai">
   <h2>AI</h2>
   <p class="lead">Βοηθός και προτάσεις με το Claude της Anthropic. Το AI <b>προτείνει</b>· τίποτα δεν εφαρμόζεται, δεν στέλνεται στο SoftOne ή στον πελάτη χωρίς δικό σας κλικ.</p>
@@ -782,6 +784,39 @@ $navWarn = array_filter([
     </div>
     <label class="f toggle" style="margin-top:10px"><input type="checkbox" name="ai_auto_flags" value="1" <?= $chk($AI['auto_flags']) ?>><span><b>Αυτόματες ετικέτες σε κάθε συγχρονισμό</b><small>Νέες ή αλλαγμένες σημειώσεις αναλύονται μόνες τους (έως 40 ανά συγχρονισμό). Αλλιώς με το κουμπί «✨ Ετικέτες» στις Παραγγελίες.</small></span></label>
     <label class="f wide" style="margin-top:10px"><span>Ύφος μηνυμάτων προς πελάτες</span><input class="input" name="ai_tone" maxlength="300" value="<?= e($AI['tone']) ?>" placeholder="π.χ. Φιλικό, στον πληθυντικό ευγενείας, χωρίς emoji, σύντομο."></label>
+  </section>
+  <section class="card" id="ai-users">
+    <div class="card-h"><?= icon('users') ?> Χρήστες &amp; όρια</div>
+    <p class="muted ai-pad" style="margin-top:12px;margin-bottom:0">Ποιες λειτουργίες AI έχει ο καθένας ορίζεται στους <a href="/roles">Ρόλους</a> και στον χρήστη (δικαιώματα «AI · …»). Εδώ ορίζετε πόσο μπορεί να τις χρησιμοποιεί.</p>
+    <div class="fgrid">
+      <label class="f"><span>Προεπιλεγμένο μηνιαίο όριο ανά χρήστη</span><span class="unit-in"><input class="input" name="ai_user_budget" inputmode="decimal" value="<?= e(rtrim(rtrim(number_format($AI['user_budget'], 2, '.', ''), '0'), '.')) ?>"><em>$ / μήνα</em></span>
+        <small class="f-sub">0 = χωρίς όριο. Μπορείτε να το αλλάξετε για κάθε χρήστη παρακάτω.</small></label>
+      <label class="f"><span>Προεπιλεγμένες κλήσεις ανά ημέρα</span><span class="unit-in"><input class="input" name="ai_user_daily" inputmode="numeric" value="<?= (int) $AI['user_daily'] ?>"><em>/ ημέρα</em></span>
+        <small class="f-sub">Ερωτήσεις και προτάσεις ανά χρήστη την ημέρα. 0 = χωρίς όριο.</small></label>
+    </div>
+    <input type="hidden" name="ai_u_present" value="1">
+    <?php if ($AI['people']): ?>
+      <div class="tbl-wrap ai-users-w"><table class="tbl compact ai-users"><thead><tr><th>Χρήστης</th><th class="r">Λειτουργίες</th><th class="r">Μήνας</th><th class="r">Σήμερα</th><th>Όριο $ / μήνα</th><th>Κλήσεις / ημέρα</th><th>Κλειστό</th></tr></thead><tbody>
+      <?php foreach ($AI['people'] as $p): $uid = $p['id']; ?>
+        <tr class="<?= $p['set']['off'] ? 'off' : '' ?>"><td><b><?= e($p['name']) ?></b> <small class="muted"><?= e($p['role']) ?></small></td>
+          <td class="r"><?= $p['feats'] ?>/<?= count($AIS::FEATURES) ?></td>
+          <td class="r num">$<?= number_format($p['use']['spent'], 2) ?></td><td class="r num"><?= $p['use']['today'] ?></td>
+          <td><input class="input sm" name="ai_u[<?= $uid ?>][budget]" inputmode="decimal" value="<?= $p['set']['budget'] === null ? '' : e((string) $p['set']['budget']) ?>" placeholder="<?= $AI['user_budget'] > 0 ? e((string) $AI['user_budget']) : '—' ?>"></td>
+          <td><input class="input sm" name="ai_u[<?= $uid ?>][daily]" inputmode="numeric" value="<?= $p['set']['daily'] === null ? '' : (int) $p['set']['daily'] ?>" placeholder="<?= $AI['user_daily'] > 0 ? (int) $AI['user_daily'] : '—' ?>"></td>
+          <td><label class="ck"><input type="checkbox" name="ai_u[<?= $uid ?>][off]" value="1" <?= $chk($p['set']['off']) ?>> Χωρίς AI</label></td></tr>
+      <?php endforeach; ?>
+      </tbody></table></div>
+      <small class="f-sub ai-pad">Κενό πεδίο = η προεπιλογή. Όταν ένας χρήστης φτάσει το όριό του, το AI σταματά μόνο για εκείνον και η απόπειρα καταγράφεται στο ιστορικό.</small>
+    <?php else: ?><p class="muted ai-pad">Κανένας ενεργός χρήστης δεν έχει δικαίωμα AI.</p><?php endif; ?>
+  </section>
+  <section class="card" id="ai-audit">
+    <div class="card-h"><?= icon('activity') ?> Ιστορικό AI <a class="btn sm" style="margin-left:auto" href="/ai">Άνοιγμα ιστορικού →</a></div>
+    <div class="fgrid">
+      <label class="f wide"><span>Τι αποθηκεύεται</span><select class="select" name="ai_store"><?php foreach ($AIS::STORE as $k => $l): ?><option value="<?= $k ?>" <?= $sel($AI['store'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select>
+        <small class="f-sub">Αποθηκεύεται ό,τι στάλθηκε στο AI, δηλαδή με «Πελάτης#1» αντί για το όνομα. Οι εγγραφές δεν αλλάζουν και δεν διαγράφονται από κανέναν.</small></label>
+      <label class="f"><span>Διατήρηση</span><span class="unit-in"><input class="input" name="ai_retention" inputmode="numeric" value="<?= (int) $AI['retention'] ?>"><em>ημέρες</em></span>
+        <small class="f-sub">Μετά διαγράφονται αυτόματα (7–3650).</small></label>
+    </div>
   </section>
   <section class="card" id="ai-cost">
     <div class="card-h"><?= icon('activity') ?> Κόστος &amp; προσωπικά δεδομένα</div>
@@ -812,6 +847,7 @@ $navWarn = array_filter([
   </script>
 </div>
 
+<?php endif; ?>
 <div class="set-pane" id="pane-general">
   <h2>Γενικά</h2>
   <p class="lead">Εμφάνιση της εφαρμογής, στοιχεία αποστολέα για ετικέτες / δελτία και συγχρονισμός.</p>

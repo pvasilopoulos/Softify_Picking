@@ -40,7 +40,8 @@ final class SettingsController
         return view('settings/index', [
             'title' => 'Ρυθμίσεις', 'nav' => 'settings', 'v' => $v,
             'ai' => \App\Services\Ai\Ai::config() + ['key_hint' => \App\Services\Ai\Ai::keyHint(), 'spent' => \App\Services\Ai\Ai::spent(), 'usage' => \App\Services\Ai\Ai::usage(),
-                'sdk' => \App\Services\Ai\SdkTransport::available(), 'sdk_why' => \App\Services\Ai\SdkTransport::problem()],
+                'sdk' => \App\Services\Ai\SdkTransport::available(), 'sdk_why' => \App\Services\Ai\SdkTransport::problem(),
+                'people' => can('ai.admin') ? self::aiPeople() : []],
             'mode' => App::config('soft1.mode'), 'hasPassword' => (bool) (Settings::get('soft1.password_enc') ?: App::config('soft1.password')),
             'exec' => (array) App::config('soft1.execute'), 'app' => [
                 'batch_max' => (int) App::config('app.batch_max', 30), 'totes' => \App\Services\Totes::config(), 'quick_select' => (int) App::config('app.quick_select', 0), 'require_check' => (bool) App::config('app.require_check', false),
@@ -314,13 +315,8 @@ final class SettingsController
         Settings::set('app.batch_max', max(1, min(200, (int) input('batch_max', 30))));
         Settings::set('app.quick_select', max(0, min(500, (int) input('quick_select', 0))));
         Settings::set('app.totes', \App\Services\Totes::fromInput($_POST));
-        if (isset($_POST['ai_model'])) {
-            Settings::set('ai.config', \App\Services\Ai\Ai::fromInput($_POST));
-            if (input('ai_key_remove') === '1') {
-                \App\Services\Ai\Ai::saveKey('');
-            } elseif (trim((string) input('ai_key', '')) !== '') {
-                \App\Services\Ai\Ai::saveKey((string) input('ai_key'));   // κρυπτογραφημένο· δεν εμφανίζεται ξανά
-            }
+        if (isset($_POST['ai_model']) && can('ai.admin')) {
+            self::saveAi();
         }
         Settings::set('app.require_check', (bool) input('require_check'));
         Settings::set('app.pick_multi', (bool) input('pick_multi'));
@@ -637,5 +633,71 @@ final class SettingsController
             flash('success', 'Η κίνηση ακυρώθηκε. Η παραγγελία μένει εκκρεμής.');
         }
         redirect('/soft1');
+    }
+
+    /** Ρυθμίσεις AI: αποθήκευση και καταγραφή κάθε αλλαγής στο Audit log (ποιος, τι άλλαξε· ποτέ το κλειδί). */
+    private static function saveAi(): void
+    {
+        $AI = \App\Services\Ai\Ai::class;
+        $old = $AI::config();
+        $oldUsers = $AI::users();
+        $new = $AI::fromInput($_POST);
+        Settings::set('ai.config', $new);
+        $new = $AI::config();
+        $users = [];
+        foreach ((array) ($_POST['ai_u'] ?? []) as $id => $u) {
+            $row = ['off' => !empty($u['off']),
+                'budget' => trim((string) ($u['budget'] ?? '')) === '' ? null : max(0.0, (float) str_replace(',', '.', (string) $u['budget'])),
+                'daily' => trim((string) ($u['daily'] ?? '')) === '' ? null : max(0, (int) $u['daily'])];
+            if ($row['off'] || $row['budget'] !== null || $row['daily'] !== null) {
+                $users[(int) $id] = $row;
+            }
+        }
+        if (isset($_POST['ai_u_present'])) {
+            Settings::set('ai.users', $users ?: null);
+        } else {
+            $users = $oldUsers;
+        }
+        $diff = [];
+        foreach ($new as $k => $v) {
+            if (($old[$k] ?? null) !== $v) {
+                $diff[$k] = ['από' => $old[$k] ?? null, 'σε' => $v];
+            }
+        }
+        if (input('ai_key_remove') === '1') {
+            $AI::saveKey('');
+            $diff['key'] = 'διαγράφηκε';
+        } elseif (trim((string) input('ai_key', '')) !== '') {
+            $AI::saveKey((string) input('ai_key'));   // κρυπτογραφημένο· δεν εμφανίζεται ούτε καταγράφεται
+            $diff['key'] = 'αλλαγή κλειδιού (' . $AI::keyHint() . ')';
+        }
+        $norm = static fn(array $a) => array_map(static fn($r) => [(bool) $r['off'], $r['budget'], $r['daily']], $a);
+        if ($norm($users) != $norm($oldUsers)) {
+            $diff['users'] = ['από' => $oldUsers, 'σε' => $users];
+        }
+        if ($diff) {
+            $what = implode(', ', array_map(static fn($k) => match ($k) {
+                'enabled' => $new['enabled'] ? 'ενεργοποίηση' : 'απενεργοποίηση', 'key' => 'κλειδί', 'features' => 'λειτουργίες', 'budget' => 'όριο κόστους',
+                'users' => 'όρια χρηστών', 'model', 'bulk_model' => 'μοντέλο', 'retention' => 'διατήρηση ιστορικού', 'store' => 'περιεχόμενο ιστορικού', default => $k,
+            }, array_keys($diff)));
+            \App\Core\Audit::log('ai.settings', null, $diff, 'Ρυθμίσεις AI: ' . implode(', ', array_unique(explode(', ', $what))), 'info', 'ai');
+        }
+    }
+
+    /** Χρήστες με έστω μία λειτουργία AI: όρια και κατανάλωση. */
+    private static function aiPeople(): array
+    {
+        $AI = \App\Services\Ai\Ai::class;
+        $out = [];
+        foreach (\App\Core\App::db()->all('SELECT * FROM users WHERE tenant_id = {T} AND active = 1 ORDER BY name') as $u) {
+            $perms = \App\Core\Auth::permsFor($u);
+            $feats = in_array('*', $perms, true) ? array_keys($AI::FEATURES) : array_values(array_filter(array_keys($AI::FEATURES), static fn($f) => in_array('ai.' . $f, $perms, true)));
+            if (!$feats) {
+                continue;
+            }
+            $out[] = ['id' => (int) $u['id'], 'name' => $u['name'], 'role' => \App\Core\Auth::roles()[$u['role']][0] ?? $u['role'], 'feats' => count($feats),
+                'set' => $AI::users()[(int) $u['id']] ?? ['off' => false, 'budget' => null, 'daily' => null], 'use' => $AI::userUsage((int) $u['id'])];
+        }
+        return $out;
     }
 }

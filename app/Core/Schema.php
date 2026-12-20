@@ -277,6 +277,18 @@ final class Schema
                 "ALTER TABLE orders ADD COLUMN ai_flags $txt NULL",
                 'ALTER TABLE orders ADD COLUMN ai_hash VARCHAR(40) NULL',
             ],
+            30 => [
+                // AI audit: μία γραμμή ανά ενέργεια (ερώτηση / πρόταση) με ό,τι στάλθηκε, την απάντηση, τα εργαλεία, αξιολόγηση και αποδοχή
+                "CREATE TABLE ai_runs (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, user_id INTEGER NULL, feature VARCHAR(20) NOT NULL, ref VARCHAR(60) NULL,
+                    status VARCHAR(12) NOT NULL DEFAULT 'running', question $txt NULL, answer $txt NULL, tools $txt NULL, calls INTEGER NOT NULL DEFAULT 0,
+                    tokens_in INTEGER NOT NULL DEFAULT 0, tokens_out INTEGER NOT NULL DEFAULT 0, cost DECIMAL(12,6) NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0,
+                    model VARCHAR(40) NULL, error VARCHAR(255) NULL, feedback INTEGER NULL, feedback_note VARCHAR(500) NULL, accepted $txt NULL, created_at DATETIME NOT NULL)",
+                'CREATE INDEX ix_ai_runs ON ai_runs (tenant_id, created_at)',
+                'CREATE INDEX ix_ai_runs_user ON ai_runs (tenant_id, user_id, created_at)',
+                'ALTER TABLE ai_log ADD COLUMN run_id INTEGER NULL',
+                [self::class, 'splitAiPerms'],
+            ],
         ];
     }
 
@@ -320,6 +332,32 @@ final class Schema
      * Migration 16: στήλη tenant_id σε κάθε πίνακα πελάτη (υπάρχοντα δεδομένα → tenant 1) και μοναδικότητα ανά tenant.
      * Ο tenant 1 γίνεται ο super admin tenant (διαχείριση tenants και έκδοση αδειών).
      */
+    /** Migration 30: το ενιαίο ai.use γίνεται δικαίωμα ανά λειτουργία AI (ρόλοι και εξαιρέσεις χρηστών, όλων των tenants). */
+    public static function splitAiPerms(Db $db): void
+    {
+        $feat = ['ai.assistant', 'ai.flags', 'ai.address', 'ai.batch', 'ai.shortage', 'ai.stock', 'ai.daily', 'ai.outbox'];
+        foreach ($db->pdo->query('SELECT tenant_id, code, perms FROM roles')->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $p = json_decode((string) $r['perms'], true);
+            if (!is_array($p) || !in_array('ai.use', $p, true)) {
+                continue;
+            }
+            $p = array_values(array_unique(array_merge(array_diff($p, ['ai.use']), $feat)));
+            $db->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = ? AND code = ?')->execute([json_encode($p), $r['tenant_id'], $r['code']]);
+        }
+        foreach ($db->pdo->query("SELECT id, perms FROM users WHERE perms LIKE '%ai.use%'")->fetchAll(\PDO::FETCH_ASSOC) as $u) {
+            $p = json_decode((string) $u['perms'], true);
+            if (!is_array($p) || !array_key_exists('ai.use', $p)) {
+                continue;
+            }
+            $v = (bool) $p['ai.use'];
+            unset($p['ai.use']);
+            foreach ($feat as $f) {
+                $p[$f] = $v;
+            }
+            $db->pdo->prepare('UPDATE users SET perms = ? WHERE id = ?')->execute([json_encode($p), $u['id']]);
+        }
+    }
+
     /** Migration 21: prices.view σε κάθε υπάρχοντα ρόλο (όλων των tenants). */
     public static function grantPricesView(Db $db): void
     {

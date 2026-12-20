@@ -213,13 +213,24 @@ function hidden_col_classes(array $all, array $visible): string
 {
     return implode(' ', array_map(static fn($k) => 'hcol-' . $k, array_diff(array_keys($all), $visible)));
 }
-/** Εμφάνιση κουμπιών AI: δικαίωμα ai.use, AI ενεργό με κλειδί και (προαιρετικά) η λειτουργία ανοιχτή. */
+/**
+ * Εμφάνιση κουμπιών AI: AI ενεργό με κλειδί, η λειτουργία ανοιχτή, δικαίωμα ai.<λειτουργία> και ο χρήστης όχι αποκλεισμένος.
+ * Χωρίς λειτουργία: αν ο χρήστης έχει έστω μία λειτουργία AI.
+ */
 function ai_on(?string $feature = null): bool
 {
     static $c = null;
-    if (!can('ai.use')) {
+    $c ??= \App\Services\Ai\Ai::config() + ['key' => \App\Services\Ai\Ai::hasKey(), 'off' => \App\Services\Ai\Ai::limits((int) \App\Core\Auth::id())['off']];
+    if (!$c['enabled'] || !$c['key'] || $c['off']) {
         return false;
     }
-    $c ??= \App\Services\Ai\Ai::config() + ['key' => \App\Services\Ai\Ai::hasKey()];
-    return $c['enabled'] && $c['key'] && ($feature === null || in_array($feature, $c['features'], true));
+    if ($feature !== null) {
+        return in_array($feature, $c['features'], true) && can('ai.' . $feature);
+    }
+    foreach ($c['features'] as $f) {
+        if (can('ai.' . $f)) {
+            return true;
+        }
+    }
+    return false;
 }

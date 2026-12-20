@@ -21,6 +21,7 @@ $items = [
     ]],
     ['Σύστημα', [
         ['soft1', '/soft1', 'link', 'SoftOne', can('soft1.monitor'), $problems ?: null],
+        ['ai', '/ai', 'sparkles', 'AI', ai_on() || can('ai.audit'), null],
         ['settings', '/settings', 'settings', 'Ρυθμίσεις', can('settings.manage'), null],
     ]],
     ['Ασφάλεια', [
@@ -106,6 +107,11 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
       <div class="flash <?= $lic['licensed'] && !$lic['grace'] ? 'warning' : 'error' ?>" style="margin:12px 24px 0"><?= icon('key', 16) ?><span>
         <?= !$lic['licensed'] ? 'Χωρίς έγκυρη άδεια χρήσης' . ($lic['error'] ? ' (' . e($lic['error']) . ')' : '') . ': ισχύουν όρια ' . $lic['users'] . ' χρηστών / ' . $lic['terminals'] . ' τερματικών.' : ($lic['grace'] ? 'Η άδεια έληξε — περίοδος χάριτος ' . (\App\Core\License::GRACE_DAYS + (int) $lic['days_left']) . ' ημερών.' : 'Η άδεια λήγει σε ' . (int) $lic['days_left'] . ' ημέρες.') ?>
         <a href="/license">Άδεια χρήσης →</a></span></div>
+    <?php endif; ?>
+    <?php if (can('ai.admin') && ($aiC = \App\Services\Ai\Ai::config())['enabled'] && $aiC['budget'] > 0 && ($aiS = \App\Services\Ai\Ai::spent()) >= 0.8 * $aiC['budget']): ?>
+      <div class="flash <?= $aiS >= $aiC['budget'] ? 'error' : 'warning' ?>" style="margin:12px 24px 0"><?= icon('sparkles', 16) ?><span>
+        AI: <b>$<?= number_format($aiS, 2) ?></b> από $<?= number_format($aiC['budget'], 2) ?> του μηνιαίου ορίου<?= $aiS >= $aiC['budget'] ? ' — το AI σταμάτησε μέχρι την 1η του μήνα' : '' ?>.
+        <a href="/ai?tab=usage">Χρήση →</a> · <a href="/settings#ai">Ρυθμίσεις →</a></span></div>
     <?php endif; ?>
     <?= $content ?>
   </main>

@@ -149,15 +149,20 @@ $r->post('/license/issuer/lock', [SecurityController::class, 'issuerLock'], 'lic
 $r->post('/license/issuer/issue', [SecurityController::class, 'issuerIssue'], 'license.issue');
 $r->post('/license/issuer/verify', [SecurityController::class, 'issuerVerify'], 'license.issue');
 
-// AI module (Ρυθμίσεις → AI): βοηθός και προτάσεις· όλα με ai.use + το δικαίωμα της περιοχής (έλεγχος στον controller)
-$r->post('/ai/chat', [App\Controllers\AiController::class, 'chat'], 'ai.use');
-$r->post('/ai/history', [App\Controllers\AiController::class, 'history'], 'ai.use');
-$r->post('/ai/flags', [App\Controllers\AiController::class, 'flags'], 'ai.use');
-$r->post('/ai/orders/{findoc}/address', [App\Controllers\AiController::class, 'address'], 'ai.use');
-$r->post('/ai/batch', [App\Controllers\AiController::class, 'batch'], 'ai.use');
-$r->post('/ai/shortage/{findoc}', [App\Controllers\AiController::class, 'shortage'], 'ai.use');
-$r->post('/ai/stock', [App\Controllers\AiController::class, 'stock'], 'ai.use');
-$r->post('/ai/daily', [App\Controllers\AiController::class, 'daily'], 'ai.use');
-$r->post('/ai/payload', [App\Controllers\AiController::class, 'payload'], 'ai.use');
-$r->post('/ai/outbox/{id}', [App\Controllers\AiController::class, 'outbox'], 'ai.use');
-$r->post('/ai/test', [App\Controllers\AiController::class, 'test'], 'settings.manage');
+// AI module: κάθε λειτουργία ελέγχει στον controller το ai.<λειτουργία> + το δικαίωμα της περιοχής και καταγράφεται στο ιστορικό AI
+$r->post('/ai/chat', [App\Controllers\AiController::class, 'chat']);
+$r->post('/ai/history', [App\Controllers\AiController::class, 'history']);
+$r->post('/ai/flags', [App\Controllers\AiController::class, 'flags']);
+$r->post('/ai/orders/{findoc}/address', [App\Controllers\AiController::class, 'address']);
+$r->post('/ai/batch', [App\Controllers\AiController::class, 'batch']);
+$r->post('/ai/shortage/{findoc}', [App\Controllers\AiController::class, 'shortage']);
+$r->post('/ai/stock', [App\Controllers\AiController::class, 'stock']);
+$r->post('/ai/daily', [App\Controllers\AiController::class, 'daily']);
+$r->post('/ai/payload', [App\Controllers\AiController::class, 'payload']);
+$r->post('/ai/outbox/{id}', [App\Controllers\AiController::class, 'outbox']);
+$r->post('/ai/test', [App\Controllers\AiController::class, 'test']);
+$r->post('/ai/feedback', [App\Controllers\AiController::class, 'feedback']);
+$r->post('/ai/accept', [App\Controllers\AiController::class, 'accept']);
+$r->get('/ai', [App\Controllers\AiController::class, 'index']);
+$r->get('/ai/runs/{id}', [App\Controllers\AiController::class, 'show']);
+$r->get('/ai/export', [App\Controllers\AiController::class, 'export']);

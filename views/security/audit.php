@@ -4,7 +4,7 @@ use App\Core\Perms;
 $mods = Perms::moduleLabels();
 $levels = ['security' => ['bad', 'Ασφάλεια', 'shield'], 'warn' => ['warn', 'Προειδοποίηση', 'alert'], 'info' => ['', 'Ενέργεια', 'activity'], 'debug' => ['', 'Αναλυτικό', 'info']];
 $modIc = ['dashboard' => 'home', 'orders' => 'orders', 'batches' => 'batch', 'picking' => 'scan', 'execute' => 'play', 'stock' => 'box', 'carriers' => 'truck', 'settings' => 'settings',
-    'users' => 'users', 'security' => 'shield', 'system' => 'database', 'soft1' => 'link', 'license' => 'key', 'tenants' => 'columns'];
+    'users' => 'users', 'security' => 'shield', 'system' => 'database', 'soft1' => 'link', 'license' => 'key', 'tenants' => 'columns', 'ai' => 'sparkles'];
 $qs = static fn(array $over = []) => '/audit?' . http_build_query(array_filter($over + $f, static fn($v) => $v !== '' && $v !== null));
 $pages = max(1, (int) ceil($total / $per));
 $hue = static fn(string $s): int => crc32($s) % 360;

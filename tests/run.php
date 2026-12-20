@@ -962,6 +962,80 @@ try {
             && $b1['system'][0]['cache_control']['type'] === 'ephemeral' && $b1['output_config']['effort'] === 'low' && $b1['fallbacks'] === 'default'
             && $b1['tools'][0]['input_schema']['type'] === 'object' && str_contains($b2, '"signature":"sg"') && str_contains($b2, '"tool_use_id":"t1"'), $b2);
     }
+    // AI audit: καταγραφή ενέργειας (ερώτηση όπως στάλθηκε, εργαλεία, κλήσεις), όρια ανά χρήστη, 👍/👎, αποδοχή, ορατότητα, διατήρηση, μεταφορά ai.use
+    $d->run('DELETE FROM ai_log WHERE tenant_id = {T}');
+    $d->run('DELETE FROM ai_runs WHERE tenant_id = {T}');
+    \App\Core\Settings::set('ai.config', ['enabled' => true, 'features' => array_keys($AIc::FEATURES), 'budget' => 50]);
+    $me = (int) \App\Core\Auth::id();
+    $fakeAi->q = [
+        ['content' => [['type' => 'tool_use', 'id' => 'tu9', 'name' => 'today_kpis', 'input' => []]], 'stop' => 'tool_use'],
+        ['content' => [['type' => 'text', 'text' => 'Όλα καλά, Πελάτης#1.']], 'stop' => 'end_turn'],
+    ];
+    [$ans2, $runId] = $AIc::traced('assistant', null, fn() => \App\Services\Ai\Assistant::ask('Πώς πάμε; τηλ 6912345678'));
+    $run = $d->one('SELECT * FROM ai_runs WHERE tenant_id = {T} AND id = ?', [$runId]);
+    $runOk = $run && $run['status'] === 'ok' && (int) $run['calls'] === 2 && (int) $run['user_id'] === $me && str_contains((string) $run['question'], 'Τηλ#1')
+        && !str_contains((string) $run['question'], '6912345678') && str_contains((string) $run['tools'], 'today_kpis') && $run['answer'] === 'Όλα καλά, Πελάτης#1.' && (float) $run['cost'] > 0
+        && (int) $d->value('SELECT COUNT(*) FROM ai_log WHERE tenant_id = {T} AND run_id = ?', [$runId]) === 2;
+    // Κλήση χωρίς traced: ανοίγει μόνη της ενέργεια· μόνο μεταδεδομένα όταν store = meta
+    \App\Core\Settings::set('ai.config', ['enabled' => true, 'features' => array_keys($AIc::FEATURES), 'budget' => 50, 'store' => 'meta']);
+    $fakeAi->q = [['content' => [['type' => 'text', 'text' => 'Εξήγηση']], 'stop' => 'end_turn']];
+    $AIc::text('outbox', 'sys', 'μυστικό κείμενο', 'low', 'outbox 5');
+    $meta = $d->one("SELECT * FROM ai_runs WHERE tenant_id = {T} AND feature = 'outbox' ORDER BY id DESC");
+    $metaOk = $meta && $meta['status'] === 'ok' && $meta['question'] === null && $meta['answer'] === null && $meta['ref'] === 'outbox 5';
+    // Όρια ανά χρήστη: 1 κλήση την ημέρα → η επόμενη μπλοκάρεται και καταγράφεται· «χωρίς AI»
+    \App\Core\Settings::set('ai.config', ['enabled' => true, 'features' => array_keys($AIc::FEATURES), 'budget' => 50, 'user_daily' => 2]);
+    $blk = '';
+    try { $AIc::text('outbox', 'sys', 'x'); } catch (\App\Services\Ai\AiException $e) { $blk = $e->status . ':' . $e->getMessage(); }
+    $lastSt = $d->value("SELECT status FROM ai_runs WHERE tenant_id = {T} ORDER BY id DESC");
+    \App\Core\Settings::set('ai.users', [$me => ['off' => true]]);
+    $offMsg = (string) $AIc::blocker('assistant');
+    $aiOnOff = ai_on('assistant');
+    \App\Core\Settings::set('ai.users', [$me => ['daily' => 0]]);
+    $okAgain = $AIc::blocker('assistant') === null && $AIc::limits($me)['daily'] === 0;
+    \App\Core\Settings::set('ai.users', null);
+    // 👍/👎 και αποδοχή: μόνο στη δική σας ενέργεια
+    $fb = $AIc::feedback($runId, -1, 'λάθος αριθμός');
+    $acc1 = $AIc::accept($runId, 'copy', '1') && $AIc::accept($runId, 'decision', 'partial');
+    $picker = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'picker1'");
+    $otherRun = $d->insert('ai_runs', ['user_id' => $picker, 'feature' => 'assistant', 'status' => 'ok', 'question' => 'του picker', 'created_at' => now()]);
+    $fbOther = $AIc::feedback($otherRun, 1);
+    $runAfter = $d->one('SELECT feedback, feedback_note, accepted FROM ai_runs WHERE tenant_id = {T} AND id = ?', [$runId]);
+    $fbOk = $fb && !$fbOther && (int) $runAfter['feedback'] === -1 && $runAfter['feedback_note'] === 'λάθος αριθμός' && $acc1
+        && json_decode((string) $runAfter['accepted'], true) === ['copy' => '1', 'decision' => 'partial'];
+    // Ορατότητα: χωρίς ai.audit μόνο τα δικά σας
+    $fOwn = \App\Services\Ai\AiAudit::filters(['user' => $picker], false);
+    $fAll = \App\Services\Ai\AiAudit::filters(['user' => $picker], true);
+    $visOk = $fOwn['user'] === $me && \App\Services\Ai\AiAudit::get($otherRun, false) === null && \App\Services\Ai\AiAudit::get($otherRun, true) !== null
+        && \App\Services\Ai\AiAudit::count($fAll) === 1 && \App\Services\Ai\AiAudit::count(\App\Services\Ai\AiAudit::filters(['q' => 'Τηλ#1'], true)) === 1
+        && count(\App\Services\Ai\AiAudit::get($runId, false)['calls_log']) === 2;
+    $use = \App\Services\Ai\AiAudit::usage(7);
+    $useOk = $use['total']['runs'] >= 4 && $use['total']['blocked'] === 1 && $use['total']['down'] === 1 && count($use['by_day']) === 7 && isset($use['top']['πώς πάμε; τηλ τηλ#1']);
+    // Διατήρηση: εγγραφές παλαιότερες από τις ημέρες διατήρησης σβήνονται (μία φορά την ημέρα)
+    $old = $d->insert('ai_runs', ['user_id' => $me, 'feature' => 'daily', 'status' => 'ok', 'created_at' => date('Y-m-d H:i:s', time() - 120 * 86400)]);
+    \App\Core\Settings::setMeta('ai.purged', '2000-01-01');
+    $fakeAi->q = [['content' => [['type' => 'text', 'text' => 'ok']], 'stop' => 'end_turn']];
+    \App\Core\Settings::set('ai.config', ['enabled' => true, 'features' => array_keys($AIc::FEATURES), 'budget' => 50]);
+    $AIc::text('daily', 's', 'u');
+    $purged = $d->value('SELECT id FROM ai_runs WHERE tenant_id = {T} AND id = ?', [$old]) === null;
+    // Μεταφορά του παλιού ai.use σε δικαιώματα ανά λειτουργία
+    \App\Core\Tenant::unguarded(function () use ($d, $picker) {
+        $d->pdo->prepare("UPDATE roles SET perms = ? WHERE tenant_id = 1 AND code = 'packer'")->execute([json_encode(['orders.view', 'ai.use'])]);
+        $d->pdo->prepare('UPDATE users SET perms = ? WHERE id = ?')->execute([json_encode(['ai.use' => false]), $picker]);
+        \App\Core\Schema::splitAiPerms($d);
+    });
+    $pk = json_decode((string) $d->value("SELECT perms FROM roles WHERE tenant_id = {T} AND code = 'packer'"), true);
+    $up = json_decode((string) $d->value('SELECT perms FROM users WHERE tenant_id = {T} AND id = ?', [$picker]), true);
+    $migOk = !in_array('ai.use', $pk, true) && in_array('ai.assistant', $pk, true) && in_array('ai.outbox', $pk, true) && !in_array('ai.audit', $pk, true)
+        && !isset($up['ai.use']) && $up['ai.assistant'] === false && $up['ai.batch'] === false;
+    \App\Core\Tenant::unguarded(function () use ($d, $picker) {
+        $d->pdo->prepare("UPDATE roles SET perms = ? WHERE tenant_id = 1 AND code = 'packer'")->execute([json_encode(\App\Core\Perms::DEFAULT_ROLES['packer'][1])]);
+        $d->pdo->prepare('UPDATE users SET perms = NULL WHERE id = ?')->execute([$picker]);
+    });
+    check('AI audit: ενέργεια με ερώτηση όπως στάλθηκε, εργαλεία και κλήσεις· μόνο μεταδεδομένα· όρια ανά χρήστη· 👍/👎 και χρήση πρότασης μόνο σε δικές σας· ορατότητα· χρήση· διατήρηση· μεταφορά ai.use',
+        $runOk && $metaOk && str_starts_with($blk, 'blocked:') && str_contains($blk, 'ημερήσιο') && $lastSt === 'blocked' && str_contains($offMsg, 'κλειστό') && !$aiOnOff && $okAgain
+        && $fbOk && $visOk && $useOk && $purged && $migOk,
+        json_encode([$runOk, $metaOk, $blk, $lastSt, $offMsg, $aiOnOff, $okAgain, $fbOk, $visOk, $useOk, $purged, $migOk, $use['total'], array_keys($use['top'])], JSON_UNESCAPED_UNICODE));
+    $d->run('DELETE FROM ai_runs WHERE tenant_id = {T}');
     $AIc::fake(null);
     $AIc::saveKey('');
     \App\Core\Settings::set('ai.config', null);

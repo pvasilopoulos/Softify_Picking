@@ -37,9 +37,15 @@ final class Ai
         'payload'   => ['Payloads: κανόνες από περιγραφή', false],
         'outbox'    => ['Εξήγηση σφαλμάτων SoftOne', true],
     ];
+    /** Καταστάσεις στο ιστορικό AI */
+    public const STATUS = ['ok' => ['Ολοκληρώθηκε', 'ok'], 'error' => ['Σφάλμα', 'bad'], 'refusal' => ['Άρνηση AI', 'warn'], 'blocked' => ['Μπλοκαρίστηκε', 'warn'], 'running' => ['Σε εξέλιξη', 'info']];
+    public const STORE = ['full' => 'Πλήρες: ερώτηση, απάντηση και εργαλεία (με ψευδώνυμα, όπως στάλθηκαν)', 'meta' => 'Μόνο μεταδεδομένα: ποιος, πότε, λειτουργία, κόστος'];
+
     public const PII = ['mask' => 'Απόκρυψη (όνομα, τηλέφωνο, email αντικαθίστανται πριν σταλούν)', 'send' => 'Αποστολή όπως είναι'];
 
     private static ?Transport $transport = null;
+    /** Η ενέργεια (ai_runs) που καταγράφεται τώρα */
+    private static ?array $run = null;
 
     public static function config(): array
     {
@@ -54,6 +60,10 @@ final class Ai
             'pii' => array_key_exists((string) ($c['pii'] ?? ''), self::PII) ? (string) $c['pii'] : 'mask',
             'auto_flags' => (bool) ($c['auto_flags'] ?? false),
             'tone' => mb_substr(trim((string) ($c['tone'] ?? '')), 0, 300),
+            'store' => array_key_exists((string) ($c['store'] ?? ''), self::STORE) ? (string) $c['store'] : 'full',
+            'retention' => max(7, min(3650, (int) ($c['retention'] ?? 90))),
+            'user_budget' => max(0.0, (float) ($c['user_budget'] ?? 0)),
+            'user_daily' => max(0, (int) ($c['user_daily'] ?? 0)),
         ];
     }
 
@@ -68,7 +78,49 @@ final class Ai
             'pii' => (string) ($in['ai_pii'] ?? 'mask'),
             'auto_flags' => !empty($in['ai_auto_flags']),
             'tone' => mb_substr(trim((string) ($in['ai_tone'] ?? '')), 0, 300),
+            'store' => (string) ($in['ai_store'] ?? 'full'),
+            'retention' => (int) ($in['ai_retention'] ?? 90),
+            'user_budget' => max(0.0, min(10000.0, (float) str_replace(',', '.', (string) ($in['ai_user_budget'] ?? '0')))),
+            'user_daily' => max(0, min(100000, (int) ($in['ai_user_daily'] ?? 0))),
         ];
+    }
+
+    /** Όρια ανά χρήστη: user_id → [off, budget (null = προεπιλογή), daily (null = προεπιλογή)] */
+    public static function users(): array
+    {
+        $out = [];
+        foreach ((array) (Settings::get('ai.users') ?: []) as $id => $u) {
+            $out[(int) $id] = [
+                'off' => !empty($u['off']),
+                'budget' => isset($u['budget']) && $u['budget'] !== '' && $u['budget'] !== null ? max(0.0, (float) $u['budget']) : null,
+                'daily' => isset($u['daily']) && $u['daily'] !== '' && $u['daily'] !== null ? max(0, (int) $u['daily']) : null,
+            ];
+        }
+        return $out;
+    }
+
+    /** Τα πραγματικά όρια ενός χρήστη (με τις προεπιλογές): 0 = χωρίς όριο. */
+    public static function limits(int $userId): array
+    {
+        $c = self::config();
+        $u = self::users()[$userId] ?? ['off' => false, 'budget' => null, 'daily' => null];
+        return ['off' => $u['off'], 'budget' => $u['budget'] ?? $c['user_budget'], 'daily' => $u['daily'] ?? $c['user_daily']];
+    }
+
+    /** Κόστος χρήστη τον τρέχοντα μήνα και κλήσεις του σήμερα. */
+    public static function userUsage(int $userId): array
+    {
+        $db = App::db();
+        return [
+            'spent' => (float) $db->value('SELECT COALESCE(SUM(cost), 0) FROM ai_runs WHERE tenant_id = {T} AND user_id = ? AND created_at >= ?', [$userId, date('Y-m-01 00:00:00')]),
+            'today' => (int) $db->value("SELECT COUNT(*) FROM ai_runs WHERE tenant_id = {T} AND user_id = ? AND created_at >= ? AND status <> 'blocked'", [$userId, date('Y-m-d 00:00:00')]),
+        ];
+    }
+
+    /** Δικαίωμα για μια λειτουργία (ai.<feature>). */
+    public static function perm(string $feature): string
+    {
+        return 'ai.' . $feature;
     }
 
     public static function hasKey(): bool
@@ -109,6 +161,21 @@ final class Ai
         }
         if ($c['budget'] > 0 && self::spent() >= $c['budget']) {
             return 'Έφτασε το μηνιαίο όριο κόστους AI ($' . number_format($c['budget'], 2) . ').';
+        }
+        if (($uid = \App\Core\Auth::id()) !== null) {
+            $l = self::limits($uid);
+            if ($l['off']) {
+                return 'Το AI είναι κλειστό για τον λογαριασμό σας.';
+            }
+            if ($l['budget'] > 0 || $l['daily'] > 0) {
+                $uu = self::userUsage($uid);
+                if ($l['budget'] > 0 && $uu['spent'] >= $l['budget']) {
+                    return 'Φτάσατε το προσωπικό μηνιαίο όριο κόστους AI ($' . number_format($l['budget'], 2) . ').';
+                }
+                if ($l['daily'] > 0 && $uu['today'] >= $l['daily']) {
+                    return 'Φτάσατε το ημερήσιο όριο κλήσεων AI (' . $l['daily'] . ').';
+                }
+            }
         }
         if (self::$transport === null && ($why = SdkTransport::problem()) !== null) {
             return $why;
@@ -152,11 +219,6 @@ final class Ai
                 [date('Y-m-01 00:00:00')]));
     }
 
-    /**
-     * Μία κλήση στο Claude.
-     * @param array{system:string, messages:list<array>, tools?:list<array>, schema?:array, effort?:string, max_tokens?:int} $req
-     * @return array{content:list<array>, raw:mixed, stop:string, text:string, json:?array, model:string, cost:float}
-     */
     /** Κατανοητό μήνυμα για τα συνηθισμένα σφάλματα του API. */
     public static function why(\Throwable $e): string
     {
@@ -174,10 +236,132 @@ final class Ai
         };
     }
 
+    /**
+     * Καταγραφή μιας ενέργειας (ai_runs): όσες κλήσεις γίνουν μέσα στο $fn μετρούν σε αυτήν.
+     * @return array{0:mixed, 1:?int} [αποτέλεσμα, id ενέργειας]
+     */
+    public static function traced(string $feature, ?string $ref, callable $fn): array
+    {
+        $prev = self::$run;
+        self::$run = ['id' => self::open($feature, $ref), 'feature' => $feature, 'q' => null, 'a' => null, 'tools' => [], 'calls' => 0, 'in' => 0, 'out' => 0, 'cost' => 0.0, 'model' => null, 't0' => microtime(true)];
+        try {
+            $res = $fn();
+            $id = self::close('ok', null);
+            return [$res, $id];
+        } catch (AiException $e) {
+            self::close($e->status, $e->getMessage());
+            throw $e;
+        } catch (\Throwable $e) {
+            self::close('error', $e->getMessage());
+            throw $e;
+        } finally {
+            self::$run = $prev;
+        }
+    }
+
+    /** Απόπειρα χωρίς δικαίωμα: καταγράφεται ως μπλοκαρισμένη. */
+    public static function deny(string $feature, ?string $ref, string $why): void
+    {
+        try {
+            App::db()->insert('ai_runs', ['user_id' => \App\Core\Auth::id(), 'feature' => $feature, 'ref' => $ref === null ? null : mb_substr($ref, 0, 60),
+                'status' => 'blocked', 'error' => mb_substr($why, 0, 250), 'created_at' => now()]);
+        } catch (\Throwable) {
+        }
+    }
+
+    private static function open(string $feature, ?string $ref): ?int
+    {
+        try {
+            return App::db()->insert('ai_runs', ['user_id' => \App\Core\Auth::id(), 'feature' => $feature, 'ref' => $ref === null ? null : mb_substr($ref, 0, 60), 'status' => 'running', 'created_at' => now()]);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private static function close(string $status, ?string $error): ?int
+    {
+        $r = self::$run;
+        if ($r === null || $r['id'] === null) {
+            return null;
+        }
+        $full = self::config()['store'] === 'full';
+        $cut = static fn(?string $s, int $n) => $s === null ? null : mb_substr($s, 0, $n);
+        try {
+            App::db()->update('ai_runs', [
+                'status' => $status, 'error' => $cut($error, 250), 'calls' => $r['calls'], 'tokens_in' => $r['in'], 'tokens_out' => $r['out'], 'cost' => round($r['cost'], 6),
+                'ms' => (int) round((microtime(true) - $r['t0']) * 1000), 'model' => $r['model'],
+                'question' => $full ? $cut($r['q'], 20000) : null, 'answer' => $full ? $cut($r['a'], 20000) : null,
+                'tools' => $full && $r['tools'] ? $cut(json_encode($r['tools'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 20000) : null,
+            ], 'id = ?', [$r['id']]);
+        } catch (\Throwable) {
+        }
+        self::housekeeping();
+        return $r['id'];
+    }
+
+    /** Μία φορά την ημέρα: διαγραφή ιστορικού παλαιότερου της διατήρησης· ειδοποίηση στο 80% του μηνιαίου ορίου. */
+    private static function housekeeping(): void
+    {
+        try {
+            $c = self::config();
+            if (Settings::meta('ai.purged') !== date('Y-m-d')) {
+                $cut = date('Y-m-d H:i:s', time() - $c['retention'] * 86400);
+                App::db()->run('DELETE FROM ai_runs WHERE tenant_id = {T} AND created_at < ?', [$cut]);
+                App::db()->run('DELETE FROM ai_log WHERE tenant_id = {T} AND created_at < ?', [$cut]);
+                Settings::setMeta('ai.purged', date('Y-m-d'));
+            }
+            if ($c['budget'] > 0 && Settings::meta('ai.alert80') !== date('Y-m') && self::spent() >= 0.8 * $c['budget']) {
+                Settings::setMeta('ai.alert80', date('Y-m'));
+                Audit::log('ai.budget', null, ['spent' => round(self::spent(), 2), 'budget' => $c['budget']],
+                    'AI: το κόστος του μήνα έφτασε το 80% του ορίου ($' . number_format(self::spent(), 2) . ' από $' . number_format($c['budget'], 2) . ')', 'warn', 'ai');
+            }
+        } catch (\Throwable) {
+        }
+    }
+
+    /** Αξιολόγηση 👍/👎 (μόνο σε δική σας ενέργεια). */
+    public static function feedback(int $runId, int $vote, string $note = ''): bool
+    {
+        $vote = $vote > 0 ? 1 : ($vote < 0 ? -1 : 0);
+        return App::db()->run('UPDATE ai_runs SET feedback = ?, feedback_note = ? WHERE tenant_id = {T} AND id = ? AND user_id = ?',
+            [$vote ?: null, mb_substr(trim($note), 0, 500) ?: null, $runId, (int) \App\Core\Auth::id()])->rowCount() > 0;
+    }
+
+    /** Τι έγινε με την πρόταση (π.χ. decision, copy, apply, kept) — μόνο σε δική σας ενέργεια. */
+    public static function accept(int $runId, string $key, string $value): bool
+    {
+        $db = App::db();
+        $cur = $db->value('SELECT accepted FROM ai_runs WHERE tenant_id = {T} AND id = ? AND user_id = ?', [$runId, (int) \App\Core\Auth::id()]);
+        if ($cur === null && !$db->value('SELECT 1 FROM ai_runs WHERE tenant_id = {T} AND id = ? AND user_id = ?', [$runId, (int) \App\Core\Auth::id()])) {
+            return false;
+        }
+        $a = (array) (json_decode((string) $cur, true) ?: []);
+        $a[preg_replace('/[^a-z_]/', '', strtolower($key)) ?: 'used'] = mb_substr($value, 0, 60);
+        $db->run('UPDATE ai_runs SET accepted = ? WHERE tenant_id = {T} AND id = ?', [json_encode($a, JSON_UNESCAPED_UNICODE), $runId]);
+        return true;
+    }
+
+    /**
+     * Μία κλήση στο Claude (μέσα σε μια ενέργεια· αν δεν υπάρχει, ανοίγει μία μόνο για αυτήν).
+     * @param array{system:string, messages:list<array>, tools?:list<array>, schema?:array, effort?:string, max_tokens?:int} $req
+     * @return array{content:list<array>, raw:mixed, stop:string, text:string, json:?array, model:string, cost:float}
+     */
     public static function call(string $feature, array $req, ?string $ref = null): array
     {
+        if (self::$run === null) {
+            return self::traced($feature, $ref, static fn() => self::call($feature, $req, $ref))[0];
+        }
         if (($why = self::blocker($feature)) !== null) {
-            throw new AiException($why);
+            throw new AiException($why, 'blocked');
+        }
+        if (self::$run['q'] === null) {
+            // Ό,τι στάλθηκε (με ψευδώνυμα): το τελευταίο μήνυμα κειμένου του χρήστη
+            foreach (array_reverse($req['messages']) as $m) {
+                if ($m['role'] === 'user' && is_string($m['content'])) {
+                    self::$run['q'] = $m['content'];
+                    break;
+                }
+            }
         }
         $c = self::config();
         $model = !empty(self::FEATURES[$feature][1]) ? $c['bulk_model'] : $c['model'];
@@ -195,9 +379,22 @@ final class Ai
         $used = (string) ($r['model'] ?? $model);
         $cost = self::cost($used, $u);
         $text = implode("\n", array_map(static fn($b) => (string) $b['text'], array_filter($r['content'], static fn($b) => ($b['type'] ?? '') === 'text')));
+        self::$run['calls']++;
+        self::$run['in'] += (int) $u['in'] + (int) $u['cache_read'] + (int) $u['cache_write'];
+        self::$run['out'] += (int) $u['out'];
+        self::$run['cost'] += $cost;
+        self::$run['model'] = $used;
+        if (trim($text) !== '') {
+            self::$run['a'] = trim($text);
+        }
+        foreach ($r['content'] as $b) {
+            if (($b['type'] ?? '') === 'tool_use') {
+                self::$run['tools'][] = ['name' => (string) $b['name'], 'input' => (array) ($b['input'] ?? [])];
+            }
+        }
         if (($r['stop'] ?? '') === 'refusal') {
             self::log($feature, $used, $u, false, 'refusal', $ref, $cost);
-            throw new AiException('Το AI αρνήθηκε να απαντήσει σε αυτό το αίτημα.');
+            throw new AiException('Το AI αρνήθηκε να απαντήσει σε αυτό το αίτημα.', 'refusal');
         }
         self::log($feature, $used, $u, true, null, $ref, $cost, (int) round((microtime(true) - $t0) * 1000));
         $json = null;
@@ -228,13 +425,13 @@ final class Ai
             App::db()->insert('ai_log', [
                 'feature' => $feature, 'user_id' => \App\Core\Auth::id(), 'model' => $model, 'tokens_in' => (int) $u['in'] + (int) $u['cache_read'] + (int) $u['cache_write'],
                 'tokens_out' => (int) $u['out'], 'cost' => round($cost, 6), 'ms' => $ms, 'ok' => $ok ? 1 : 0, 'error' => $error === null ? null : mb_substr($error, 0, 250),
-                'ref' => $ref === null ? null : mb_substr($ref, 0, 60), 'created_at' => now(),
+                'ref' => $ref === null ? null : mb_substr($ref, 0, 60), 'run_id' => self::$run['id'] ?? null, 'created_at' => now(),
             ]);
         } catch (\Throwable) {
             // το ιστορικό δεν σταματά τη λειτουργία
         }
         if (!$ok) {
-            Audit::log('ai.error', $feature, ['error' => mb_substr((string) $error, 0, 200)], 'AI · ' . (self::FEATURES[$feature][0] ?? $feature) . ': ' . mb_substr((string) $error, 0, 120), 'warn', 'system');
+            Audit::log('ai.error', $feature, ['error' => mb_substr((string) $error, 0, 200)], 'AI · ' . (self::FEATURES[$feature][0] ?? $feature) . ': ' . mb_substr((string) $error, 0, 120), 'warn', 'ai');
         }
     }
 
