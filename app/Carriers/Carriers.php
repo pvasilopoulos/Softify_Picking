@@ -27,11 +27,12 @@ final class Carriers
         'SKROUTZ' => ['Skroutz Last Mile', '#f68b24', [['api_url', 'Διεύθυνση API (από τη Skroutz)', false], ['api_key', 'API key', true], ['pickup_location', 'Κωδικός σημείου παραλαβής', false], ['paper', 'Ετικέτα', false, ['' => 'Θερμικός', 'A4' => 'A4']]], 'SLM########'],
         'DHL'    => ['DHL Express', '#ffcc00', [['api_key', 'API key', false], ['api_secret', 'API secret', true], ['account', 'Αριθμός λογαριασμού', false], ['sender_zip', 'Τ.Κ. αποστολέα', false], ['sender_city', 'Πόλη αποστολέα', false], ['product', 'Κωδικός προϊόντος (κενό = N εσωτερικό / U ΕΕ)', false], ['box', 'Διαστάσεις κουτιού cm (π.χ. 30x20x10)', false], ['env', 'Περιβάλλον', false, self::ENV]], '##########'],
         'UPS'    => ['UPS', '#351c15', [['client_id', 'Client ID', false], ['client_secret', 'Client secret', true], ['account', 'Shipper number', false], ['sender_zip', 'Τ.Κ. αποστολέα', false], ['sender_city', 'Πόλη αποστολέα', false], ['service', 'Υπηρεσία', false, ['11' => 'UPS Standard', '65' => 'UPS Saver', '07' => 'UPS Express']], ['env', 'Περιβάλλον', false, self::ENV]], '1Z################'],
+        'FEDEX'  => ['FedEx', '#4d148c', [['client_id', 'API key (Client ID)', false], ['client_secret', 'Secret key', true], ['account', 'Αριθμός λογαριασμού FedEx', false], ['sender_zip', 'Τ.Κ. αποστολέα', false], ['sender_city', 'Πόλη αποστολέα', false], ['service', 'Υπηρεσία', false, FedexCarrier::SERVICES], ['paper', 'Ετικέτα', false, ['' => '4 × 6 (θερμικός)', 'A4' => 'A4']], ['env', 'Περιβάλλον', false, self::ENV]], '############'],
         'STORE'  => ['Παραλαβή από κατάστημα', '#64748b', [], ''],
     ];
 
     /** Μεταφορείς με σύνδεση live API. */
-    public const LIVE = ['ACS', 'BOXNOW', 'ELTA', 'GENIKI', 'SPEEDEX', 'COURIERCENTER', 'TAXYDEMA', 'SKROUTZ', 'DHL', 'UPS'];
+    public const LIVE = ['ACS', 'BOXNOW', 'ELTA', 'GENIKI', 'SPEEDEX', 'COURIERCENTER', 'TAXYDEMA', 'SKROUTZ', 'DHL', 'UPS', 'FEDEX'];
 
     /** Μεταφορείς χωρίς ακύρωση μέσω API: το voucher ακυρώνεται μόνο εδώ και εμφανίζεται αυτή η σημείωση. */
     public const CANCEL_NOTES = [
@@ -173,6 +174,7 @@ final class Carriers
         'SKROUTZ' => '/SKROUTZ/u',
         'DHL' => '/\bDHL\b/u',
         'UPS' => '/\bUPS\b/u',
+        'FEDEX' => '/FED\s*EX|\bTNT\b/u',
     ];
 
     /** Ενεργοί μεταφορείς για επιλογή στην Εκτέλεση. @return list<array{code:string,name:string,color:string,mode:string}> */
@@ -226,6 +228,7 @@ final class Carriers
             'SKROUTZ' => new SkroutzCarrier(self::credentials($code)),
             'DHL'    => new DhlCarrier(self::credentials($code)),
             'UPS'    => new UpsCarrier(self::credentials($code)),
+            'FEDEX'  => new FedexCarrier(self::credentials($code)),
             default  => throw new CarrierException(self::name($code) . ': η σύνδεση live δεν είναι ακόμη διαθέσιμη. Χρησιμοποιήστε test ή χειροκίνητο voucher.'),
         };
     }
@@ -270,6 +273,7 @@ final class Carriers
             'SPEEDEX' => 'https://www.speedex.gr/speedex/NewTrackAndTrace.aspx?number=' . rawurlencode($number),
             'DHL'     => 'https://www.dhl.com/gr-el/home/tracking.html?tracking-id=' . rawurlencode($number),
             'UPS'     => 'https://www.ups.com/track?loc=el_GR&tracknum=' . rawurlencode($number),
+            'FEDEX'   => 'https://www.fedex.com/fedextrack/?trknbr=' . rawurlencode($number),
             default   => null,
         };
     }

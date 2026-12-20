@@ -764,6 +764,41 @@ try {
     $cc = (new \App\Carriers\QualcoCarrier('COURIERCENTER', ['username' => 'u', 'password' => 'p', 'api_key' => 'k', 'account' => 'ACC']))->create($ship);
     $ccBody = json_decode($sent[count($sent) - 1][2], true);
     check('Courier Center: Shipment με Context και COD', $cc['number'] === 'CC100' && $cc['parcels'] === ['CC100', 'CC101'] && $ccBody['Context']['UserAlias'] === 'u' && $ccBody['CODs'][0]['Amount']['Value'] === 25.5 && count($ccBody['Items']) === 2);
+    // FedEx: OAuth + αποστολή με ετικέτα PDF, μεταγραφή ελληνικών, ακύρωση (ψεύτικο API)
+    $fxSent = [];
+    $fxPrev = \App\Carriers\Http::$fake;
+    \App\Carriers\Http::$fake = function (string $m, string $url, array $h, ?string $body) use (&$fxSent) {
+        $fxSent[] = [$m, $url, (string) $body];
+        if (str_ends_with($url, '/oauth/token')) { return [200, json_encode(['access_token' => 'TOK', 'expires_in' => 3600])]; }
+        if (str_ends_with($url, '/ship/v1/shipments')) {
+            return [200, json_encode(['output' => ['transactionShipments' => [['masterTrackingNumber' => '794600000001', 'pieceResponses' => [
+                ['trackingNumber' => '794600000001', 'packageDocuments' => [['encodedLabel' => base64_encode('%PDF-1.4 fx1')]]],
+                ['trackingNumber' => '794600000002', 'packageDocuments' => [['encodedLabel' => base64_encode('%PDF-1.4 fx2')]]]]]]]])];
+        }
+        if (str_ends_with($url, '/ship/v1/shipments/cancel')) { return [200, json_encode(['output' => ['cancelledShipment' => true]])]; }
+        return [404, '{}'];
+    };
+    \App\Core\Settings::setMeta('fedex_token', '');
+    $fxC = new \App\Carriers\FedexCarrier(['client_id' => 'id', 'client_secret' => 's', 'account' => '510087', 'sender_zip' => '11528', 'sender_city' => 'Αθήνα', 'env' => 'test', 'service' => 'FEDEX_REGIONAL_ECONOMY']);
+    $fxCod = null;
+    try { $fxC->create($ship); } catch (\App\Carriers\CarrierException $e) { $fxCod = $e->getMessage(); }
+    $fx = $fxC->create(['cod' => 0] + $ship);
+    $fxBody = json_decode($fxSent[count($fxSent) - 1][2], true);
+    $fxRs = $fxBody['requestedShipment'] ?? [];
+    $fxLbl = \App\Carriers\Carriers::labelPdfs(['carrier' => 'FEDEX', 'number' => $fx['number']]);
+    $fxC->cancel(['number' => $fx['number']]);
+    $fxCan = json_decode($fxSent[count($fxSent) - 1][2], true);
+    check('FedEx: OAuth, αποστολή με ετικέτα PDF, λατινικοί χαρακτήρες, ακύρωση',
+        $fxCod !== null && str_contains($fxCod, 'αντικαταβολή') && $fx['number'] === '794600000001' && $fx['parcels'] === ['794600000001', '794600000002'] && $fx['test']
+        && str_starts_with($fxSent[0][1], 'https://apis-sandbox.fedex.com') && $fxRs['serviceType'] === 'FEDEX_REGIONAL_ECONOMY' && count($fxRs['requestedPackageLineItems']) === 2
+        && $fxRs['recipients'][0]['address']['city'] === 'THESSALONIKI' && $fxRs['recipients'][0]['address']['streetLines'][0] === 'TSIMISKI 18'
+        && $fxRs['recipients'][0]['contact']['personName'] === 'GIORGOS PAP' && $fxBody['accountNumber']['value'] === '510087'
+        && $fxLbl === ['%PDF-1.4 fx1', '%PDF-1.4 fx2'] && $fxCan['trackingNumber'] === '794600000001' && $fxSent[count($fxSent) - 1][0] === 'PUT'
+        && \App\Carriers\Carriers::trackingUrl('FEDEX', '1') !== null && \App\Carriers\Carriers::forOrder(['courier_code' => '88', 'courier_name' => 'FEDEX EXPRESS']) === null,
+        json_encode([$fxCod, $fx, $fxRs, $fxCan], JSON_UNESCAPED_UNICODE));
+    foreach (glob(\App\Core\Tenant::dir() . '/labels/FEDEX_*') ?: [] as $fxF) { @unlink($fxF); }
+    \App\Core\Settings::setMeta('fedex_token', '');
+    \App\Carriers\Http::$fake = $fxPrev;
     \App\Carriers\Http::$fake = null;
     check('Όλοι οι live μεταφορείς έχουν adapter', array_reduce(\App\Carriers\Carriers::LIVE, static function ($c, $code) { try { \App\Carriers\Carriers::live($code); return $c; } catch (\App\Carriers\CarrierException) { return $c; } catch (\Throwable) { return false; } }, true));
 
