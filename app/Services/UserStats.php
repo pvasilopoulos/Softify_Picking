@@ -26,16 +26,25 @@ final class UserStats
     /** @return list<array<string,mixed>> ταξινομημένοι κατά δραστηριότητα */
     public static function period(int $days): array
     {
+        return self::between(self::since($days), date('Y-m-d 23:59:59'));
+    }
+
+    /**
+     * Απόδοση ανά χρήστη μεταξύ δύο χρονικών στιγμών (συμπεριλαμβάνονται και οι δύο).
+     * @return list<array<string,mixed>> ταξινομημένοι κατά δραστηριότητα
+     */
+    public static function between(string $from, string $to, ?int $only = null): array
+    {
         $db = App::db();
-        $from = self::since($days);
         $u = [];
+        $uw = $only !== null ? ' AND user_id = ' . (int) $only : '';
         $row = static function (?int $id) use (&$u): void {
             $k = (int) $id;
             $u[$k] ??= ['user_id' => $k, 'name' => '', 'picked' => 0.0, 'short' => 0.0, 'scans' => 0, 'wrong' => 0, 'batches' => 0,
                 'packed' => 0, 'executed' => 0, 'vouchers' => 0, 'first' => null, 'last' => null, 'pick_secs' => 0];
         };
         foreach ($db->all("SELECT user_id, result, COUNT(*) n, COALESCE(SUM(qty), 0) q, MIN(at) a, MAX(at) z FROM pick_events
-                            WHERE tenant_id = {T} AND at >= ? GROUP BY user_id, result", [$from]) as $r) {
+                            WHERE tenant_id = {T} AND at >= ? AND at <= ?$uw GROUP BY user_id, result", [$from, $to]) as $r) {
             $row($r['user_id'] !== null ? (int) $r['user_id'] : null);
             $x = &$u[(int) $r['user_id']];
             match ($r['result']) {
@@ -50,7 +59,7 @@ final class UserStats
         }
         // Ενεργός χρόνος picking: άθροισμα κενών < 10′ μεταξύ διαδοχικών σκαναρισμάτων (χωρίς διαλείμματα)
         $prev = [];
-        foreach ($db->all("SELECT user_id, at FROM pick_events WHERE tenant_id = {T} AND at >= ? AND result IN ('ok','short') ORDER BY user_id, id", [$from]) as $r) {
+        foreach ($db->all("SELECT user_id, at FROM pick_events WHERE tenant_id = {T} AND at >= ? AND at <= ? AND result IN ('ok','short')$uw ORDER BY user_id, at, id", [$from, $to]) as $r) {
             $k = (int) $r['user_id'];
             $t = strtotime((string) $r['at']);
             if (isset($prev[$k]) && $t - $prev[$k] < 600) {
@@ -58,8 +67,8 @@ final class UserStats
             }
             $prev[$k] = $t;
         }
-        foreach ($db->all("SELECT user_id, type, COUNT(*) n, MIN(at) a, MAX(at) z FROM events WHERE tenant_id = {T} AND at >= ?
-                            AND type IN ('pick_finish','pack','execute','voucher') GROUP BY user_id, type", [$from]) as $r) {
+        foreach ($db->all("SELECT user_id, type, COUNT(*) n, MIN(at) a, MAX(at) z FROM events WHERE tenant_id = {T} AND at >= ? AND at <= ?$uw
+                            AND type IN ('pick_finish','pack','execute','voucher') GROUP BY user_id, type", [$from, $to]) as $r) {
             $row($r['user_id'] !== null ? (int) $r['user_id'] : null);
             $x = &$u[(int) $r['user_id']];
             $x[['pick_finish' => 'batches', 'pack' => 'packed', 'execute' => 'executed', 'voucher' => 'vouchers'][$r['type']]] += (int) $r['n'];

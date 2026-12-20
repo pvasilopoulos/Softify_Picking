@@ -1047,6 +1047,139 @@ try {
     $AIc::saveKey('');
     \App\Core\Settings::set('ai.config', null);
     $d->run('DELETE FROM ai_log WHERE tenant_id = {T}');
+    // ---------------- Παραγωγικότητα, απογραφή, αναφορά PDF, τερματικά χωρίς σύνδεση ----------------
+    $me = (int) \App\Core\Auth::id();
+    $picker = (int) $d->value("SELECT id FROM users WHERE tenant_id = {T} AND username = 'picker1'");
+    $tb = $d->insert('batches', ['code' => 'PK-TEST-TM', 'status' => 'open', 'created_at' => '2026-01-15 09:00:00']);
+    for ($i = 0; $i < 10; $i++) {
+        $d->insert('pick_events', ['at' => date('Y-m-d H:i:s', strtotime('2026-01-15 10:00:00') + 60 * $i), 'batch_id' => $tb, 'user_id' => $me, 'code' => 'X', 'result' => 'ok', 'qty' => 1]);
+    }
+    $d->insert('pick_events', ['at' => '2026-01-15 10:04:30', 'batch_id' => $tb, 'user_id' => $me, 'code' => 'BAD', 'result' => 'unknown', 'qty' => 0]);
+    for ($i = 0; $i < 5; $i++) {
+        $d->insert('pick_events', ['at' => date('Y-m-d H:i:s', strtotime('2026-01-15 11:00:00') + 120 * $i), 'batch_id' => $tb, 'user_id' => $picker, 'code' => 'Y', 'result' => 'ok', 'qty' => 1]);
+    }
+    $d->insert('pick_events', ['at' => '2026-01-15 11:09:00', 'batch_id' => $tb, 'user_id' => $picker, 'code' => null, 'result' => 'short', 'qty' => 2]);
+    $d->insert('events', ['at' => '2026-01-15 12:00:00', 'user_id' => $me, 'type' => 'pack', 'ref' => 'x']);
+    $TR = \App\Services\Team::range(['p' => 'custom', 'from' => '2026-01-15', 'to' => '2026-01-15']);
+    $tm = \App\Services\Team::report($TR);
+    $tmU = array_column($tm['users'], null, 'user_id');
+    $tmMe = \App\Services\Team::report($TR, $me);
+    $teamOk = count($tm['users']) === 2 && $tmU[$me]['picked'] == 10 && $tmU[$me]['per_hour'] == 67 && $tmU[$me]['accuracy'] == 91 && $tmU[$picker]['per_hour'] == 33
+        && $tmU[$picker]['short'] == 2 && $tm['avg']['per_hour'] == 50 && $tmU[$me]['vs'] === 34 && $tmU[$me]['packed'] === 1 && $tm['total']['picked'] == 15
+        && $tm['hours'][10]['picked'] == 10 && $tm['hours'][11]['picked'] == 5 && $tm['hours'][12]['packed'] === 1 && count($tm['days']) === 1 && $tm['days'][0]['people'] === 2
+        && count($tmMe['users']) === 1 && count($tmMe['batches']) === 1 && $tmMe['batches'][0]['wrong'] === 1 && $tmMe['batches'][0]['secs'] === 540 && $tmMe['batches'][0]['code'] === 'PK-TEST-TM'
+        && $TR['days'] === 1 && \App\Services\Team::range(['p' => '7'])['days'] === 7 && \App\Services\Team::range(['p' => 'custom', 'from' => '2026-02-10', 'to' => '2026-02-01'])['from'] === '2026-02-01 00:00:00';
+    check('Παραγωγικότητα: τεμάχια/ώρα στον ενεργό χρόνο, σύγκριση με τον μέσο όρο, ακρίβεια, ανά ώρα / ημέρα / picking', $teamOk,
+        json_encode([$tmU[$me] ?? null, $tmU[$picker]['per_hour'] ?? null, $tm['avg'], $tmMe['batches'][0] ?? null], JSON_UNESCAPED_UNICODE));
+    // Καθημερινή αναφορά: ώρα / ημέρα αποστολής, μία φορά την ημέρα, PDF με ελληνικά, περίληψη στο email
+    \App\Services\Mailer::$outbox = [];
+    \App\Core\Settings::set('mail.config', ['host' => 'smtp.example.com', 'secure' => 'tls', 'from' => 'reports@example.com']);
+    \App\Core\Settings::set('report.config', ['enabled' => true, 'to' => 'boss@example.com, ops@example.com', 'time' => '07:00', 'days' => [1, 2, 3, 4, 5, 6, 7], 'day' => 'yesterday', 'sections' => array_keys(\App\Services\Report::SECTIONS)]);
+    \App\Core\Settings::setMeta('report.sent', '');
+    \App\Core\Settings::setMeta('report.try', '');
+    $early = \App\Services\Report::due(strtotime('2026-01-16 06:59:00'));
+    $t1 = \App\Services\Report::tick(strtotime('2026-01-16 07:05:00'));
+    $t2 = \App\Services\Report::tick(strtotime('2026-01-16 09:00:00'));
+    $mail = \App\Services\Mailer::$outbox[0] ?? [];
+    $pdfB = $mail['files']['anafora-2026-01-15.pdf'] ?? '';
+    $html = \App\Services\Report::html(\App\Services\Report::data('2026-01-15'));
+    \App\Core\Settings::set('mail.config', ['host' => '', 'from' => '']);
+    \App\Services\Mailer::$outbox = null;
+    $noSmtp = \App\Services\Mailer::ready();
+    $repOk = !$early && $t1 === 'sent' && $t2 === null && count($mail['to'] ?? []) === 2 && str_starts_with($pdfB, '%PDF') && strlen($pdfB) > 3000
+        && str_contains($mail['html'] ?? '', 'Αναφορά ημέρας 15/01/2026') && str_contains($html, 'Παραγωγικότητα ομάδας') && str_contains($html, '>15<')
+        && \App\Core\Settings::meta('report.sent') === '2026-01-16' && $noSmtp !== null && \App\Services\Mailer::parse('a@b.gr, κακό; c@d.com A@B.gr') === ['a@b.gr', 'c@d.com']
+        && (int) $d->value("SELECT COUNT(*) FROM events WHERE tenant_id = {T} AND type = 'report.sent'") >= 1;
+    check('Καθημερινή αναφορά PDF: ώρα και ημέρα αποστολής, μία φορά την ημέρα, PDF με ελληνικά, email με περίληψη, SMTP', $repOk,
+        json_encode([$early, $t1, $t2, str_contains($mail['html'] ?? '', 'Αναφορά ημέρας 15/01/2026'), str_contains($html, 'Παραγωγικότητα ομάδας'), str_contains($html, '>15<'), \App\Core\Settings::meta('report.sent'), $noSmtp, \App\Services\Mailer::parse('a@b.gr, κακό; c@d.com A@B.gr')], JSON_UNESCAPED_UNICODE));
+    \App\Core\Settings::set('report.config', null);
+    \App\Core\Settings::set('mail.config', null);
+    $d->run('DELETE FROM pick_events WHERE tenant_id = {T} AND batch_id = ?', [$tb]);
+    $d->run("DELETE FROM events WHERE tenant_id = {T} AND at = '2026-01-15 12:00:00'");
+    $d->run('DELETE FROM batches WHERE tenant_id = {T} AND id = ?', [$tb]);
+    // Απογραφή: προτεραιότητα, ζώνες, τελάρα, τυφλή μέτρηση → διόρθωση με έγκριση, παράλειψη, ακρίβεια
+    $ccItems = [777101 => ['ZT9A / ZT9B', 'CC1', 5], 777102 => ['ZT9C', 'CC2', 3], 777103 => ['ZT8A', 'CC3', 2]];
+    $d->insert('orders', ['findoc' => 77700001, 'fincode' => 'CC-1', 'status' => 'executed', 'seen_at' => now(), 'synced_at' => now()]);
+    $d->insert('orders', ['findoc' => 77700002, 'fincode' => 'CC-2', 'status' => 'batched', 'tote' => 1, 'seen_at' => now(), 'synced_at' => now()]);
+    $k = 0;
+    foreach ($ccItems as $m => [$bin, $bc, $q]) {
+        $d->insert('order_lines', ['findoc' => 77700001, 'mtrlines' => ++$k, 'linenum' => $k, 'mtrl' => $m, 'item_code' => 'SKU' . $m, 'item_name' => 'Απογραφή', 'barcode' => $bc, 'bin' => $bin, 'qty_ordered' => 1, 'qty_open' => 1]);
+        $d->insert('stock', ['mtrl' => $m, 'qty' => $q, 'updated_at' => now()]);
+    }
+    $d->insert('order_lines', ['findoc' => 77700002, 'mtrlines' => 1, 'linenum' => 1, 'mtrl' => 777101, 'item_code' => 'SKU777101', 'barcode' => 'CC1', 'bin' => 'ZT9A / ZT9B', 'qty_ordered' => 1, 'qty_open' => 1, 'qty_picked' => 1]);
+    $d->insert('stock_issues', ['mtrl' => 777102, 'item_code' => 'SKU777102', 'expected' => 1, 'found' => 0, 'status' => 'open', 'created_at' => now()]);
+    \App\Core\Settings::set('counts.config', ['per_day' => 5, 'interval' => 90, 'auto' => true, 'blind' => true, 'zones' => ['ZT9']]);
+    $CC = \App\Services\CycleCount::class;
+    $cand = $CC::candidates();
+    $gen = $CC::generate(5);
+    $open = $CC::open();
+    $tid = array_column($open, 'id', 'mtrl');
+    $s1 = $CC::submit((int) $tid[777101], 4);
+    $s2 = $CC::submit((int) $tid[777102], 1, 'σκισμένη ετικέτα');
+    $fixRow = $d->one("SELECT * FROM stock_counts WHERE tenant_id = {T} AND mtrl = 777102 ORDER BY id DESC");
+    $again = $CC::addQuery('CC2');
+    $twice = '';
+    try { $CC::submit((int) $tid[777101], 4); } catch (\RuntimeException $e) { $twice = $e->getMessage(); }
+    \App\Core\Settings::set('counts.config', ['per_day' => 5, 'zones' => []]);
+    $zAdd = $CC::addQuery('ZT8');
+    $t3 = (int) $d->value("SELECT id FROM count_tasks WHERE tenant_id = {T} AND mtrl = 777103 AND status = 'open'");
+    $CC::skip($t3, 'δεν βρέθηκε η θέση');
+    $man = $CC::addQuery('CC1');
+    $cleared = $CC::clear();
+    $ccs = $CC::stats(date('Y-m-d 00:00:00'), date('Y-m-d 23:59:59'));
+    $ccOk = $gen === 2 && array_column($cand, 'mtrl') === [777102, 777101] && $cand[0]['reason'] === 'issue' && $cand[1]['reason'] === 'never'
+        && array_column($open, 'mtrl') === [777101, 777102] && (float) $open[0]['in_totes_now'] === 1.0 && $open[0]['zone'] === 'ZT9'
+        && $s1['status'] === 'done' && $s1['in_totes'] == 1 && $s1['diff'] == 0 && $s2['status'] === 'diff' && $s2['diff'] == -2
+        && $fixRow && $fixRow['status'] === 'pending' && (float) $fixRow['diff'] == -2 && str_contains((string) $fixRow['note'], 'ράφι 1')
+        && $again === 0 && str_contains($twice, 'ήδη μετρηθεί') && $zAdd === 1 && $man === 1 && $cleared === 1
+        && $ccs['counted'] === 2 && $ccs['exact'] === 1 && $ccs['accuracy'] == 50.0 && $ccs['skipped'] === 1 && $ccs['minus'] == 2.0
+        && $CC::zone('D3A / D4') === 'D3' && $CC::zone('A-12-3') === 'A-12' && $CC::zone('') === '—' && $CC::zone('kab') === 'KA' && $CC::firstBin('D3A / D3B') === 'D3A';
+    check('Απογραφή: προτεραιότητα (απόκλιση πρώτα), ζώνες, τα μαζεμένα στα τελάρα μετρούν, διαφορά → διόρθωση με έγκριση, παράλειψη, ακρίβεια', $ccOk,
+        json_encode([$gen, array_column($cand, 'reason', 'mtrl'), $s1, $s2['diff'] ?? null, $again, $twice, $zAdd, $man, $cleared, $ccs], JSON_UNESCAPED_UNICODE));
+    $d->run('DELETE FROM count_tasks WHERE tenant_id = {T} AND mtrl IN (777101, 777102, 777103)');
+    $d->run('DELETE FROM stock_counts WHERE tenant_id = {T} AND mtrl IN (777101, 777102, 777103)');
+    $d->run('DELETE FROM stock_issues WHERE tenant_id = {T} AND mtrl IN (777101, 777102, 777103)');
+    $d->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc IN (77700001, 77700002)');
+    $d->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc IN (77700001, 77700002)');
+    $d->run('DELETE FROM stock WHERE tenant_id = {T} AND mtrl IN (777101, 777102, 777103)');
+    \App\Core\Settings::set('counts.config', null);
+    // Τερματικό χωρίς σύνδεση: η ίδια κίνηση (cid) δεν μετρά δύο φορές, ο χρόνος είναι όταν έγινε
+    $ob = $d->insert('batches', ['code' => 'PK-TEST-OF', 'status' => 'open', 'created_at' => now()]);
+    $d->insert('orders', ['findoc' => 77700003, 'fincode' => 'OF-1', 'status' => 'batched', 'batch_id' => $ob, 'tote' => 1, 'seen_at' => now(), 'synced_at' => now()]);
+    $d->insert('order_lines', ['findoc' => 77700003, 'mtrlines' => 1, 'linenum' => 1, 'mtrl' => 777104, 'item_code' => 'SKU777104', 'barcode' => 'OF1', 'qty_ordered' => 3, 'qty_open' => 3]);
+    $o1 = (new Picking())->client('dev-abc-1', 120)->scan($ob, 'OF1');
+    $o2 = (new Picking())->client('dev-abc-1', 125)->scan($ob, 'OF1');
+    $o3 = (new Picking())->client('dev-abc-2', 0)->scan($ob, 'OF1');
+    $o4 = (new Picking())->client('dev-abc-3', 30)->shortage($ob, 777104, 0.0);
+    $o5 = (new Picking())->client('dev-abc-3', 30)->shortage($ob, 777104, 0.0);
+    $ofl = $d->one('SELECT qty_picked, qty_short FROM order_lines WHERE tenant_id = {T} AND findoc = 77700003');
+    $ofAt = (string) $d->value("SELECT at FROM pick_events WHERE tenant_id = {T} AND cid = 'dev-abc-1'");
+    $offOk = $o1['ok'] && $o2['result'] === 'dup' && $o3['ok'] && $o4['short'] == 1 && !empty($o5['dup']) && (float) $ofl['qty_picked'] == 2 && (float) $ofl['qty_short'] == 1
+        && strtotime($ofAt) <= time() - 115 && strtotime($ofAt) >= time() - 130 && (int) $d->value("SELECT COUNT(*) FROM pick_events WHERE tenant_id = {T} AND cid = 'dev-abc-1'") === 1
+        && (new Picking())->client('../x;', 999999)->scan($ob, 'OF1')['result'] === 'extra';
+    check('Τερματικό χωρίς σύνδεση: επανάληψη της ίδιας κίνησης δεν μετρά διπλά (σάρωση / έλλειψη), καταγράφεται η ώρα που έγινε', $offOk,
+        json_encode([$o1['result'] ?? null, $o2, $o3['result'] ?? null, $o4, $o5, $ofl, $ofAt], JSON_UNESCAPED_UNICODE));
+    $d->run('DELETE FROM stock_issues WHERE tenant_id = {T} AND mtrl = 777104');
+    $d->run('DELETE FROM pick_events WHERE tenant_id = {T} AND batch_id = ?', [$ob]);
+    $d->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc = 77700003');
+    $d->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc = 77700003');
+    $d->run('DELETE FROM batches WHERE tenant_id = {T} AND id = ?', [$ob]);
+    // Μεταφορά δικαιωμάτων: υπεύθυνοι → παραγωγικότητα + απογραφή, picker → καταμέτρηση
+    \App\Core\Tenant::unguarded(function () use ($d) {
+        $d->pdo->prepare("UPDATE roles SET perms = ? WHERE tenant_id = 1 AND code = 'packer'")->execute([json_encode(['orders.view', 'picking.run'])]);
+        $d->pdo->prepare("UPDATE roles SET perms = ? WHERE tenant_id = 1 AND code = 'supervisor'")->execute([json_encode(['orders.view', 'batches.view_all'])]);
+        \App\Core\Schema::teamCountPerms($d);
+    });
+    $pk = json_decode((string) $d->value("SELECT perms FROM roles WHERE tenant_id = {T} AND code = 'packer'"), true);
+    $sv = json_decode((string) $d->value("SELECT perms FROM roles WHERE tenant_id = {T} AND code = 'supervisor'"), true);
+    \App\Core\Tenant::unguarded(function () use ($d) {
+        foreach (['packer', 'supervisor'] as $rc) {
+            $d->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = 1 AND code = ?')->execute([json_encode(\App\Core\Perms::DEFAULT_ROLES[$rc][1]), $rc]);
+        }
+    });
+    check('Δικαιώματα: υπεύθυνοι → παραγωγικότητα & απογραφή, picker → καταμέτρηση (αυτόματα στην αναβάθμιση)',
+        in_array('counts.run', $pk, true) && !in_array('team.view', $pk, true) && !in_array('counts.manage', $pk, true)
+        && in_array('team.view', $sv, true) && in_array('counts.manage', $sv, true) && in_array('counts.run', $sv, true), json_encode([$pk, $sv]));
     // Τελάρα: ένα ανά παραγγελία / κοινά / όλα σε ένα, σειρά ανάθεσης, χωρητικότητα batch
     $TO = \App\Services\Totes::class;
     $tos = [['findoc' => 30, 'priority' => 0, 'courier_code' => 'ACS'], ['findoc' => 10, 'priority' => 0, 'courier_code' => 'GT'], ['findoc' => 20, 'priority' => 1, 'courier_code' => 'ACS'], ['findoc' => 40, 'priority' => 0, 'courier_code' => 'GT']];

@@ -234,3 +234,21 @@ function ai_on(?string $feature = null): bool
     }
     return false;
 }
+
+/** Φόρτωση των βιβλιοθηκών του vendor (dompdf, PHPMailer) μόνο όταν χρειάζονται· false αν λείπουν. */
+function vendor_load(): bool
+{
+    static $ok = null;
+    if ($ok !== null) {
+        return $ok;
+    }
+    if (!is_file(ROOT . '/vendor/autoload.php')) {
+        return $ok = false;
+    }
+    try {
+        require_once ROOT . '/vendor/autoload.php';
+        return $ok = true;
+    } catch (\Throwable) {
+        return $ok = false;
+    }
+}

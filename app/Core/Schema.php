@@ -289,6 +289,20 @@ final class Schema
                 'ALTER TABLE ai_log ADD COLUMN run_id INTEGER NULL',
                 [self::class, 'splitAiPerms'],
             ],
+            31 => [
+                // Τερματικά χωρίς σύνδεση: κάθε σάρωση έχει μοναδικό id από τη συσκευή (ώστε η επανάληψη μετά τη σύνδεση να μη μετρά διπλά)
+                'ALTER TABLE pick_events ADD COLUMN cid VARCHAR(40) NULL',
+                'CREATE INDEX ix_pick_cid ON pick_events (tenant_id, cid)',
+                // Απογραφή κατά τμήματα: λίστες καταμέτρησης ανά ημέρα / ζώνη
+                "CREATE TABLE count_tasks (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, mtrl BIGINT NOT NULL, item_code VARCHAR(80) NULL, item_name VARCHAR(255) NULL, color VARCHAR(80) NULL,
+                    size VARCHAR(40) NULL, barcode VARCHAR(60) NULL, bin VARCHAR(160) NULL, zone VARCHAR(30) NULL, reason VARCHAR(20) NOT NULL DEFAULT 'cycle', due DATE NOT NULL,
+                    status VARCHAR(12) NOT NULL DEFAULT 'open', shelf DECIMAL(12,3) NULL, in_totes DECIMAL(12,3) NULL, system_qty DECIMAL(12,3) NULL, diff DECIMAL(12,3) NULL,
+                    count_id INTEGER NULL, note VARCHAR(255) NULL, created_by INTEGER NULL, created_at DATETIME NOT NULL, done_by INTEGER NULL, done_at DATETIME NULL)",
+                'CREATE INDEX ix_count_tasks ON count_tasks (tenant_id, status, due)',
+                'CREATE INDEX ix_count_tasks_mtrl ON count_tasks (tenant_id, mtrl, done_at)',
+                [self::class, 'teamCountPerms'],
+            ],
         ];
     }
 
@@ -333,6 +347,21 @@ final class Schema
      * Ο tenant 1 γίνεται ο super admin tenant (διαχείριση tenants και έκδοση αδειών).
      */
     /** Migration 30: το ενιαίο ai.use γίνεται δικαίωμα ανά λειτουργία AI (ρόλοι και εξαιρέσεις χρηστών, όλων των tenants). */
+    /** Migration 31: παραγωγικότητα ομάδας και απογραφή στους υπεύθυνους· καταμέτρηση στους picker. */
+    public static function teamCountPerms(Db $db): void
+    {
+        foreach ($db->pdo->query('SELECT tenant_id, code, perms FROM roles')->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $p = (array) (json_decode((string) $r['perms'], true) ?: []);
+            if (in_array('*', $p, true)) {
+                continue;
+            }
+            $add = in_array('batches.view_all', $p, true) ? ['team.view', 'counts.run', 'counts.manage'] : (in_array('picking.run', $p, true) ? ['counts.run'] : []);
+            if ($add && array_diff($add, $p)) {
+                $db->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = ? AND code = ?')->execute([json_encode(array_values(array_unique(array_merge($p, $add)))), $r['tenant_id'], $r['code']]);
+            }
+        }
+    }
+
     public static function splitAiPerms(Db $db): void
     {
         $feat = ['ai.assistant', 'ai.flags', 'ai.address', 'ai.batch', 'ai.shortage', 'ai.stock', 'ai.daily', 'ai.outbox'];

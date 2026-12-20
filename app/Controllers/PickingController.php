@@ -100,6 +100,13 @@ final class PickingController
         json_out($p->state((int) $id));
     }
 
+    /** Picking με τα στοιχεία της συσκευής (cid / ago) όταν η κίνηση στέλνεται μετά από διακοπή σύνδεσης. */
+    private function picking(): Picking
+    {
+        $cid = input('cid');
+        return (new Picking())->client($cid === null ? null : (string) $cid, max(0, (int) input('ago', 0)));
+    }
+
     /** Όταν το batch το μαζεύει άλλος (και δεν επιτρέπονται πολλοί picker), οι ενέργειες απορρίπτονται. */
     private function unlocked(int $id): void
     {
@@ -121,7 +128,7 @@ final class PickingController
     public function scan(string $id): never
     {
         $this->unlocked((int) $id);
-        $r = (new Picking())->scan((int) $id, (string) input('code', ''), 1.0);
+        $r = $this->picking()->scan((int) $id, (string) input('code', ''), 1.0);
         json_out($r + ['state' => (new Picking())->state((int) $id)]);
     }
 
@@ -129,16 +136,16 @@ final class PickingController
     {
         $this->unlocked((int) $id);
         $found = input('found');
-        $r = (new Picking())->shortage((int) $id, (int) input('mtrl', 0), $found === null || $found === '' ? 0.0 : max(0.0, (float) $found), (string) input('reason', 'missing'), (string) input('note', ''));
-        json_out(['ok' => $r['issue'] !== null] + $r + ['state' => (new Picking())->state((int) $id)]);
+        $r = $this->picking()->shortage((int) $id, (int) input('mtrl', 0), $found === null || $found === '' ? 0.0 : max(0.0, (float) $found), (string) input('reason', 'missing'), (string) input('note', ''));
+        json_out(['ok' => $r['issue'] !== null || !empty($r['dup'])] + $r + ['state' => (new Picking())->state((int) $id)]);
     }
 
     /** «Όλα» χωρίς scanner: όλη η ποσότητα του είδους στα τελάρα του (μία κίνηση, αναιρείται μαζί). */
     public function all(string $id): never
     {
         $this->unlocked((int) $id);
-        $r = (new Picking())->shortage((int) $id, (int) input('mtrl', 0), PHP_FLOAT_MAX);
-        json_out(['ok' => (bool) $r['put']] + $r + ['state' => (new Picking())->state((int) $id)]);
+        $r = $this->picking()->shortage((int) $id, (int) input('mtrl', 0), PHP_FLOAT_MAX);
+        json_out(['ok' => (bool) $r['put'] || !empty($r['dup'])] + $r + ['state' => (new Picking())->state((int) $id)]);
     }
 
     public function undo(string $id): never

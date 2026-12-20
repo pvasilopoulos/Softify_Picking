@@ -268,6 +268,109 @@ window.KB = (function () {
     var b = new URLSearchParams(data || {}); b.append('_csrf', csrf);
     return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRF-Token': csrf }, body: b }).then(function (r) { return r.json(); });
   }
+  /* ---- Χωρίς σύνδεση: οι κινήσεις μπαίνουν σε ουρά στη συσκευή και στέλνονται με τη σειρά μόλις επανέλθει το δίκτυο ---- */
+  var QK = 'mys.pick.q.' + P.id + '.' + P.me, queue = [], conflicts = [], flushing = false, authLost = false, netDown = false;
+  try { queue = JSON.parse(localStorage.getItem(QK) || '[]') || []; } catch (e) { queue = []; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  var base = clone(st);
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  function saveQ() { try { if (queue.length) { localStorage.setItem(QK, JSON.stringify(queue)); } else { localStorage.removeItem(QK); } } catch (e) {} renderNet(); }
+  function stopLeft(x) { return Math.max(0, x.qty - x.picked - x.short); }
+  function bump(S, s, t, dp, ds) { t.picked += dp; t.short += ds; s.picked += dp; s.short += ds; S.total.picked += dp; S.total.short += ds; s.done = s.picked + s.short >= s.qty; }
+  function locScan(S, code) {
+    var c = S.stops.filter(function (s) { return s.barcode === code || s.code === code; });
+    if (!c.length) { return { ok: false, result: 'unknown', message: 'Το είδος δεν ανήκει σε αυτό το batch.' }; }
+    var s = c.filter(function (x) { return stopLeft(x) > 0; })[0];
+    if (!s) { return { ok: false, result: 'extra', message: 'Αυτό το είδος έχει ήδη μαζευτεί σε όλη την ποσότητα.' }; }
+    var t = s.targets.slice().sort(function (a, b) { return a.tote - b.tote; }).filter(function (x) { return x.picked + x.short < x.qty; })[0];
+    bump(S, s, t, Math.min(1, t.qty - t.picked - t.short), 0);
+    return { ok: true, result: 'ok', tote: t.tote, fincode: t.fincode, item: [s.name, s.color, s.size].filter(Boolean).join(' · ') };
+  }
+  function locShort(S, mtrl, found) {
+    var s = S.stops.filter(function (x) { return x.mtrl === mtrl; })[0];
+    if (!s) { return { ok: false, put: [], short: 0 }; }
+    var rest = {};
+    S.stops.forEach(function (x) { x.targets.forEach(function (t) { rest[t.tote] = (rest[t.tote] || 0) + Math.max(0, t.qty - t.picked - t.short); }); });
+    var rows = s.targets.filter(function (t) { return t.picked + t.short < t.qty; }).map(function (t) { var m = t.qty - t.picked - t.short; return { t: t, miss: m, rest: rest[t.tote] - m }; })
+      .sort(function (a, b) { var da = a.rest <= 0 ? 0 : 1, db = b.rest <= 0 ? 0 : 1; return da - db || (da === 0 ? a.miss - b.miss : 0) || a.t.tote - b.t.tote; });
+    var av = found, put = [], sh = 0;
+    rows.forEach(function (r) { var tk = Math.min(r.miss, av); av -= tk; if (tk > 0) { put.push({ tote: r.t.tote, fincode: r.t.fincode, qty: tk }); } sh += r.miss - tk; bump(S, s, r.t, tk, r.miss - tk); });
+    return { ok: true, put: put, short: sh };
+  }
+  var LOC = {
+    scan: function (S, d) { return locScan(S, d.code); },
+    all: function (S, d) { var r = locShort(S, +d.mtrl, 1e9); r.ok = r.put.length > 0; return r; },
+    shortage: function (S, d) { return locShort(S, +d.mtrl, +d.found || 0); }
+  };
+  function rebuild() { var S = clone(base); queue.forEach(function (it) { LOC[it.kind](S, it.data); }); st = S; }
+  function send(kind, data, it) {
+    var b = new URLSearchParams(data || {}); b.append('_csrf', csrf);
+    if (it) { b.append('cid', it.cid); b.append('ago', String(Math.max(0, Math.round((Date.now() - it.t) / 1000)))); }
+    // Το WiFi μπορεί να είναι «συνδεδεμένο» χωρίς να φτάνει στον server: μετά από 6″ η κίνηση θεωρείται χωρίς σύνδεση
+    var ctl = window.AbortController ? new AbortController() : null, tm = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : 0;
+    return fetch('/pick/' + P.id + '/' + kind, { method: 'POST', credentials: 'same-origin', signal: ctl ? ctl.signal : undefined, headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRF-Token': csrf }, body: b })
+      .then(function (r) {
+        clearTimeout(tm); netDown = false;
+        if ((r.headers.get('content-type') || '').indexOf('json') >= 0) { return r.json(); }
+        // Έληξε η σύνδεση (401 / CSRF 419 / ανακατεύθυνση στο login) ή σφάλμα του server
+        var e = new Error('http'); if (r.status === 401 || r.status === 403 || r.status === 419 || r.redirected) { e.auth = true; } else { e.server = r.status; } throw e;
+      }, function () { clearTimeout(tm); netDown = true; var e = new Error('net'); e.net = true; throw e; });
+  }
+  function enqueue(kind, data) {
+    var r = LOC[kind](st, data);
+    queue.push({ cid: uid(), kind: kind, data: data, t: Date.now(), bad: !r.ok });
+    saveQ(); r.offline = true;
+    return r;
+  }
+  // Κάθε ενέργεια: με σύνδεση στέλνεται αμέσως· χωρίς σύνδεση (ή με κινήσεις σε αναμονή, για να κρατηθεί η σειρά) μπαίνει στην ουρά
+  function act(kind, data) {
+    if (queue.length || navigator.onLine === false || authLost || netDown) { var r = enqueue(kind, data); flush(); return Promise.resolve(r); }
+    return send(kind, data).catch(function (e) { if (e.server) { throw e; } if (e.auth) { authLost = true; } return enqueue(kind, data); });
+  }
+  function flush() {
+    if (flushing || !queue.length || navigator.onLine === false) { renderNet(); return; }
+    if (netDown && Date.now() - (flush.last || 0) < 3000) { renderNet(); return; }
+    flush.last = Date.now();
+    flushing = true; renderNet();
+    var it = queue[0];
+    send(it.kind, it.data, it).then(function (r) {
+      queue.shift(); authLost = false; flushing = false;
+      if (!r.ok && r.result !== 'dup' && !it.bad) { conflicts.push({ it: it, msg: r.message || r.result }); }
+      if (r.state) { base = r.state; }
+      saveQ();
+      if (queue.length) { flush(); return; }
+      st = clone(base); render();
+      toast(!conflicts.length, 'Συγχρονίστηκε', conflicts.length ? conflicts.length + ' κινήσεις δεν καταχωρήθηκαν — δείτε επάνω' : 'Όλες οι κινήσεις στάλθηκαν');
+    }, function (e) {
+      flushing = false;
+      // Σφάλμα του server σε μία κίνηση: δεν μπλοκάρει την ουρά (φαίνεται στη λίστα) — η επόμενη συνεχίζει
+      if (e.server) { queue.shift(); conflicts.push({ it: it, msg: 'σφάλμα server (' + e.server + ')' }); saveQ(); if (queue.length) { flush(); } else { rebuild(); render(); lastPoll = 0; } return; }
+      if (e.auth) { authLost = true; } renderNet();
+    });
+  }
+  function renderNet() {
+    var el = document.getElementById('pkNet');
+    if (!el) { el = document.createElement('div'); el.id = 'pkNet'; el.className = 'pk-net'; el.setAttribute('role', 'status'); var tt = $('#toast'); tt.parentNode.insertBefore(el, tt); }
+    var off = navigator.onLine === false || netDown, n = queue.length, h = '';
+    if (authLost && n) { h = '<span class="pk-net-ic">🔒</span><div><b>Η σύνδεσή σας έληξε</b><small>' + n + ' κινήσεις κρατούνται σε αυτή τη συσκευή. Συνδεθείτε ξανά (ίδιος χρήστης) και ανοίξτε αυτό το picking· θα σταλούν αυτόματα.</small></div><button type="button" class="btn sm" data-net-login>Σύνδεση</button>'; }
+    else if (off) { h = '<span class="pk-net-ic">📴</span><div><b>' + (navigator.onLine === false ? 'Χωρίς σύνδεση' : 'Ο server δεν απαντά') + ' — συνεχίστε κανονικά</b><small>' + (n ? n + ' κινήσεις θα σταλούν μόλις επανέλθει το δίκτυο.' : 'Οι σαρώσεις κρατούνται στη συσκευή μέχρι να επανέλθει το δίκτυο.') + '</small></div>'; }
+    else if (n) { h = '<span class="pk-net-ic">⟳</span><div><b>Αποστολή ' + n + ' κινήσεων…</b><small>Έγιναν χωρίς σύνδεση· στέλνονται με τη σειρά.</small></div>'; }
+    if (conflicts.length) {
+      h += '<div class="pk-net-c"><b>⚠ ' + conflicts.length + ' κινήσεις δεν καταχωρήθηκαν</b> (άλλαξε κάτι όσο ήσασταν εκτός σύνδεσης — ελέγξτε τα τελάρα):<ul>' + conflicts.map(function (c) {
+        return '<li>' + esc(c.it.kind === 'scan' ? c.it.data.code : c.it.kind === 'all' ? 'Όλα' : 'Έλλειψη') + ' · ' + esc(c.msg) + '</li>'; }).join('') + '</ul><button type="button" class="btn sm" data-net-ok>Εντάξει</button></div>';
+    }
+    el.hidden = !h; el.className = 'pk-net' + (off ? ' off' : '') + (authLost && n ? ' auth' : '') + (conflicts.length ? ' conf' : ''); el.innerHTML = h;
+    var pk = document.querySelector('.content.pick'); if (pk) { pk.classList.toggle('offline', off); }
+  }
+  window.addEventListener('online', function () { renderNet(); flush(); });
+  window.addEventListener('offline', renderNet);
+  setInterval(function () { if (queue.length) { flush(); } }, 5000);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-net-ok]')) { conflicts = []; renderNet(); }
+    if (e.target.closest('[data-net-login]')) { window.location.reload(); }
+  });
+  // Αποθήκευση της σελίδας για άνοιγμα χωρίς σύνδεση (service worker)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { navigator.serviceWorker.register('/sw.js').catch(function () {}); }
   function toast(ok, bigTxt, small, tote) {
     var t = $('#toast'); t.hidden = false; t.className = 'pick-toast ' + (ok ? 'ok' : 'err');
     t.innerHTML = (tote ? '<span class="pt-tote">T' + esc(tote) + '</span>' : '') + '<div><b>' + esc(bigTxt) + '</b><span>' + esc(small || '') + '</span></div>';
@@ -423,14 +526,15 @@ window.KB = (function () {
   setInterval(function () {
     var m = Math.floor((Date.now() - t0) / 60000), el = $('[data-elapsed]'); if (el) { el.textContent = m < 60 ? m + '′' : Math.floor(m / 60) + 'ω ' + (m % 60) + '′'; }
   }, 15000);
-  function apply(r) { if (r && r.state) { st = r.state; } render(); }
+  function apply(r) { if (r && r.state && !queue.length) { base = r.state; st = clone(base); } render(); }
   // Ζωντανή ενημέρωση: κινήσεις άλλων picker, κλείδωμα, παραγγελίες που έκλεισαν στο SoftOne (κάθε 8″ με πολλούς picker, αλλιώς 20″)
   var lastPoll = 0;
   setInterval(function () {
-    if (busy || sheet || document.hidden || Date.now() - lastPoll < (st.multi ? 8000 : 20000)) { return; }
+    if (busy || sheet || document.hidden || queue.length || navigator.onLine === false || Date.now() - lastPoll < (st.multi ? 8000 : 20000)) { return; }
     lastPoll = Date.now();
     fetch('/pick/' + P.id + '/state', { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
-      if (!s || !s.stops || busy || sheet) { return; }
+      if (!s || !s.stops || busy || sheet || queue.length) { return; }
+      base = s;
       var changed = s.sig !== st.sig || JSON.stringify(s.gone || []) !== JSON.stringify(st.gone || []) || JSON.stringify(s.lock) !== JSON.stringify(st.lock) || JSON.stringify(s.pickers) !== JSON.stringify(st.pickers);
       if (changed) { st = s; render(); }
     }).catch(function () {});
@@ -438,10 +542,11 @@ window.KB = (function () {
   function scan(code) {
     if (!code || busy || sheet) { return; }
     busy = true; scanState('έλεγχος…', 'busy');
-    post('/pick/' + P.id + '/scan', { code: code }).then(function (r) {
+    act('scan', { code: code }).then(function (r) {
       busy = false; beep(r.ok);
-      if (r.ok && one()) { picks.push(Date.now()); toast(true, '✓ Στο τελάρο', r.item + ' · ' + r.fincode); log(true, r.item, r.fincode); sel = null; scanState('✓', 'ok'); }
-      else if (r.ok) { picks.push(Date.now()); toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode, r.tote); log(true, 'T' + r.tote + ' · ' + r.item, r.fincode); sel = null; scanState('✓ T' + r.tote, 'ok'); }
+      var ofl = r.offline ? ' · εκτός σύνδεσης' : '';
+      if (r.ok && one()) { picks.push(Date.now()); toast(true, '✓ Στο τελάρο', r.item + ' · ' + r.fincode + ofl); log(true, r.item, r.fincode + ofl); sel = null; scanState('✓' + (r.offline ? ' 📴' : ''), 'ok'); }
+      else if (r.ok) { picks.push(Date.now()); toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode + ofl, r.tote); log(true, 'T' + r.tote + ' · ' + r.item, r.fincode + ofl); sel = null; scanState('✓ T' + r.tote + (r.offline ? ' 📴' : ''), 'ok'); }
       else if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); scanState('κλειδωμένο', 'err'); }
       else { toast(false, r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.message); log(false, (r.result === 'extra' ? 'Ήδη μαζεμένο: ' : 'Λάθος είδος: ') + code, r.message); scanState('✕ ' + code, 'err'); }
       flash(r.ok);
@@ -492,7 +597,7 @@ window.KB = (function () {
       if ((t = e.target.closest('[data-sh-r]'))) { reason = t.dataset.shR; upd(); if (reason === 'other') { sheet.querySelector('[data-sh-note]').focus(); } }
       if (e.target.closest('[data-sh-ok]')) {
         var note = sheet.querySelector('[data-sh-note]').value; closeSheet(); busy = true;
-        post('/pick/' + P.id + '/shortage', { mtrl: s2.mtrl, found: found, reason: reason, note: note }).then(function (r) {
+        act('shortage', { mtrl: s2.mtrl, found: found, reason: reason, note: note }).then(function (r) {
           busy = false; sel = null; beep(false);
           if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); apply(r); return; }
           var put = (r.put || []).map(function (p) { return 'T' + p.tote + (p.qty > 1 ? '×' + q(p.qty) : ''); }).join(', ');
@@ -509,7 +614,7 @@ window.KB = (function () {
   function takeAll() {
     var s2 = st.stops[current()]; if (!s2 || busy) { return; }
     busy = true;
-    post('/pick/' + P.id + '/all', { mtrl: s2.mtrl }).then(function (r) {
+    act('all', { mtrl: s2.mtrl }).then(function (r) {
       busy = false; beep(r.ok);
       if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); apply(r); return; }
       var put = (r.put || []).map(function (p) { return 'T' + p.tote + (p.qty > 1 ? '×' + q(p.qty) : ''); }).join(', ');
@@ -518,7 +623,11 @@ window.KB = (function () {
     }).catch(function () { busy = false; toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); });
   }
   function manual() { var s = st.stops[current()]; if (s) { scan(s.barcode || s.code); } }
-  function undo() { post('/pick/' + P.id + '/undo').then(function (r) { toast(r.ok, r.ok ? 'Αναίρεση' : 'Τίποτα για αναίρεση', r.message); if (r.ok) { picks.pop(); log(true, '↶ Αναίρεση', r.message); } else if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); } apply(r); }); }
+  function undo() {
+    // Κίνηση που δεν έχει σταλεί ακόμη: αναιρείται μόνο στη συσκευή
+    if (queue.length && !flushing) { var it = queue.pop(); saveQ(); rebuild(); picks.pop(); toast(true, 'Αναίρεση', 'Η κίνηση δεν είχε σταλεί· αφαιρέθηκε από τη συσκευή'); log(true, '↶ Αναίρεση (εκτός σύνδεσης)', it.kind === 'scan' ? it.data.code : ''); render(); return; }
+    if (queue.length || navigator.onLine === false) { toast(false, 'Χωρίς σύνδεση', 'Η αναίρεση θα είναι διαθέσιμη μόλις σταλούν οι κινήσεις'); return; }
+    post('/pick/' + P.id + '/undo').then(function (r) { toast(r.ok, r.ok ? 'Αναίρεση' : 'Τίποτα για αναίρεση', r.message); if (r.ok) { picks.pop(); log(true, '↶ Αναίρεση', r.message); } else if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); } apply(r); }); }
   function setTab(t) {
     tab = t; LSset('tab', t);
     $$('[data-ptab]').forEach(function (b) { b.classList.toggle('on', b.dataset.ptab === t); });
@@ -563,11 +672,15 @@ window.KB = (function () {
     if (!e.target.closest('input,select,textarea,a,form,[data-rsearch]')) { setTimeout(function () { input.focus(); }, 0); }
   });
   document.addEventListener('submit', function (e) {
+    if (e.target.id === 'finishForm' && (queue.length || navigator.onLine === false)) { e.preventDefault(); toast(false, 'Περιμένετε', queue.length ? 'Στέλνονται ακόμη ' + queue.length + ' κινήσεις' : 'Χωρίς σύνδεση· η ολοκλήρωση θέλει δίκτυο'); return; }
     var f = e.target.closest('[data-take]');
     if (f && !confirm('Ανάληψη του picking από ' + f.dataset.take + '; Οι σαρώσεις του/της μέχρι τώρα μένουν.')) { e.preventDefault(); }
   });
   $$('[data-kbd]').forEach(function (el) { el.innerHTML = kb(el.dataset.kbd); });
-  applyPrefs(); setTab(tab); render();
+  applyPrefs(); setTab(tab);
+  // Κινήσεις που έμειναν στη συσκευή από προηγούμενο άνοιγμα (π.χ. έκλεισε η σελίδα χωρίς σύνδεση): εμφανίζονται και στέλνονται
+  if (queue.length) { rebuild(); flush(); }
+  render(); renderNet();
 })();
 
 /* Ρυθμίσεις → Μεταφορείς: έλεγχος σύνδεσης με τα αποθηκευμένα στοιχεία */

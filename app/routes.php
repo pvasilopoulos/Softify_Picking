@@ -47,6 +47,18 @@ $r->post('/pick/{id}/delete', [PickingController::class, 'delete'], 'batches.del
 $r->post('/pick/{id}/restore', [PickingController::class, 'restore'], 'batches.restore');
 $r->post('/execute/{findoc}/unbatch', [ExecuteController::class, 'unbatch'], 'execute.run');
 $r->post('/execute/{findoc}/check', [ExecuteController::class, 'check'], 'execute.run');
+$r->get('/team', [App\Controllers\TeamController::class, 'index']);
+$r->get('/team/export', [App\Controllers\TeamController::class, 'export']);
+$r->get('/counts', [App\Controllers\CountsController::class, 'index'], 'counts.run');
+$r->post('/counts/generate', [App\Controllers\CountsController::class, 'generate'], 'counts.manage');
+$r->post('/counts/add', [App\Controllers\CountsController::class, 'add'], 'counts.manage');
+$r->post('/counts/clear', [App\Controllers\CountsController::class, 'clear'], 'counts.manage');
+$r->post('/counts/settings', [App\Controllers\CountsController::class, 'settings'], 'counts.manage');
+$r->post('/counts/{id}', [App\Controllers\CountsController::class, 'submit'], 'counts.run');
+$r->post('/counts/{id}/skip', [App\Controllers\CountsController::class, 'skip'], 'counts.run');
+$r->get('/reports/daily.pdf', [App\Controllers\ReportController::class, 'pdf'], 'settings.manage');
+$r->post('/reports/send', [App\Controllers\ReportController::class, 'send'], 'settings.manage');
+$r->post('/settings/mail-test', [App\Controllers\ReportController::class, 'mailTest'], 'settings.manage');
 $r->get('/settings', [SettingsController::class, 'index'], 'settings.manage');
 $r->post('/settings', [SettingsController::class, 'save'], 'settings.manage');
 $r->post('/settings/test', [SettingsController::class, 'test'], 'settings.manage');

@@ -68,11 +68,33 @@ final class Picking
             'sig' => md5(json_encode([$tot, count($gone)]))];
     }
 
+    /** Κίνηση από τερματικό που ήταν χωρίς σύνδεση: μοναδικό id της συσκευής και πριν από πόσα δευτερόλεπτα έγινε. */
+    private ?string $cid = null;
+    private ?string $at = null;
+
+    public function client(?string $cid, int $ago = 0): self
+    {
+        $cid = $cid !== null ? preg_replace('/[^A-Za-z0-9_-]/', '', $cid) : null;
+        $this->cid = $cid !== null && $cid !== '' ? substr($cid, 0, 40) : null;
+        // Έως 24 ώρες πίσω (μετρά ο χρόνος του server, όχι το ρολόι της συσκευής)
+        $this->at = $ago > 0 ? date('Y-m-d H:i:s', time() - min($ago, 86400)) : null;
+        return $this;
+    }
+
+    /** Έχει ήδη καταχωριστεί αυτή η κίνηση της συσκευής; (επανάληψη μετά από διακοπή σύνδεσης) */
+    private function seen(Db $db): bool
+    {
+        return $this->cid !== null && (bool) $db->value('SELECT 1 FROM pick_events WHERE tenant_id = {T} AND cid = ?', [$this->cid]);
+    }
+
     /** Scan barcode/κωδικού → +1 στο πρώτο τελάρο που το χρειάζεται. */
     public function scan(int $batchId, string $code, float $qty = 1.0): array
     {
         $code = trim($code);
         return App::db()->tx(function (Db $db) use ($batchId, $code, $qty) {
+            if ($this->seen($db)) {
+                return ['ok' => true, 'result' => 'dup', 'message' => 'Η σάρωση είχε ήδη καταχωριστεί.'];
+            }
             $this->touch($db, $batchId);
             $line = $db->one(
                 "SELECT l.id, l.qty_open, l.qty_picked, l.qty_short, l.item_name, l.color, l.size, o.tote, o.fincode
@@ -108,6 +130,9 @@ final class Picking
     {
         $reason = array_key_exists($reason, self::REASONS) ? $reason : 'other';
         return App::db()->tx(function (Db $db) use ($batchId, $mtrl, $found, $reason, $note) {
+            if ($this->seen($db)) {
+                return ['put' => [], 'short' => 0.0, 'issue' => null, 'dup' => true];
+            }
             $this->touch($db, $batchId);
             $rows = $db->all(
                 "SELECT l.*, o.tote, o.fincode, o.trndate,
@@ -244,6 +269,6 @@ final class Picking
 
     private function log(Db $db, int $batchId, ?int $line, ?string $code, string $result, float $qty, ?string $grp = null): void
     {
-        $db->insert('pick_events', ['at' => now(), 'batch_id' => $batchId, 'user_id' => Auth::id(), 'line_id' => $line, 'code' => $code, 'result' => $result, 'qty' => $qty, 'grp' => $grp]);
+        $db->insert('pick_events', ['at' => $this->at ?? now(), 'batch_id' => $batchId, 'user_id' => Auth::id(), 'line_id' => $line, 'code' => $code, 'result' => $result, 'qty' => $qty, 'grp' => $grp, 'cid' => $this->cid]);
     }
 }

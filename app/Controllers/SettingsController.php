@@ -25,7 +25,7 @@ final class SettingsController
         return $out;
     }
 
-    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'keys', 'items', 'general'];
+    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'keys', 'items', 'reports', 'general'];
 
     public function index(): string
     {
@@ -400,6 +400,7 @@ final class SettingsController
             flash('error', $berr);
         }
         flash('success', 'Οι ρυθμίσεις αποθηκεύτηκαν.');
+        self::saveReports();
         redirect('/settings?pane=' . $pane . '#' . $pane);
     }
 
@@ -636,6 +637,32 @@ final class SettingsController
     }
 
     /** Ρυθμίσεις AI: αποθήκευση και καταγραφή κάθε αλλαγής στο Audit log (ποιος, τι άλλαξε· ποτέ το κλειδί). */
+    /** Αναφορές & email: SMTP (ο κωδικός ποτέ στο Audit log) και καθημερινή αναφορά. */
+    private static function saveReports(): void
+    {
+        if (!array_key_exists('mail_host', $_POST)) {
+            return;
+        }
+        $beforeM = \App\Services\Mailer::config();
+        $beforeR = \App\Services\Report::config();
+        \App\Services\Mailer::save($_POST);
+        Settings::set('report.config', \App\Services\Report::fromInput($_POST));
+        $diff = [];
+        foreach (['mail' => [$beforeM, \App\Services\Mailer::config()], 'report' => [$beforeR, \App\Services\Report::config()]] as $k => [$a, $b]) {
+            foreach ($b as $f => $val) {
+                if (($a[$f] ?? null) !== $val) {
+                    $diff[$k . '.' . $f] = ['from' => $a[$f] ?? null, 'to' => $val];
+                }
+            }
+        }
+        if (!empty($_POST['mail_pass']) || !empty($_POST['mail_pass_clear'])) {
+            $diff['mail.pass'] = ['from' => '•••', 'to' => !empty($_POST['mail_pass_clear']) ? 'διαγράφηκε' : 'άλλαξε'];
+        }
+        if ($diff) {
+            \App\Core\Audit::log('settings.reports', 'reports', $diff, 'Αναφορές & email: ' . implode(', ', array_keys($diff)), 'info', 'settings');
+        }
+    }
+
     private static function saveAi(): void
     {
         $AI = \App\Services\Ai\Ai::class;

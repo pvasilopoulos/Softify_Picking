@@ -37,6 +37,8 @@
   </div>
 </div>
 <script>
+// Αποσύνδεση: οι σελίδες picking που κρατήθηκαν για χρήση χωρίς σύνδεση σβήνονται (οι σαρώσεις σε αναμονή μένουν και στέλνονται μετά τη σύνδεση)
+if (navigator.onLine !== false && 'caches' in window) { caches.delete('mys-pick-v1').catch(function () {}); }
 document.querySelectorAll('input[name=mode]').forEach(function (r) {
   r.addEventListener('change', function () {
     var pin = r.value === 'pin', s = document.querySelector('input[name=secret]');

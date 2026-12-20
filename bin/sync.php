@@ -34,6 +34,8 @@ foreach ($ids as $id) {
     if ($by === 'cron') {
         Settings::setMeta('last_cron', date('Y-m-d H:i:s'));
     }
+    // Καθημερινή αναφορά PDF στο email (όταν περάσει η ώρα αποστολής· μία φορά την ημέρα)
+    \App\Services\Report::tick();
     // Εταιρεία χωρίς ρυθμισμένο SoftOne: τίποτα για συγχρονισμό από το cron
     if ($by === 'cron' && $tenant === null && $id !== 1 && !Settings::get('soft1.url')) {
         continue;

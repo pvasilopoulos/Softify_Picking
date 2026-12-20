@@ -23,6 +23,9 @@ final class Perms
             'stock.issues' => 'Ελλείψεις & αποκλίσεις αποθέματος (έλεγχος, καταμέτρηση, επίλυση)',
             'stock.adjust' => 'Έγκριση διόρθωσης αποθέματος στο SoftOne',
             'stock.transfer' => 'Ενδοδιακίνηση αποθέματος μεταξύ χώρων (ITEDOC στο SoftOne)',
+            'counts.run'     => 'Απογραφή: καταμέτρηση της λίστας της ημέρας',
+            'counts.manage'  => 'Απογραφή: δημιουργία λιστών, ζώνες, ρυθμίσεις, ιστορικό',
+            'team.view'      => 'Παραγωγικότητα όλης της ομάδας (ο καθένας βλέπει πάντα τη δική του)',
         ]],
         'execute'   => ['Εκτέλεση', ['execute.run' => 'Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις']],
         'ai'        => ['AI', [
@@ -56,8 +59,8 @@ final class Perms
     /** Προεπιλεγμένοι ρόλοι (δημιουργούνται στην πρώτη εκκίνηση· εκτός του admin, επεξεργάσιμοι). */
     public const DEFAULT_ROLES = [
         'admin'      => ['Διαχειριστής', ['*']],
-        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view', 'ai.assistant', 'ai.flags', 'ai.address', 'ai.batch', 'ai.shortage', 'ai.stock', 'ai.daily', 'ai.outbox']],
-        'picker'     => ['Picker', ['orders.view', 'prices.view', 'batches.create', 'picking.run']],
+        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'counts.run', 'counts.manage', 'team.view', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view', 'ai.assistant', 'ai.flags', 'ai.address', 'ai.batch', 'ai.shortage', 'ai.stock', 'ai.daily', 'ai.outbox']],
+        'picker'     => ['Picker', ['orders.view', 'prices.view', 'batches.create', 'picking.run', 'counts.run']],
         'packer'     => ['Packer / εκτέλεση', ['orders.view', 'prices.view', 'picking.run', 'execute.run']],
     ];
 

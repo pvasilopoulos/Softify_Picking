@@ -44,6 +44,7 @@ $panes = [
     ['keys', 'key', 'Συντομεύσεις', 'Πλήκτρα · κανόνες'],
     ['items', 'eye', 'Εμφάνιση ειδών', 'Στοιχεία ειδών · ποσά'],
     ['ai', 'sparkles', 'AI', 'Βοηθός · προτάσεις · κόστος'],
+    ['reports', 'printer', 'Αναφορές & email', 'PDF ημέρας · SMTP'],
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
 ];
 $panes = array_values(array_filter($panes, static fn($p) => $p[0] !== 'ai' || can('ai.admin')));
@@ -848,6 +849,71 @@ $navWarn = array_filter([
 </div>
 
 <?php endif; ?>
+<?php $MC = \App\Services\Mailer::config(); $RC = \App\Services\Report::config(); $rSent = \App\Core\Settings::meta('report.sent'); $rErr = (string) \App\Core\Settings::meta('report.error'); $cron = \App\Core\Settings::meta('last_cron'); ?>
+<div class="set-pane" id="pane-reports">
+  <h2>Αναφορές &amp; email</h2>
+  <p class="lead">Καθημερινή αναφορά PDF στο email των υπευθύνων, και ο λογαριασμός email (SMTP) από τον οποίο στέλνεται.</p>
+  <section class="card" id="report">
+    <div class="card-h"><?= icon('printer') ?> Καθημερινή αναφορά PDF</div>
+    <div class="fgrid">
+      <label class="f toggle wide"><input type="checkbox" name="rep_enabled" value="1" <?= $chk($RC['enabled']) ?>><span><b>Αποστολή κάθε ημέρα</b><small>Ροή ημέρας, παραγωγικότητα ομάδας, ελλείψεις, απογραφή — σε PDF, με σύντομη περίληψη στο σώμα του email.</small></span></label>
+      <label class="f wide"><span>Παραλήπτες</span><textarea class="input" name="rep_to" rows="2" placeholder="π.χ. manager@company.gr, owner@company.gr"><?= e($RC['to']) ?></textarea><small class="f-sub">Διευθύνσεις χωρισμένες με κόμμα ή νέα γραμμή.</small></label>
+      <label class="f"><span>Ώρα αποστολής</span><input class="input" type="time" name="rep_time" value="<?= e($RC['time']) ?>"></label>
+      <label class="f"><span>Ποια ημέρα καλύπτει</span><select class="select" name="rep_day"><?php foreach (\App\Services\Report::DAY as $k => $l): ?><option value="<?= $k ?>" <?= $sel($RC['day'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <div class="f wide"><span>Ημέρες αποστολής</span><div class="rep-days"><?php foreach (\App\Services\Report::WEEKDAYS as $k => $l): ?><label class="pchip-c"><input type="checkbox" name="rep_days[]" value="<?= $k ?>" <?= $chk(in_array($k, $RC['days'], true)) ?>><span><?= $l ?></span></label><?php endforeach; ?></div></div>
+      <div class="f wide"><span>Περιεχόμενο</span><div class="rep-secs"><?php foreach (\App\Services\Report::SECTIONS as $k => $l): ?><label class="f toggle"><input type="checkbox" name="rep_sections[]" value="<?= $k ?>" <?= $chk(in_array($k, $RC['sections'], true)) ?>><span><?= e($l) ?></span></label><?php endforeach; ?></div></div>
+    </div>
+    <div class="rep-bar">
+      <label class="f"><span>Ημέρα</span><input class="input" type="date" data-rep-date value="<?= e(\App\Services\Report::dayFor()) ?>"></label>
+      <button type="button" class="btn" data-rep-pdf><?= icon('eye', 15) ?> Προεπισκόπηση PDF</button>
+      <button type="button" class="btn" data-rep-send><?= icon('upload', 15) ?> Αποστολή τώρα</button>
+      <span class="muted" data-rep-out></span>
+    </div>
+    <p class="muted rep-status">
+      <?= $rSent ? 'Τελευταία αυτόματη αποστολή: <b>' . e(dt($rSent . ' 00:00:00', 'd/m/Y')) . '</b>.' : 'Δεν έχει σταλεί ακόμη αυτόματα.' ?>
+      <?= $rErr !== '' ? '<br><span class="bad-t">Τελευταίο σφάλμα: ' . e($rErr) . '</span>' : '' ?>
+      <br>Η αναφορά στέλνεται από τον συγχρονισμό, όταν περάσει η ώρα. Για να φεύγει στην ώρα της ακόμη κι αν κανείς δεν έχει ανοιχτή την εφαρμογή, βάλτε στο Plesk → Scheduled Tasks την εντολή <code>php bin/sync.php</code> κάθε 5 λεπτά<?= $cron ? ' (το cron έτρεξε τελευταία ' . e(ago($cron)) . ')' : ' (δεν έχει τρέξει ακόμη cron)' ?>.
+    </p>
+  </section>
+  <section class="card" id="smtp">
+    <div class="card-h"><?= icon('link') ?> Λογαριασμός email (SMTP)</div>
+    <div class="fgrid">
+      <label class="f"><span>SMTP server</span><input class="input" name="mail_host" value="<?= e($MC['host']) ?>" placeholder="π.χ. smtp.office365.com ή mail.company.gr" autocomplete="off"></label>
+      <label class="f"><span>Κρυπτογράφηση</span><select class="select" name="mail_secure"><?php foreach (\App\Services\Mailer::SECURE as $k => $l): ?><option value="<?= $k ?>" <?= $sel($MC['secure'] === $k) ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+      <label class="f"><span>Θύρα</span><input class="input" type="number" name="mail_port" min="1" max="65535" value="<?= (int) $MC['port'] ?>"></label>
+      <label class="f"><span>Όνομα χρήστη</span><input class="input" name="mail_user" value="<?= e($MC['user']) ?>" autocomplete="off"></label>
+      <label class="f"><span>Κωδικός</span><input class="input" type="password" name="mail_pass" value="" autocomplete="new-password" placeholder="<?= $MC['has_pass'] ? '•••••• αποθηκευμένος (κενό = χωρίς αλλαγή)' : '' ?>">
+        <?php if ($MC['has_pass']): ?><label class="f-sub"><input type="checkbox" name="mail_pass_clear" value="1"> διαγραφή αποθηκευμένου κωδικού</label><?php endif; ?></label>
+      <label class="f"><span>Αποστολέας (From)</span><input class="input" type="email" name="mail_from" value="<?= e($MC['from']) ?>" placeholder="π.χ. reports@company.gr"></label>
+      <label class="f"><span>Όνομα αποστολέα</span><input class="input" name="mail_from_name" value="<?= e($MC['from_name']) ?>"></label>
+    </div>
+    <div class="rep-bar">
+      <label class="f grow"><span>Δοκιμαστικό email σε</span><input class="input" type="email" data-mail-to placeholder="η διεύθυνσή σας"></label>
+      <button type="button" class="btn" data-mail-test><?= icon('check', 15) ?> Δοκιμή</button>
+      <span class="muted" data-mail-out></span>
+    </div>
+    <p class="muted rep-status">Ο κωδικός αποθηκεύεται κρυπτογραφημένος και δεν εμφανίζεται ξανά. Αποθηκεύστε πρώτα τις ρυθμίσεις και μετά πατήστε «Δοκιμή». Για Gmail / Microsoft 365 χρειάζεται συνήθως «κωδικός εφαρμογής».</p>
+  </section>
+  <script>
+  (function () {
+    var csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
+    function post(url, data, out) {
+      var b = new URLSearchParams(data); b.append('_csrf', csrf); out.textContent = 'αποστολή…'; out.className = 'muted';
+      fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' }, body: b })
+        .then(function (r) { return r.json(); }).then(function (x) { out.textContent = (x.ok ? '✓ ' : '✕ ') + x.message; out.className = x.ok ? 'ok-t' : 'bad-t'; })
+        .catch(function () { out.textContent = '✕ Σφάλμα σύνδεσης'; out.className = 'bad-t'; });
+    }
+    var d = document.querySelector('[data-rep-date]');
+    document.querySelector('[data-rep-pdf]').addEventListener('click', function () { window.open('/reports/daily.pdf?date=' + encodeURIComponent(d.value), '_blank'); });
+    document.querySelector('[data-rep-send]').addEventListener('click', function () {
+      if (!confirm('Αποστολή της αναφοράς στους παραλήπτες τώρα;')) { return; }
+      post('/reports/send', { date: d.value, rep_to: document.querySelector('[name=rep_to]').value }, document.querySelector('[data-rep-out]'));
+    });
+    document.querySelector('[data-mail-test]').addEventListener('click', function () { post('/settings/mail-test', { to: document.querySelector('[data-mail-to]').value }, document.querySelector('[data-mail-out]')); });
+  })();
+  </script>
+</div>
+
 <div class="set-pane" id="pane-general">
   <h2>Γενικά</h2>
   <p class="lead">Εμφάνιση της εφαρμογής, στοιχεία αποστολέα για ετικέτες / δελτία και συγχρονισμός.</p>

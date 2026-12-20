@@ -6,6 +6,11 @@ $u = user();
 $db = App::db();
 $nOpen = (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open'");
 $nBatches = (int) $db->value("SELECT COUNT(*) FROM batches WHERE tenant_id = {T} AND status = 'open'");
+$nCounts = 0;
+try {
+    $nCounts = can('counts.run') ? (int) $db->value("SELECT COUNT(*) FROM count_tasks WHERE tenant_id = {T} AND status = 'open'") : 0;
+} catch (\Throwable) {
+}
 $nIssues = can('stock.issues') ? (int) $db->value("SELECT COUNT(DISTINCT mtrl) FROM stock_issues WHERE tenant_id = {T} AND status = 'open'") + \App\Services\Shortage::attention() : 0;
 $nav = $nav ?? '';
 $problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND status IN ('failed','uncertain')");
@@ -18,6 +23,8 @@ $items = [
         ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
         ['stock', '/stock', 'box', 'Απόθεμα', can('orders.view'), null],
         ['stores', '/stock/stores', 'database', 'Απόθεμα ανά χώρο', can('orders.view'), null],
+        ['counts', '/counts', 'check', 'Απογραφή', can('counts.run'), $nCounts ?: null],
+        ['team', '/team', 'users', 'Παραγωγικότητα', can('team.view') || can('picking.run') || can('execute.run'), null],
     ]],
     ['Σύστημα', [
         ['soft1', '/soft1', 'link', 'SoftOne', can('soft1.monitor'), $problems ?: null],
