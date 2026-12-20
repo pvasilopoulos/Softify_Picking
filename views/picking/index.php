@@ -11,6 +11,9 @@ sort($pickers);
 <div class="content">
   <?= partial('partials/flashes') ?>
   <?php if ($batches): ?>
+  <?php /* Τερματικό: σάρωση του batch από το picking list και σύνοψη σε μία γραμμή (στο γραφείο δεν εμφανίζονται) */ ?>
+  <label class="scan-in t-only bl-scan"><?= icon('scan', 22) ?><input data-bscan autocomplete="off" inputmode="none" placeholder="Σκανάρετε batch ή παραγγελία" aria-label="Σάρωση batch ή παραγγελίας" autofocus><span class="pk-scan-state" data-bscan-state>έτοιμο</span></label>
+  <div class="t-only t-sum"><span><b class="num"><?= count($batches) ?></b> batches</span><span><b class="num"><?= $tOrd ?></b> παρ.</span><span><b class="num"><?= qty($tDone) ?>/<?= qty($tQty) ?></b> τεμ.</span><?php if ($tShort > 0): ?><span class="bad-t"><b class="num"><?= qty($tShort) ?></b> ελλείψεις</span><?php endif; ?></div>
   <div class="kpis kpis-ic kpis-5">
     <div class="kpi"><span class="kpi-ic"><?= icon('scan', 18) ?></span><div><small>Ανοιχτά batches</small><b class="num"><?= count($batches) ?></b></div></div>
     <div class="kpi"><span class="kpi-ic"><?= icon('orders', 18) ?></span><div><small>Παραγγελίες σε picking</small><b class="num"><?= $tOrd ?></b></div></div>
@@ -23,16 +26,17 @@ sort($pickers);
   // Κατάσταση batch: νέο / σε εξέλιξη / έτοιμο για εκτέλεση
   $stOf = static fn(array $b): string => $b['qty'] > 0 && $b['done'] >= $b['qty'] ? 'ready' : ((float) $b['done'] > 0 ? 'progress' : 'new');
   $stMeta = ['new' => ['Νέο', 'brand'], 'progress' => ['Σε εξέλιξη', 'warn'], 'ready' => ['Έτοιμο για εκτέλεση', 'ok']];
-  $cnt = ['all' => count($batches), 'new' => 0, 'progress' => 0, 'ready' => 0];
-  foreach ($batches as $b) { $cnt[$stOf($b)]++; }
+  $me = (int) \App\Core\Auth::id();
+  $cnt = ['all' => count($batches), 'mine' => 0, 'new' => 0, 'progress' => 0, 'ready' => 0];
+  foreach ($batches as $b) { $cnt[$stOf($b)]++; if ((int) ($b['user_id'] ?? 0) === $me) { $cnt['mine']++; } }
   ?>
   <div class="card list-card" data-blist="pick">
     <?php if ($batches): ?>
       <div class="card-h"><?= icon('batch', 16) ?><div class="h-t"><b>Batches προς συλλογή</b><small>Πατήστε ένα batch για να ξεκινήσετε με τον scanner</small></div></div>
       <div class="bl-tools">
         <div class="chips" role="tablist">
-          <?php foreach (['all' => 'Όλα', 'new' => 'Νέα', 'progress' => 'Σε εξέλιξη', 'ready' => 'Έτοιμα'] as $k => $l): ?>
-            <button type="button" class="chip <?= $k === 'all' ? 'on' : '' ?>" data-bfilter="<?= $k ?>" <?= $cnt[$k] || $k === 'all' ? '' : 'disabled' ?>><?= $l ?> <span class="n num"><?= $cnt[$k] ?></span></button>
+          <?php foreach (['mine' => 'Δικά μου', 'all' => 'Όλα', 'new' => 'Νέα', 'progress' => 'Σε εξέλιξη', 'ready' => 'Έτοιμα'] as $k => $l): if ($k === 'mine' && !$cnt['mine']) { continue; } ?>
+            <button type="button" class="chip <?= $k === 'all' ? 'on' : '' ?><?= $k === 'mine' ? ' t-only' : '' ?>" data-bfilter="<?= $k ?>" <?= $cnt[$k] || $k === 'all' ? '' : 'disabled' ?>><?= $l ?> <span class="n num"><?= $cnt[$k] ?></span></button>
           <?php endforeach; ?>
         </div>
         <div class="grow"></div>
@@ -48,7 +52,7 @@ sort($pickers);
     <div class="bl-rows">
     <?php foreach ($batches as $b): $pct = $b['qty'] > 0 ? (int) floor(100 * $b['done'] / $b['qty']) : 0; $sh = (float) $b['shorts']; $okPct = $b['qty'] > 0 ? 100 * ($b['done'] - $sh) / $b['qty'] : 0; $shPct = $b['qty'] > 0 ? 100 * $sh / $b['qty'] : 0;
       $bs = $stOf($b); [$bl, $bt] = $stMeta[$bs]; ?>
-      <div class="batch-row st-<?= $bs ?>" data-bstate="<?= $bs ?>" data-bid="<?= (int) $b['id'] ?>" data-pct="<?= $pct ?>" data-qty="<?= (float) $b['qty'] ?>" data-left="<?= (float) $b['qty'] - (float) $b['done'] ?>" data-user="<?= e($b['user_name'] ? mb_strtolower($b['user_name']) : '-') ?>" data-text="<?= e(mb_strtolower($b['code'] . ' ' . ($b['user_name'] ?? '') . ' ' . ($b['text'] ?? ''))) ?>">
+      <div class="batch-row st-<?= $bs ?>" data-bstate="<?= $bs ?>" data-bid="<?= (int) $b['id'] ?>" data-mine="<?= (int) ($b['user_id'] ?? 0) === $me ? 1 : 0 ?>" data-code="<?= e(mb_strtolower($b['code'])) ?>" data-pct="<?= $pct ?>" data-qty="<?= (float) $b['qty'] ?>" data-left="<?= (float) $b['qty'] - (float) $b['done'] ?>" data-user="<?= e($b['user_name'] ? mb_strtolower($b['user_name']) : '-') ?>" data-text="<?= e(mb_strtolower($b['code'] . ' ' . ($b['user_name'] ?? '') . ' ' . ($b['text'] ?? ''))) ?>">
         <a class="batch-head" href="/pick/<?= (int) $b['id'] ?>">
           <span class="ring" style="--p:<?= $pct ?>;--c:var(--<?= $bt ?>)"><b class="num"><?= $pct ?>%</b></span>
           <div class="batch-meta">
@@ -65,6 +69,7 @@ sort($pickers);
           <span class="btn <?= $bs === 'ready' ? 'ok-btn' : 'primary' ?> sm bl-go"><?= $bs === 'ready' ? icon('check', 14) . ' Ολοκλήρωση' : ($bs === 'progress' ? 'Συνέχεια' : 'Έναρξη') ?> →</span>
         </a>
         <div class="batch-actions">
+          <button type="button" class="btn ghost sm bl-more t-only" data-bmore aria-label="Περισσότερες ενέργειες" aria-expanded="false">⋯</button>
           <?php if ($bs === 'ready' && can('execute.run')): ?><a class="btn ghost sm" href="/execute/batch/<?= (int) $b['id'] ?>" title="Εκτέλεση batch"><?= icon('play', 15) ?></a><?php endif; ?>
           <a class="btn ghost sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank" title="Picking list"><?= icon('printer', 15) ?></a>
           <?php if (can('batches.delete')): ?>

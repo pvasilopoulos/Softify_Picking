@@ -17,6 +17,7 @@
 <div class="content pick">
   <div class="pk-lock" id="pkLock" role="status" hidden></div>
   <div class="pk-head card">
+    <div class="t-only pk-tline"><i class="pk-tbar"><i data-tbar style="width:0"></i></i><div><span data-tq>0 / 0 τεμ.</span><span data-ts>στάση 0 / 0</span></div></div>
     <div class="pk-ring" data-ring style="--p:0"><b class="num" data-pct>0%</b><small>ολοκλήρωση</small></div>
     <div class="pk-stats">
       <div><small>Τεμάχια</small><b class="num"><span data-picked>0</span><span class="muted">/<span data-total>0</span></span></b></div>
@@ -29,13 +30,15 @@
     <label class="scan-in pk-scan"><?= icon('scan', 22) ?><input id="scanInput" autocomplete="off" inputmode="none" placeholder="Σκανάρετε barcode ή γράψτε SKU + Enter" autofocus><span class="pk-scan-state" data-scan-state>έτοιμο</span></label>
   </div>
   <div id="toast" class="pick-toast" hidden></div>
+  <div id="pkFlash" class="pk-flash" hidden role="alert"></div>
   <div class="pk-gone" id="pkGone" role="alert" hidden></div>
   <div class="pick-grid">
     <div class="pk-main">
       <div class="card" id="currentStop"></div>
       <div class="card pk-upnext"><div class="card-h"><?= icon('pin', 16) ?> Επόμενες στάσεις</div><div id="upNext"></div></div>
     </div>
-    <div class="pick-side">
+    <div class="pick-side" id="pkSheet">
+      <button type="button" class="t-only pk-sheet-h" data-sheet aria-expanded="false"><?= icon('chevron', 15) ?> Τελάρα · Διαδρομή · Σαρώσεις</button>
       <div class="card">
         <div class="pk-tabs" role="tablist">
           <button type="button" class="on" data-ptab="route">Διαδρομή <i data-left-n></i></button>

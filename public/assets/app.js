@@ -485,6 +485,7 @@ window.KB = (function () {
     var nLeft = st.stops.filter(function (x) { return !x.done; }).length;
     $('[data-stops-left]').textContent = nLeft + ' / ' + st.stops.length;
     $('[data-short-total]').textContent = q(st.total.short);
+    var tb = $('[data-tbar]'); if (tb) { tb.style.width = pct + '%'; $('[data-tq]').textContent = q(done) + ' / ' + q(st.total.qty) + ' τεμ.'; $('[data-ts]').textContent = 'στάση ' + Math.min(st.stops.length, st.stops.length - nLeft + 1) + ' / ' + st.stops.length; }
     var ri = rateInfo();
     $('[data-rate]').textContent = ri ? q(Math.round(ri.rate * 10) / 10) + ' τεμ./λ' : '—';
     $('[data-eta]').textContent = !ri ? '—' : ri.eta < 1 ? '< 1′' : ri.eta < 60 ? '~' + Math.round(ri.eta) + '′' : '~' + Math.floor(ri.eta / 60) + 'ω ' + Math.round(ri.eta % 60) + '′';
@@ -592,6 +593,8 @@ window.KB = (function () {
     act('scan', { code: code }).then(function (r) {
       busy = false; beep(r.ok);
       var ofl = r.offline ? ' · εκτός σύνδεσης' : '';
+      if (r.ok) { bigFlash(true, one() ? 'Στο τελάρο' : 'Βάλτε στο τελάρο', one() ? '✓' : 'T' + r.tote, r.item + ' · ' + r.fincode + ofl); }
+      else { bigFlash(false, r.result === 'locked' ? 'Κλειδωμένο' : r.result === 'extra' ? 'Ήδη μαζεμένο' : 'Λάθος είδος', r.result === 'extra' ? 'Ήδη μαζεμένο' : r.result === 'locked' ? 'Κλειδωμένο' : 'Λάθος είδος', r.message || code); }
       if (r.ok && one()) { picks.push(Date.now()); toast(true, '✓ Στο τελάρο', r.item + ' · ' + r.fincode + ofl); log(true, r.item, r.fincode + ofl); sel = null; scanState('✓' + (r.offline ? ' 📴' : ''), 'ok'); }
       else if (r.ok) { picks.push(Date.now()); toast(true, 'Τελάρο ' + r.tote, r.item + ' · ' + r.fincode + ofl, r.tote); log(true, 'T' + r.tote + ' · ' + r.item, r.fincode + ofl); sel = null; scanState('✓ T' + r.tote + (r.offline ? ' 📴' : ''), 'ok'); }
       else if (r.result === 'locked') { toast(false, 'Κλειδωμένο', r.message); scanState('κλειδωμένο', 'err'); }
@@ -599,6 +602,13 @@ window.KB = (function () {
       flash(r.ok);
       apply(r);
     }).catch(function () { busy = false; beep(false); toast(false, 'Σφάλμα σύνδεσης', 'Δοκιμάστε ξανά'); scanState('χωρίς σύνδεση', 'err'); });
+  }
+  function bigFlash(ok, label, big, small) {
+    if (!document.documentElement.classList.contains('term')) { return; }
+    var el = $('#pkFlash'); if (!el) { return; }
+    el.className = 'pk-flash ' + (ok ? 'ok' : 'err'); el.hidden = false;
+    el.innerHTML = '<span class="pf-ic">' + (ok ? '✓' : '✕') + '</span><small>' + esc(label) + '</small><b>' + esc(big) + '</b><span class="pf-sub">' + esc(small || '') + '</span>';
+    clearTimeout(bigFlash.t); bigFlash.t = setTimeout(function () { el.hidden = true; }, ok ? 900 : 1700);
   }
   function skip() { var c = current(); for (var i = 1; i <= st.stops.length; i++) { var j = (c + i) % st.stops.length; if (!st.stops[j].done) { sel = j; break; } } render(); }
   var sheet = null;
@@ -1162,7 +1172,7 @@ document.addEventListener('change', function (e) {
     var desc = state.s.charAt(0) === '-', attr = state.s.replace(/^-/, '');
     rows.sort(function (a, b) { var x = +a.dataset[attr] || 0, y = +b.dataset[attr] || 0; return desc ? y - x : x - y; });
     rows.forEach(function (r) {
-      var ok = (state.f === 'all' || r.dataset.bstate === state.f) && (!q || r.dataset.text.indexOf(q) >= 0);
+      var ok = (state.f === 'all' || (state.f === 'mine' ? r.dataset.mine === '1' : r.dataset.bstate === state.f)) && (!q || r.dataset.text.indexOf(q) >= 0);
       bys.forEach(function (s) { if (ok && s.value) { ok = (' ' + (r.dataset[s.dataset.bby] || '') + ' ').indexOf(' ' + s.value + ' ') >= 0; } });
       r.hidden = !ok; if (ok) { shown++; } rowsBox.appendChild(r);
       // Ποια παραγγελία / πελάτης ταίριαξε (όταν η αναζήτηση δεν είναι ο κωδικός του batch)
@@ -1192,8 +1202,33 @@ document.addEventListener('change', function (e) {
   }
   bys.forEach(function (s) { s.addEventListener('change', apply); });
   if (sortSel) { sortSel.addEventListener('change', function () { state.s = sortSel.value; apply(); }); }
+  // «Δικά μου» μόνο στο τερματικό: εκεί είναι η προεπιλογή όταν υπάρχουν, στο γραφείο δεν εφαρμόζεται
+  var term = document.documentElement.classList.contains('term');
+  if (term && !saved.f && list.querySelector('[data-bfilter="mine"]')) { state.f = 'mine'; }
+  if (!term && state.f === 'mine') { state.f = 'all'; }
   if (!list.querySelector('[data-bfilter="' + state.f + '"]:not([disabled])')) { state.f = 'all'; }
   apply();
+  // Τερματικό: σάρωση του barcode του batch (ή μιας παραγγελίας του) ανοίγει κατευθείαν το picking
+  var bscan = document.querySelector('[data-bscan]'), bst = document.querySelector('[data-bscan-state]');
+  if (bscan) {
+    if (!term) { bscan.removeAttribute('autofocus'); }
+    else { setTimeout(function () { if (!document.activeElement || document.activeElement === document.body) { bscan.focus(); } }, 50); }
+    bscan.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') { return; }
+      e.preventDefault();
+      var v = bscan.value.trim().toLowerCase(); bscan.value = ''; if (!v) { return; }
+      var rows = [].slice.call(rowsBox.querySelectorAll('.batch-row'));
+      var hit = rows.filter(function (r) { return r.dataset.code === v; })[0] || rows.filter(function (r) { return r.dataset.text.indexOf(v) >= 0; })[0];
+      if (hit) { bst.textContent = 'άνοιγμα…'; bst.className = 'pk-scan-state ok'; location.href = hit.querySelector('.batch-head').href; }
+      else { bst.textContent = '✕ ' + v; bst.className = 'pk-scan-state err'; if (navigator.vibrate) { navigator.vibrate([80, 40, 80]); } }
+    });
+  }
+  // Τερματικό: οι δευτερεύουσες ενέργειες (εκτύπωση, εκτέλεση, διαγραφή) κάτω από το «⋯»
+  list.addEventListener('click', function (e) {
+    var m = e.target.closest('[data-bmore]');
+    list.querySelectorAll('.batch-row.more-open').forEach(function (r) { if (!m || r !== m.closest('.batch-row')) { r.classList.remove('more-open'); var b = r.querySelector('[data-bmore]'); if (b) { b.setAttribute('aria-expanded', 'false'); } } });
+    if (m) { var row = m.closest('.batch-row'), open = row.classList.toggle('more-open'); m.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  });
 })();
 /* Εμφάνιση εταιρείας: ζωντανή προεπισκόπηση + επιλογέας χρώματος */
 document.addEventListener('input', function (e) {
@@ -1552,3 +1587,22 @@ document.addEventListener('click', function (e) {
   body.append('_csrf', tok);
   fetch('/account/nav', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRF-Token': tok }, body: body }).catch(function () {});
 });
+
+/* Προβολή ανά συσκευή (Αυτόματη / Τερματικό / Γραφείο) και μενού-συρτάρι στο τερματικό */
+(function () {
+  var sel = document.querySelector('[data-layout]');
+  if (sel) {
+    try { sel.value = localStorage.getItem('mys.layout') || 'auto'; } catch (e) {}
+    sel.addEventListener('change', function () { try { localStorage.setItem('mys.layout', sel.value); } catch (e) {} location.reload(); });
+  }
+  var side = document.getElementById('side'), scrim = document.querySelector('.side-scrim');
+  function sync() { if (scrim && side) { scrim.hidden = !side.classList.contains('open'); } }
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-side-close]') && side) { side.classList.remove('open'); }
+    if (e.target.closest('[data-side-toggle]') || e.target.closest('[data-side-close]')) { setTimeout(sync, 0); }
+    var h = e.target.closest('[data-sheet]');
+    if (h) { var sh = document.getElementById('pkSheet'), open = sh.classList.toggle('sheet-open'); h.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    var f = e.target.closest('#pkFlash'); if (f) { f.hidden = true; }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && side && side.classList.contains('open')) { side.classList.remove('open'); sync(); } });
+})();if (document.querySelector('.content.pick')) { document.documentElement.classList.add('term-pick'); }

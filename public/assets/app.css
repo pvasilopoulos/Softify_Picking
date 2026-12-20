@@ -3886,3 +3886,114 @@ button.nav-l .ic{margin-left:auto;transform:rotate(90deg);transition:transform .
 .pk-off.no{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,transparent)}
 .pick-big .pk-off{height:38px;font-size:14px}
 @media (max-width:640px){.pk-off b{display:none}.pk-off{padding:0 8px}}
+
+/* =====================================================================
+   Προβολή «Τερματικό» (PDA / κινητό): html.term — αυτόματα σε στενή οθόνη ή όπως ορίστηκε ανά συσκευή
+   ===================================================================== */
+html:not(.term) .t-only{display:none!important}
+.tbar,.side-scrim{display:none}
+.lay-sel{display:flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;border-radius:8px;font-size:11.5px;color:var(--side-text);background:var(--side-2);opacity:.85}
+.lay-sel:hover{opacity:1}
+.lay-sel select{margin-left:auto;background:transparent;border:0;color:inherit;font:inherit;font-weight:600;cursor:pointer;max-width:130px}
+.lay-sel select option{color:#111}
+
+/* Σκελετός: χωρίς πλαϊνό μενού (γίνεται συρτάρι), κάτω μπάρα πλοήγησης */
+html.term .shell{grid-template-columns:minmax(0,1fr)}
+html.term .mobile-bar{display:none!important}
+html.term .side{position:fixed;top:0;left:-290px;width:272px;height:100%;z-index:60;transition:left .2s ease}
+html.term .side.open{left:0;box-shadow:0 0 40px rgba(0,0,0,.35)}
+html.term .side-scrim:not([hidden]){display:block;position:fixed;inset:0;z-index:55;background:rgba(10,14,28,.45)}
+html.term .tbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--surface);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+html.term .tbar a,html.term .tbar button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;border:0;background:none;border-radius:12px;color:var(--muted);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;text-decoration:none}
+html.term .tbar .on{color:var(--brand);background:var(--brand-soft)}
+html.term .tb-ic{position:relative;display:inline-flex}
+html.term .tb-ic i{position:absolute;top:-6px;left:14px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:10.5px;font-style:normal;font-weight:700;line-height:18px;text-align:center}
+html.term .main{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+html.term .topbar{padding:10px 14px;gap:8px}
+html.term .topbar h1{font-size:19px}
+html.term .topbar .sub{display:none}
+html.term .content{padding:10px 12px 24px}
+html.term .btn{min-height:44px}
+html.term .btn.sm{min-height:40px}
+html.term body{font-size:15px}
+html.term .ai-fab{bottom:calc(80px + env(safe-area-inset-bottom))}
+
+/* Λίστα batches */
+html.term [data-blist] .card-h,html.term [data-blist] .bl-tools .search,html.term [data-blist] .bl-tools .fsel,html.term .content>.kpis{display:none}
+html.term .bl-scan{margin:0 0 8px;min-width:0}
+html.term .t-sum{display:flex;flex-wrap:wrap;gap:4px 12px;padding:2px 4px 10px;font-size:13px;color:var(--text-2)}
+html.term .t-sum b{color:var(--text)}
+html.term .t-sum .bad-t b{color:inherit}
+html.term [data-blist].card{background:none;border:0;box-shadow:none;overflow:visible}
+html.term [data-blist] .bl-tools{padding:0 0 10px;border:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+html.term [data-blist] .bl-tools::-webkit-scrollbar{display:none}
+html.term [data-blist] .chips{flex-wrap:nowrap}
+html.term [data-blist] .chip{min-height:38px;padding:0 14px;font-size:14px;white-space:nowrap}
+html.term .batch-row{position:relative;display:block;margin-bottom:10px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--sh-sm)}
+html.term .batch-row:last-child{border-bottom:1px solid var(--line)}
+html.term .batch-row .batch-head{display:block;padding:12px 12px 12px 14px}
+html.term .batch-row .ring{display:none}
+html.term .batch-meta{min-width:0}
+html.term .bm-top b{font-size:16px}
+html.term .bm-facts{font-size:13px;margin:4px 0 8px}
+html.term .bm-facts span:nth-child(4),html.term .bm-facts span:nth-child(5){display:none}
+html.term .bar2{max-width:none;height:7px;margin-bottom:10px}
+html.term .batch-row .bl-go{display:flex;justify-content:center;width:calc(100% - 54px);min-height:48px;font-size:15px;border-radius:12px}
+html.term .batch-row:hover .batch-head .btn.primary{transform:none}
+html.term .batch-actions{position:absolute;right:12px;bottom:12px;padding:0}
+html.term .batch-actions>:not(.bl-more){display:none}
+html.term .bl-more{width:46px;min-height:48px;border:1px solid var(--line);border-radius:12px;font-size:20px;line-height:1}
+html.term .batch-row.more-open .batch-actions{display:flex;flex-direction:column-reverse;gap:4px;align-items:stretch}
+html.term .batch-row.more-open .batch-actions>:not(.bl-more){display:flex;position:static}
+html.term .batch-row.more-open .batch-actions{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:var(--sh-lg);z-index:5}
+html.term .batch-row.more-open .batch-actions .btn{justify-content:center;min-width:46px}
+
+/* Οθόνη συλλογής: μία στάση τη φορά */
+html.term .content.pick{display:flex;flex-direction:column;gap:10px;padding-top:6px}
+html.term .content.pick .pk-head,html.term .content.pick .pick-grid,html.term .content.pick .pk-main{display:contents}
+html.term .pk-ring,html.term .pk-stats,html.term .pk-upnext,html.term #finishForm{display:none!important}
+html.term .pk-tline{order:1}
+html.term .pk-gone,html.term .pk-lock,html.term .pk-net{order:2}
+html.term #currentStop{order:4;margin:0}
+html.term .pk-scan{order:3;min-width:0}
+html.term .pk-tline .pk-tbar{display:block;height:7px;border-radius:7px;background:var(--line-2);overflow:hidden}
+html.term .pk-tline .pk-tbar i{display:block;height:100%;background:var(--brand-2);border-radius:7px;transition:width .3s}
+html.term .pk-tline div{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:4px}
+html.term .pk-tools [data-big],html.term .pk-tools [data-fullscreen],html.term .pk-tools a{display:none}
+html.term #currentStop .pk-stop-h{display:none}
+html.term .stop-top{flex-direction:column;align-items:center;text-align:center;gap:8px;padding:14px 14px 10px}
+html.term .stop-bin{width:100%;min-width:0;padding:10px}
+html.term .stop-bin b{font-size:44px;line-height:1.05}
+html.term .stop-img{width:96px;height:96px}
+html.term .stop-info h2{font-size:18px}
+html.term .stop-ids .sku-pill.alt{display:none}
+html.term .stop-qty{display:flex;align-items:baseline;gap:6px;justify-content:center;padding:4px 16px;border-radius:999px;background:var(--brand-soft)}
+html.term .stop-qty b{display:inline;font-size:26px}
+html.term .stop-qty em{display:none}
+html.term .pk-put{padding:0 14px 10px;text-align:center}
+html.term .pk-put .totes{justify-content:center}
+html.term .pk-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 14px}
+html.term .pk-actions .grow{display:none}
+html.term .pk-actions .btn{min-height:52px;justify-content:center;font-size:15px}
+html.term .pk-actions .kbd,html.term .pk-actions [data-kbd]{display:none}
+/* Τελάρα · Διαδρομή · Σαρώσεις σε πάνελ από κάτω */
+html.term .pick-side{order:5;position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.12);padding-bottom:env(safe-area-inset-bottom)}
+html.term .pick-side>.card{display:none;margin:0;border:0;box-shadow:none;max-height:68vh;overflow:auto}
+html.term .pick-side.sheet-open>.card{display:block}
+html.term .pk-sheet-h{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;border:0;background:none;font:inherit;font-size:13.5px;font-weight:600;color:var(--text-2);cursor:pointer}
+html.term .pk-sheet-h .ic{transform:rotate(-90deg);transition:transform .2s}
+html.term .pick-side.sheet-open .pk-sheet-h .ic{transform:rotate(90deg)}
+html.term .content.pick{padding-bottom:64px}
+html.term:has(.content.pick) .tbar{display:none}
+/* Μετά τη σάρωση: όλη η οθόνη πράσινη με το τελάρο ή κόκκινη */
+.pk-flash{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff;cursor:pointer;animation:pkFlashIn .12s ease-out}
+.pk-flash[hidden]{display:none}
+.pk-flash.ok{background:#059669}
+.pk-flash.err{background:#dc2626}
+.pk-flash .pf-ic{font-size:34px;font-weight:800;line-height:1}
+.pk-flash small{font-size:18px;margin-top:10px;opacity:.95}
+.pk-flash b{font-size:min(34vw,150px);font-weight:800;line-height:1;letter-spacing:-.03em}
+.pk-flash.err b{font-size:min(11vw,44px);margin:8px 0}
+.pk-flash .pf-sub{font-size:15px;max-width:90%;opacity:.95}
+@keyframes pkFlashIn{from{opacity:.4;transform:scale(.98)}to{opacity:1;transform:none}}
+html.term.term-pick .tbar{display:none}

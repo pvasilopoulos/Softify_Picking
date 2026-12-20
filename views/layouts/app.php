@@ -54,7 +54,9 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
 <link rel="stylesheet" href="<?= asset('app.css') ?>">
 <?php if (\App\Core\Brand::logoUrl()): ?><link rel="icon" href="<?= e(\App\Core\Brand::logoUrl()) ?>"><?php endif; ?>
 <?= \App\Core\Brand::styleTag() ?>
-<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
+// Προβολή «Τερματικό» (PDA / κινητό): αυτόματα σε στενή οθόνη ή όπως ορίστηκε σε αυτή τη συσκευή — πριν τη σχεδίαση, χωρίς αναβόσβημα
+(function(){try{var m=localStorage.getItem('mys.layout')||'auto',d=document.documentElement;function f(){d.classList.toggle('term',m==='term'||(m==='auto'&&window.matchMedia('(max-width:820px)').matches));}f();if(m==='auto'){window.addEventListener('resize',f);}}catch(e){}})();</script>
 </head>
 <body <?= can('orders.view') ? 'data-sync-auto' : '' ?>>
 <div class="mobile-bar"><button class="icon-btn" data-side-toggle aria-label="Μενού"><?= icon('menu') ?></button><b><?= e($title ?? '') ?></b></div>
@@ -117,6 +119,7 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
       <?php endif; ?>
       <?php $ws = \App\Services\Workstations::current(); ?>
       <a class="ws-pill" href="/settings#printing" title="Σταθμός εργασίας και εκτυπωτές"><?= icon('printer', 14) ?><span><?= $ws ? e($ws['name']) : 'Χωρίς σταθμό εργασίας' ?></span></a>
+      <label class="lay-sel" title="Πώς εμφανίζεται η εφαρμογή σε αυτή τη συσκευή"><?= icon('monitor', 14) ?><span>Προβολή</span><select data-layout aria-label="Προβολή σε αυτή τη συσκευή"><option value="auto">Αυτόματη</option><option value="term">Τερματικό (PDA)</option><option value="desk">Γραφείο</option></select></label>
     </div>
   </aside>
   <main class="main">
@@ -133,6 +136,23 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
     <?= $content ?>
   </main>
 </div>
+<?php
+$tbItems = array_values(array_filter([
+    ['picking', '/pick', 'scan', 'Picking', can('picking.run'), null],
+    ['counts', '/counts', 'check', 'Απογραφή', can('counts.run'), $nCounts ?: null],
+    ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
+    ['execute', '/execute', 'play', 'Εκτέλεση', can('execute.run'), $nBatches ?: null],
+    ['orders', '/orders', 'orders', 'Παραγγελίες', can('orders.view'), null],
+    ['dashboard', '/dashboard', 'home', 'Αρχική', can('dashboard.view'), null],
+], static fn($x) => $x[4]));
+?>
+<nav class="tbar" aria-label="Γρήγορη πλοήγηση">
+  <?php foreach (array_slice($tbItems, 0, 3) as [$k, $h, $ic, $t, , $c]): ?>
+    <a href="<?= $h ?>" class="<?= $nav === $k ? 'on' : '' ?>"><span class="tb-ic"><?= icon($ic, 21) ?><?php if ($c): ?><i class="num"><?= $c > 99 ? '99+' : $c ?></i><?php endif; ?></span><span><?= e($t) ?></span></a>
+  <?php endforeach; ?>
+  <button type="button" data-side-toggle><span class="tb-ic"><?= icon('menu', 21) ?></span><span>Άλλα</span></button>
+</nav>
+<div class="side-scrim" data-side-close hidden></div>
 <script>window.KEYS = <?= json_encode(\App\Services\Shortcuts::client(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script>window.PRINT = <?= json_encode(\App\Services\Workstations::client(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="<?= asset('app.js') ?>"></script>
