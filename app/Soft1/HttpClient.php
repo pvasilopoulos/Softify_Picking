@@ -57,6 +57,20 @@ final class HttpClient implements Client
         return $r['rows'] ?? [];
     }
 
+    public function purchaseOrders(?int $findoc = null): array
+    {
+        $req = \App\Services\ApiPayload::build('purchases', ['findoc' => (int) $findoc]);
+        if ($this->api() === 'custom') {
+            $r = $this->custom('purchases', $req);
+            $rows = $r['rows'] ?? $r['data'] ?? $r['orders'] ?? [];
+            return is_array($rows) ? array_values($rows) : [];
+        }
+        if (trim((string) $this->c('purchase_sql')) === '') {
+            throw new Soft1Exception('Δεν έχει οριστεί το Custom SQL των παραγγελιών σε προμηθευτή (Ρυθμίσεις → Σύνδεση SoftOne).');
+        }
+        return self::table($this->call($req));
+    }
+
     /** Για το τυπικό setData: χωρίς την ενότητα SOFTIFY και, στις γραμμές, μόνο τα πεδία του SoftOne (άγνωστα πεδία το SoftOne τα απορρίπτει). */
     public static function standardData(array $data): array
     {
@@ -66,12 +80,12 @@ final class HttpClient implements Client
     public function setData(string $object, array $data, ?string $key = null): array
     {
         // Διόρθωση αποθέματος (μπλοκ SOFTIFY.COUNT) ή μετασχηματισμός· το αίτημα συντίθεται από τους κανόνες της κλήσης
-        $call = isset($data['SOFTIFY']['COUNT']) ? 'stockfix' : (isset($data['SOFTIFY']['TRANSFER']) ? 'transfer' : 'convert');
+        $call = isset($data['SOFTIFY']['COUNT']) ? 'stockfix' : (isset($data['SOFTIFY']['TRANSFER']) ? 'transfer' : (isset($data['SOFTIFY']['RECEIPT']) ? 'receive' : 'convert'));
         $req = \App\Services\ApiPayload::build($call, ['object' => $object, 'data' => $data, 'custom' => $this->api() === 'custom']);
         if ($this->api() === 'custom') {
             // Η custom υπηρεσία μετασχηματισμού παίρνει την παραγγελία-πηγή και τις γραμμές/ποσότητες
             unset($req['service']);
-            $r = $this->custom($call === 'transfer' ? 'transfer' : 'convert', $req, true);
+            $r = $this->custom(in_array($call, ['transfer', 'receive'], true) ? $call : 'convert', $req, true);
             return ['id' => (string) ($r['id'] ?? $r['FINDOC'] ?? ''), 'fincode' => (string) ($r['fincode'] ?? $r['FINCODE'] ?? $r['data']['FINCODE'] ?? '')];
         }
         $req['service'] = 'setData';
@@ -262,7 +276,7 @@ final class HttpClient implements Client
         ], 'login');
     }
 
-    private const ENDPOINT_NAMES = ['orders' => 'λήψης παραγγελιών', 'convert' => 'μετασχηματισμού', 'print' => 'εκτύπωσης παραστατικού', 'stock' => 'αποθέματος', 'image' => 'εικόνων ειδών', 'transfer' => 'ενδοδιακίνησης'];
+    private const ENDPOINT_NAMES = ['orders' => 'λήψης παραγγελιών', 'convert' => 'μετασχηματισμού', 'print' => 'εκτύπωσης παραστατικού', 'stock' => 'αποθέματος', 'image' => 'εικόνων ειδών', 'purchases' => 'παραγγελιών σε προμηθευτή', 'receive' => 'παραλαβής εμπορευμάτων', 'transfer' => 'ενδοδιακίνησης'];
 
     /**
      * Κλήση custom υπηρεσίας: POST {URL}/{διαδρομή} με clientID + appId και τις παραμέτρους.

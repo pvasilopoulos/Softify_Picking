@@ -38,6 +38,7 @@ final class Fifo
     /** Κανόνες προτεραιότητας που μπαίνουν πριν από τη βασική σειρά (με αυτή τη σειρά). */
     public const BOOSTS = [
         'urgent'   => ['Επείγουσες πρώτα', 'Παραγγελίες με προτεραιότητα από το SoftOne.'],
+        'cutoff'   => ['Όσες προλαβαίνουν το σημερινό courier πρώτα', 'Με τις ώρες αναχώρησης courier (παρακάτω)· η πιο κοντινή αναχώρηση πρώτη.'],
         'late'     => ['Καθυστερημένες πρώτα', 'Όσες περιμένουν περισσότερο από το όριο καθυστέρησης (Γενικά).'],
         'prepaid'  => ['Προπληρωμένες πριν τις αντικαταβολές', 'Ο πελάτης έχει ήδη πληρώσει (κάρτα, τραπεζική κ.λπ.).'],
         'carriers' => ['Συγκεκριμένοι μεταφορείς πρώτα', 'π.χ. αυθημερόν παραλαβή ή express — κωδικοί SoftOne παρακάτω.'],
@@ -161,12 +162,15 @@ final class Fifo
                                    (SELECT COUNT(DISTINCT l.mtrl) FROM order_lines l WHERE l.tenant_id = {T} AND l.findoc = o.findoc) AS n_items
                               FROM orders o WHERE o.tenant_id = {T} AND o.status IN ('open', 'batched')");
         $lateBefore = \App\Controllers\OrdersController::lateBefore();
-        $key = function (array $o) use ($rule, $lateBefore): array {
+        $cut = [];   // λεπτά μέχρι τη σημερινή αναχώρηση ανά μεταφορέα
+        $now = time();
+        $key = function (array $o) use ($rule, $lateBefore, &$cut, $now): array {
             // Όσες ήδη δουλεύονται δεσμεύουν πρώτες· με αυστηρή δέσμευση μόνο όσες έχουν συσκευαστεί
             $k = [$rule['strict'] ? ($o['packed_at'] !== null ? 0 : 1) : ($o['status'] === 'batched' ? 0 : 1)];
             foreach ($rule['boosts'] as $b) {
                 $k[] = match ($b) {
                     'urgent'   => (int) $o['priority'] > 0 ? 0 : 1,
+                    'cutoff'   => $cut[$cc = \App\Services\Cutoff::code((string) $o['courier_code'])] ??= \App\Services\Cutoff::rank($cc, $now),
                     'late'     => (string) $o['trndate'] !== '' && (string) $o['trndate'] < $lateBefore ? 0 : 1,
                     'prepaid'  => (float) $o['cod_amount'] > 0 ? 1 : 0,
                     'carriers' => $rule['boost_carriers'] && (in_array(mb_strtoupper((string) $o['courier_code']), $rule['boost_carriers'], true)

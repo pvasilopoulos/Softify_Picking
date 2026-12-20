@@ -10,6 +10,7 @@ sort($pickers);
 ?>
 <div class="content">
   <?= partial('partials/flashes') ?>
+  <?= partial('partials/cutoffs') ?>
   <?php if ($batches): ?>
   <?php /* Τερματικό: σάρωση του batch από το picking list και σύνοψη σε μία γραμμή (στο γραφείο δεν εμφανίζονται) */ ?>
   <label class="scan-in t-only bl-scan"><?= icon('scan', 22) ?><input data-bscan autocomplete="off" inputmode="none" placeholder="Σκανάρετε batch ή παραγγελία" aria-label="Σάρωση batch ή παραγγελίας" autofocus><span class="pk-scan-state" data-bscan-state>έτοιμο</span></label>

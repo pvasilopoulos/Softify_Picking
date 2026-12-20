@@ -303,7 +303,38 @@ final class Schema
                 'CREATE INDEX ix_count_tasks_mtrl ON count_tasks (tenant_id, mtrl, done_at)',
                 [self::class, 'teamCountPerms'],
             ],
+            32 => [
+                // Παραλαβή εμπορευμάτων έναντι παραγγελίας σε προμηθευτή: μία παραλαβή ανά παραγγελία αγοράς, γραμμές με αναμενόμενα/παραληφθέντα
+                "CREATE TABLE receipts (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, po_findoc BIGINT NOT NULL, po_fincode VARCHAR(60) NULL, po_date DATETIME NULL, supplier_id BIGINT NULL,
+                    supplier VARCHAR(255) NULL, status VARCHAR(12) NOT NULL DEFAULT 'open', note VARCHAR(255) NULL, outbox_id INTEGER NULL, doc VARCHAR(80) NULL,
+                    error VARCHAR(255) NULL, created_by INTEGER NULL, created_at DATETIME NOT NULL, updated_at DATETIME NULL, sent_at DATETIME NULL)",
+                'CREATE INDEX ix_receipts_status ON receipts (tenant_id, status)',
+                'CREATE INDEX ix_receipts_po ON receipts (tenant_id, po_findoc)',
+                "CREATE TABLE receipt_lines (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, receipt_id INTEGER NOT NULL, mtrlines INTEGER NULL, mtrl BIGINT NOT NULL, erp_mtrl BIGINT NULL,
+                    dim1 INTEGER NULL, dim2 INTEGER NULL, dim3 INTEGER NULL, item_code VARCHAR(80) NULL, item_name VARCHAR(255) NULL, color VARCHAR(80) NULL, size VARCHAR(40) NULL,
+                    barcode VARCHAR(60) NULL, bin VARCHAR(160) NULL, image_url VARCHAR(500) NULL, qty_ordered DECIMAL(12,3) NOT NULL DEFAULT 0, qty_open DECIMAL(12,3) NOT NULL DEFAULT 0,
+                    qty_recv DECIMAL(12,3) NOT NULL DEFAULT 0, extra INTEGER NOT NULL DEFAULT 0, updated_at DATETIME NULL)",
+                'CREATE INDEX ix_receipt_lines ON receipt_lines (tenant_id, receipt_id)',
+                [self::class, 'receivePerms'],
+            ],
         ];
+    }
+
+    /** Παραλαβή: σε όσους κάνουν ήδη picking ή διαχείριση. */
+    public static function receivePerms(Db $db): void
+    {
+        foreach ($db->pdo->query('SELECT tenant_id, code, perms FROM roles')->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $p = (array) (json_decode((string) $r['perms'], true) ?: []);
+            if (in_array('*', $p, true)) {
+                continue;
+            }
+            $add = in_array('batches.view_all', $p, true) ? ['receive.run', 'receive.send'] : (in_array('picking.run', $p, true) ? ['receive.run'] : []);
+            if ($add && array_diff($add, $p)) {
+                $db->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = ? AND code = ?')->execute([json_encode(array_values(array_unique(array_merge($p, $add)))), $r['tenant_id'], $r['code']]);
+            }
+        }
     }
 
     public static function migrate(Db $db): void

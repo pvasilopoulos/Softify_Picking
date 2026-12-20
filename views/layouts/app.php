@@ -11,6 +11,11 @@ try {
     $nCounts = can('counts.run') ? (int) $db->value("SELECT COUNT(*) FROM count_tasks WHERE tenant_id = {T} AND status = 'open'") : 0;
 } catch (\Throwable) {
 }
+$nRecv = 0;
+try {
+    $nRecv = can('receive.run') ? \App\Controllers\ReceiveController::openCount() : 0;
+} catch (\Throwable) {
+}
 $nIssues = can('stock.issues') ? (int) $db->value("SELECT COUNT(DISTINCT mtrl) FROM stock_issues WHERE tenant_id = {T} AND status = 'open'") + \App\Services\Shortage::attention() : 0;
 $nav = $nav ?? '';
 $problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND status IN ('failed','uncertain')");
@@ -23,6 +28,8 @@ $items = [
         ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
         ['stock', '/stock', 'box', 'Απόθεμα', can('orders.view'), null],
         ['stores', '/stock/stores', 'database', 'Απόθεμα ανά χώρο', can('orders.view'), null],
+        ['replenish', '/stock/replenish', 'download', 'Αναπλήρωση', can('orders.view'), null],
+        ['receive', '/receive', 'truck', 'Παραλαβή', can('receive.run'), $nRecv ?: null],
         ['counts', '/counts', 'check', 'Απογραφή', can('counts.run'), $nCounts ?: null],
         ['team', '/team', 'users', 'Παραγωγικότητα', can('team.view') || can('picking.run') || can('execute.run'), null],
     ]],
@@ -141,6 +148,7 @@ $tbItems = array_values(array_filter([
     ['picking', '/pick', 'scan', 'Picking', can('picking.run'), null],
     ['counts', '/counts', 'check', 'Απογραφή', can('counts.run'), $nCounts ?: null],
     ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
+    ['receive', '/receive', 'truck', 'Παραλαβή', can('receive.run'), $nRecv ?: null],
     ['execute', '/execute', 'play', 'Εκτέλεση', can('execute.run'), $nBatches ?: null],
     ['orders', '/orders', 'orders', 'Παραγγελίες', can('orders.view'), null],
     ['dashboard', '/dashboard', 'home', 'Αρχική', can('dashboard.view'), null],

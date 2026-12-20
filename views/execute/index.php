@@ -22,6 +22,7 @@ $ctag = static fn(string $c): string => $c === '' ? '<span class="ctag none"><i>
   <a class="btn primary" href="/orders"><?= icon('batch', 16) ?> Νέο batch</a></div>
 <div class="content">
   <?= partial('partials/flashes') ?>
+  <?= partial('partials/cutoffs') ?>
   <div class="kpis kpis-ic kpis-5">
     <div class="kpi"><span class="kpi-ic"><?= icon('play', 18) ?></span><div><small>Έτοιμα για εκτέλεση</small><b class="num"><?= $cnt['ready'] ?></b> <span class="muted num">/ <?= count($open) ?> batches</span></div></div>
     <div class="kpi <?= $left ? 'warn' : 'ok' ?>"><span class="kpi-ic"><?= icon('clock', 18) ?></span><div><small>Παραγγελίες που απομένουν</small><b class="num"><?= $left ?></b></div></div>

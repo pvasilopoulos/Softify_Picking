@@ -11,7 +11,7 @@ use App\Soft1\HttpClient;
 /** Ρυθμίσεις: σύνδεση SoftOne, εκτέλεση, λειτουργία. Οι τιμές αποθηκεύονται στη βάση και υπερισχύουν του config.php. */
 final class SettingsController
 {
-    private const SOFT1 = ['url', 'username', 'appId', 'company', 'branch', 'module', 'refid', 'timeout', 'pending_sql', 'api', 'auth'];
+    private const SOFT1 = ['url', 'username', 'appId', 'company', 'branch', 'module', 'refid', 'timeout', 'pending_sql', 'purchase_sql', 'api', 'auth'];
     /** Επιλογές οριστικής διαγραφής κλεισμένων παραγγελιών (ημέρες· 0 = ποτέ). */
     public const PURGE_DAYS = [0, 7, 14, 30, 60, 90, 180, 365];
 
@@ -33,7 +33,7 @@ final class SettingsController
         foreach (self::SOFT1 as $k) {
             $v[$k] = App::config('soft1.' . $k);
         }
-        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => '', 'image' => '', 'transfer' => ''];
+        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => '', 'image' => '', 'transfer' => '', 'purchases' => '', 'receive' => ''];
         $plan = (new \App\Services\Fifo())->plan()['orders'];
         $cnt = static fn(string $av) => count(array_filter($plan, static fn($o) => $o['av'] === $av));
         $user = user();
@@ -178,7 +178,7 @@ final class SettingsController
         Settings::set('soft1.custom_session', in_array(input('custom_session'), ['auto', 'client', 'none'], true) ? input('custom_session') : 'auto');
         Settings::set('soft1.auth', input('auth') === 'authenticate' ? 'authenticate' : 'login');
         $ep = [];
-        foreach (['orders', 'convert', 'print', 'stock', 'image', 'series', 'transfer'] as $k) {
+        foreach (['orders', 'convert', 'print', 'stock', 'image', 'series', 'transfer', 'purchases', 'receive'] as $k) {
             $ep[$k] = mb_substr(trim((string) input('ep_' . $k, ''), " /"), 0, 150);
         }
         Settings::set('soft1.endpoints', $ep);
@@ -229,6 +229,16 @@ final class SettingsController
         if ($th !== '' && !is_array(json_decode($th, true))) {
             flash('error', 'Τα επιπλέον πεδία της ενδοδιακίνησης πρέπει να είναι έγκυρο JSON, π.χ. {"BRANCH": 1000}.');
             redirect('/settings?pane=docs#transfer');
+        }
+        $rh = trim((string) input('rc_header', ''));
+        if ($rh !== '' && !is_array(json_decode($rh, true))) {
+            flash('error', 'Τα επιπλέον πεδία της παραλαβής πρέπει να είναι έγκυρο JSON, π.χ. {"BRANCH": 1000}.');
+            redirect('/settings?pane=docs#receive');
+        }
+        if (isset($_POST['rc_object'])) {
+            Settings::set('soft1.receive', ['object' => mb_substr(trim((string) input('rc_object', 'PURDOC')), 0, 30) ?: 'PURDOC',
+                'series' => \App\Services\Series::input('rc_series'), 'whouse' => preg_replace('/\D/', '', (string) input('rc_whouse', '')),
+                'extra' => (bool) input('rc_extra'), 'over' => (bool) input('rc_over'), 'header' => $rh === '' ? [] : json_decode($rh, true)]);
         }
         if (isset($_POST['tr_object'])) {
             Settings::set('soft1.transfer', ['object' => mb_substr(trim((string) input('tr_object', 'ITEDOC')), 0, 30) ?: 'ITEDOC',
@@ -360,6 +370,19 @@ final class SettingsController
         Settings::set('app.ws_detect', (bool) input('ws_detect'));
         Settings::set('app.ws_autocreate', (bool) input('ws_autocreate'));
         Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));
+        if (input('cutoff_form') !== null) {
+            $co = [];
+            foreach ((array) ($_POST['cutoff_time'] ?? []) as $code => $t) {
+                $code = \App\Services\Cutoff::code((string) $code);
+                $t = \App\Services\Cutoff::time((string) $t);
+                if ($code !== '' && mb_strlen($code) <= 20 && $t !== null) {
+                    $days = array_values(array_intersect(array_keys(\App\Services\Cutoff::DAYS), array_map('intval', (array) ($_POST['cutoff_days'][$code] ?? $_POST['cutoff_days'][(string) $code] ?? []))));
+                    $co[$code] = ['time' => $t, 'days' => $days ?: [1, 2, 3, 4, 5]];
+                }
+            }
+            Settings::set('app.cutoffs', $co);
+            Settings::set('app.cutoff_buffer', max(0, min(240, (int) input('cutoff_buffer', 30))));
+        }
         if (input('late_days') !== null) {
             Settings::set('app.late_days', max(1, min(60, (int) input('late_days', 2))));
         }
@@ -587,6 +610,22 @@ final class SettingsController
         $action = (string) input('do');
         if (!in_array($j['status'], ['failed', 'uncertain'], true)) {
             flash('error', 'Η κίνηση δεν είναι σε κατάσταση προς επίλυση.');
+            redirect('/soft1');
+        }
+        if ($j['kind'] === 'receive') {
+            if (!can('receive.send')) {
+                abort(403, 'Χρειάζεται δικαίωμα καταχώρισης παραλαβής.');
+            }
+            $doc = trim((string) input('doc', ''));
+            if ($action === 'done' && $doc === '') {
+                flash('error', 'Γράψτε τον αριθμό του παραστατικού όπως φαίνεται στο SoftOne.');
+                redirect('/soft1');
+            }
+            try {
+                flash('success', (new \App\Services\Receiving())->resolveJob($j, in_array($action, ['done', 'resend'], true) ? $action : 'cancel', $doc));
+            } catch (\RuntimeException $e) {
+                flash('error', $e->getMessage());
+            }
             redirect('/soft1');
         }
         if ($j['kind'] === 'transfer') {

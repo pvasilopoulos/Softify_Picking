@@ -49,6 +49,13 @@ $r->post('/execute/{findoc}/unbatch', [ExecuteController::class, 'unbatch'], 'ex
 $r->post('/execute/{findoc}/check', [ExecuteController::class, 'check'], 'execute.run');
 $r->get('/team', [App\Controllers\TeamController::class, 'index']);
 $r->get('/team/export', [App\Controllers\TeamController::class, 'export']);
+$r->get('/receive', [App\Controllers\ReceiveController::class, 'index'], 'receive.run');
+$r->post('/receive/start', [App\Controllers\ReceiveController::class, 'start'], 'receive.run');
+$r->get('/receive/{id}', [App\Controllers\ReceiveController::class, 'show'], 'receive.run');
+$r->post('/receive/{id}/scan', [App\Controllers\ReceiveController::class, 'scan'], 'receive.run');
+$r->post('/receive/{id}/set', [App\Controllers\ReceiveController::class, 'set'], 'receive.run');
+$r->post('/receive/{id}/send', [App\Controllers\ReceiveController::class, 'send'], 'receive.send');
+$r->post('/receive/{id}/cancel', [App\Controllers\ReceiveController::class, 'cancel'], 'receive.run');
 $r->get('/counts', [App\Controllers\CountsController::class, 'index'], 'counts.run');
 $r->post('/counts/generate', [App\Controllers\CountsController::class, 'generate'], 'counts.manage');
 $r->post('/counts/add', [App\Controllers\CountsController::class, 'add'], 'counts.manage');
@@ -105,6 +112,8 @@ $r->get('/stock/export', [App\Controllers\StockController::class, 'export'], 'or
 $r->get('/stock/stores', [App\Controllers\StockController::class, 'stores'], 'orders.view');
 $r->get('/stock/stores/export', [App\Controllers\StockController::class, 'storesExport'], 'orders.view');
 $r->post('/stock/transfers', [App\Controllers\StockController::class, 'transfer'], 'stock.transfer');
+$r->get('/stock/replenish', [App\Controllers\StockController::class, 'replenish'], 'orders.view');
+$r->post('/stock/replenish/settings', [App\Controllers\StockController::class, 'replenishSettings'], 'settings.manage');
 $r->get('/stock/transfers/{id}/print', [App\Controllers\StockController::class, 'transferPrint'], 'orders.view');
 $r->post('/stock/transfers/{id}/resend', [App\Controllers\StockController::class, 'transferResend'], 'stock.transfer');
 $r->post('/stock/transfers/{id}/cancel', [App\Controllers\StockController::class, 'transferCancel'], 'stock.transfer');

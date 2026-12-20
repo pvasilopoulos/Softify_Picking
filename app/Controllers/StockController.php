@@ -90,9 +90,31 @@ final class StockController
             'trRecent' => \App\Services\Transfers::recent(), 'trByMtrl' => \App\Services\Transfers::recentByMtrl()] + $r);
     }
 
+    /** Αναπλήρωση της αποθήκης από άλλους χώρους. */
+    public function replenish(): string
+    {
+        $p = \App\Services\Replenish::plan();
+        $tr = can('stock.transfer') ? ['blocker' => \App\Services\Transfers::blocker()] : null;
+        return view('stock/replenish', ['title' => 'Αναπλήρωση', 'nav' => 'replenish', 'lastSync' => Settings::meta('last_sync'), 'tr' => $tr,
+            'trRecent' => \App\Services\Transfers::recent(8)] + $p);
+    }
+
+    public function replenishSettings(): never
+    {
+        Settings::set('app.repl_min', max(0, min(1000, (int) input('repl_min', 1))));
+        Settings::set('app.repl_days', max(1, min(90, (int) input('repl_days', 7))));
+        Settings::set('app.repl_window', max(7, min(180, (int) input('repl_window', 30))));
+        Settings::set('app.repl_keep', max(0, min(100, (int) input('repl_keep', 1))));
+        Settings::set('app.repl_sold_only', (bool) input('repl_sold_only'));
+        \App\Core\Audit::log('settings.change', 'Κανόνας αναπλήρωσης');
+        flash('success', 'Ο κανόνας αναπλήρωσης αποθηκεύτηκε.');
+        redirect('/stock/replenish');
+    }
+
     /** Δημιουργία ενδοδιακινήσεων από την αναφορά: ένα ITEDOC ανά χώρο προέλευσης. */
     public function transfer(): never
     {
+        $back = (string) input('back', '') === '/stock/replenish' ? '/stock/replenish' : '/stock/stores#transfers';
         $lines = [];
         foreach ((array) ($_POST['tl'] ?? []) as $l) {
             if (is_array($l) && !empty($l['on'])) {
@@ -103,7 +125,7 @@ final class StockController
             $res = (new \App\Services\Transfers())->create($lines, (string) input('note', ''));
         } catch (\RuntimeException $e) {
             flash('error', $e->getMessage());
-            redirect('/stock/stores#transfers');
+            redirect($back);
         }
         $ok = array_filter($res, static fn($r) => $r['status'] === 'sent');
         $msg = [];
@@ -111,7 +133,7 @@ final class StockController
             $msg[] = \App\Services\Stores::label($r['from']) . ': ' . ($r['status'] === 'sent' ? $r['doc'] . ' (' . qty($r['qty']) . ' τεμ.)' : ($r['status'] === 'uncertain' ? 'προς έλεγχο — ' : 'αποτυχία — ') . $r['error']);
         }
         flash(count($ok) === count($res) ? 'success' : 'error', (count($ok) === count($res) ? 'Δημιουργήθηκαν ' . count($ok) . ' ενδοδιακινήσεις: ' : 'Ενδοδιακινήσεις: ') . implode(' · ', $msg));
-        redirect('/stock/stores#transfers');
+        redirect($back);
     }
 
     public function transferResend(string $id): never

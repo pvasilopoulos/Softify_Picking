@@ -1617,3 +1617,21 @@ document.addEventListener('click', function (e) {
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && side && side.classList.contains('open')) { side.classList.remove('open'); sync(); } });
 })();if (document.querySelector('.content.pick')) { document.documentElement.classList.add('term-pick'); }
+
+// Αναχωρήσεις courier: αντίστροφη μέτρηση χωρίς ανανέωση της σελίδας (με την ώρα του server)
+(function () {
+  var board = document.querySelector('[data-co-board]'); if (!board) { return; }
+  var skew = parseInt(board.dataset.now, 10) * 1000 - Date.now(), buf = parseInt(board.dataset.buf, 10) || 0;
+  function tick() {
+    var now = (Date.now() + skew) / 1000;
+    board.querySelectorAll('[data-co-at]').forEach(function (c) {
+      var at = parseInt(c.dataset.coAt, 10); if (!at) { return; }
+      var left = at - now, el = c.querySelector('[data-co-left]'), pend = parseInt(c.dataset.coPending, 10) || 0;
+      if (left <= 0) { el.textContent = 'έφυγε'; c.className = 'co-c idle'; return; }
+      var m = Math.ceil(left / 60);
+      el.textContent = m >= 60 ? Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2) : m + '′';
+      c.className = 'co-c ' + (left <= buf * 60 ? (pend ? 'bad' : 'ok') : (left <= (buf + 60) * 60 && pend ? 'warn' : 'ok'));
+    });
+  }
+  tick(); setInterval(tick, 30000);
+})();

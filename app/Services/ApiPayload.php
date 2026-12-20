@@ -29,6 +29,8 @@ final class ApiPayload
         'transfer' => ['Ενδοδιακίνηση', 'Από την αναφορά «Απόθεμα ανά χώρο»'],
         'image'    => ['Εικόνα είδους', 'Μία φορά για κάθε είδος χωρίς εικόνα'],
         'series'   => ['Σειρές παραστατικών', 'Με «Σειρές από SoftOne» στις ρυθμίσεις'],
+        'purchases' => ['Παραγγελίες σε προμηθευτή', 'Στην οθόνη «Παραλαβή»'],
+        'receive'  => ['Παραλαβή εμπορευμάτων', 'Στην καταχώριση παραλαβής'],
     ];
 
     public const TYPES = ['auto' => 'Αυτόματο', 'string' => 'Κείμενο', 'int' => 'Ακέραιος', 'float' => 'Δεκαδικός', 'bool' => 'Ναι/Όχι (1/0)',
@@ -55,6 +57,9 @@ final class ApiPayload
             'convert'  => $v + PayloadMap::VARS + ['Σενάριο' => ['TARGET.OBJECT', 'TARGET.SERIES']],
             'transfer' => $v + ['Ενδοδιακίνηση' => ['TRANSFER.ID', 'TRANSFER.FROM', 'TRANSFER.TO', 'TRANSFER.FROM_NAME', 'TRANSFER.TO_NAME', 'TRANSFER.QTY', 'TRANSFER.LINES', 'TRANSFER.NOTE', 'TRANSFER.USER_ID'],
                 'Γραμμή (σε διαδρομές με *)' => ['LINE.MTRL', 'LINE.QTY1', 'LINE.ITEM_CODE', 'LINE.ITEM_NAME', 'LINE.COLOR', 'LINE.SIZE', 'LINE.BIN', 'LINE.FROM_QTY']],
+            'purchases' => $v + ['Αίτημα' => ['PO.FINDOC']],
+            'receive'  => $v + ['Παραλαβή' => ['RECEIPT.ID', 'RECEIPT.PO_FINDOC', 'RECEIPT.PO_FINCODE', 'RECEIPT.SUPPLIER_ID', 'RECEIPT.SUPPLIER', 'RECEIPT.QTY', 'RECEIPT.LINES', 'RECEIPT.NOTE', 'RECEIPT.USER_ID'],
+                'Γραμμή (σε διαδρομές με *)' => ['LINE.MTRL', 'LINE.QTY1', 'LINE.FINDOCS', 'LINE.MTRLINESS', 'LINE.ITEM_CODE', 'LINE.ITEM_NAME', 'LINE.COLOR', 'LINE.SIZE', 'LINE.BIN', 'LINE.ORDERED', 'LINE.EXTRA']],
             default    => $v,
         };
     }
@@ -69,6 +74,8 @@ final class ApiPayload
             'series'   => $custom ? ['OBJECT', 'SOSOURCE', 'COMPANY'] : ['EDITOR', 'VALUE'],
             'print'    => ['OBJECT', 'KEY', 'FORM', 'TEMPLATE'],
             'transfer' => ['OBJECT', 'data.ITEDOC.SERIES', 'data.ITEDOC.COMMENTS', 'data.ITEDOC.TRNDATE', 'data.MTRDOC.WHOUSE', 'data.MTRDOC.WHOUSESEC', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.COMMENTS1'],
+            'purchases' => $custom ? ['COMPANY', 'BRANCH', 'FINDOC'] : ['SqlName', 'param1', 'param2'],
+            'receive'  => ['OBJECT', 'FINDOC', 'data.PURDOC.SERIES', 'data.PURDOC.TRDR', 'data.PURDOC.COMMENTS', 'data.PURDOC.TRNDATE', 'data.MTRDOC.WHOUSE', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.FINDOCS', 'data.ITELINES.*.MTRLINESS', 'data.ITELINES.*.COMMENTS1'],
             'stockfix' => ['OBJECT', 'data.ITEDOC.SERIES', 'data.ITEDOC.COMMENTS', 'data.ITEDOC.WHOUSE', 'data.ITEDOC.TRNDATE', 'data.MTRDOC.WHOUSE', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.COMMENTS1'],
             'convert'  => array_merge($custom ? ['OBJECT', 'FINDOC'] : ['OBJECT'], ['data.SALDOC.SERIES', 'data.SALDOC.TRDR', 'data.SALDOC.COMMENTS', 'data.SALDOC.WHOUSE',
                 'data.SALDOC.TRNDATE', 'data.SALDOC.SHIPMENT', 'data.SALDOC.PAYMENT', 'data.MTRDOC.WHOUSE', 'data.MTRDOC.CCCVOUCHER', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.COMMENTS1',
@@ -337,6 +344,14 @@ final class ApiPayload
         return $ctx;
     }
 
+    public static function receiveCtx(array $data, string $object): array
+    {
+        $ctx = self::flat(['RECEIPT' => (array) ($data['SOFTIFY']['RECEIPT'] ?? [])]);
+        $ctx['@header'] = $object;
+        $ctx['@lines'] = array_values((array) ($data['SOFTIFY']['@lines'] ?? $data['ITELINES'] ?? []));
+        return $ctx;
+    }
+
     public static function flat(array $a, string $p = ''): array
     {
         $out = [];
@@ -396,6 +411,17 @@ final class ApiPayload
                 $ctx = self::transferCtx($data, $obj);
                 unset($data['SOFTIFY']);
                 return [$custom ? ['OBJECT' => $obj, 'COMPANY' => $company, 'data' => $data] : ['service' => 'setData', 'OBJECT' => $obj, 'data' => $data], $ctx];
+            case 'purchases':
+                $f = (int) ($a['findoc'] ?? 0);
+                return [$custom ? array_filter(['COMPANY' => $company, 'BRANCH' => (string) $c('branch'), 'FINDOC' => $f ?: null], static fn($v) => $v !== null)
+                    : ['service' => 'SqlData', 'SqlName' => (string) $c('purchase_sql'), 'param1' => $company, 'param2' => (string) ($f ?: '')], ['PO.FINDOC' => $f]];
+            case 'receive':
+                $data = (array) ($a['data'] ?? []);
+                $obj = (string) ($a['object'] ?? 'PURDOC');
+                $ctx = self::receiveCtx($data, $obj);
+                $po = (int) ($data['SOFTIFY']['RECEIPT']['PO_FINDOC'] ?? $data['ITELINES'][0]['FINDOCS'] ?? 0);
+                unset($data['SOFTIFY']);
+                return [$custom ? ['OBJECT' => $obj, 'FINDOC' => $po, 'COMPANY' => $company, 'data' => $data] : ['service' => 'setData', 'OBJECT' => $obj, 'data' => $data], $ctx];
         }
         return [[], []];
     }
@@ -446,6 +472,12 @@ final class ApiPayload
                 }
                 return ['args' => ['object' => Transfers::config()['object'], 'data' => (new Transfers())->payload($t)],
                     'note' => !empty($t['id']) ? 'Από την ενδοδιακίνηση T' . $t['id'] : 'Ενδεικτική ενδοδιακίνηση (από τις προτάσεις της αναφοράς)'];
+            case 'purchases':
+                return ['args' => ['findoc' => 0], 'note' => 'Όλες οι ανοιχτές παραγγελίες σε προμηθευτή'];
+            case 'receive':
+                $rc = $db->one('SELECT * FROM receipts WHERE tenant_id = {T} ORDER BY id DESC LIMIT 1');
+                return $rc ? ['args' => ['object' => Receiving::config()['object'], 'data' => (new Receiving())->payload($rc)], 'note' => 'Από την παραλαβή R' . $rc['id']]
+                    : ['args' => ['object' => Receiving::config()['object'], 'data' => Receiving::samplePayload()], 'note' => 'Ενδεικτική παραλαβή'];
         }
         return ['args' => [], 'note' => ''];
     }

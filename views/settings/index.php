@@ -160,10 +160,13 @@ $navWarn = array_filter([
       <label class="f"><span>Μετασχηματισμός παραγγελίας</span><input class="input mono" name="ep_convert" value="<?= e($v['endpoints']['convert'] ?? '') ?>" placeholder="JS/MysPicking/convert"></label>
       <label class="f"><span>Σειρές παραστατικών (προαιρετικό)</span><input class="input mono" name="ep_series" value="<?= e($v['endpoints']['series'] ?? '') ?>" placeholder="JS/MysPicking/series"><small class="muted">Παίρνει <span class="mono">OBJECT</span>, <span class="mono">SOSOURCE</span>, επιστρέφει γραμμές <span class="mono">SERIES</span> / <span class="mono">NAME</span>. Κενό = τυπική υπηρεσία <span class="mono">getSelectorData</span>.</small></label>
       <label class="f"><span>Ενδοδιακίνηση (ITEDOC)</span><input class="input mono" name="ep_transfer" value="<?= e($v['endpoints']['transfer'] ?? '') ?>" placeholder="JS/MysPicking/transfer"><small class="muted">Παίρνει <span class="mono">OBJECT</span> και <span class="mono">data</span> (ITEDOC, MTRDOC.WHOUSE / WHOUSESEC, ITELINES), επιστρέφει <span class="mono">{"success":true,"id":…,"fincode":"…"}</span>.</small></label>
+      <label class="f"><span>Παραγγελίες σε προμηθευτή (παραλαβή)</span><input class="input mono" name="ep_purchases" value="<?= e($v['endpoints']['purchases'] ?? '') ?>" placeholder="JS/MysPicking/purchaseOrders"><small class="muted">Επιστρέφει τις ανοιχτές παραγγελίες αγοράς με τις γραμμές τους (προαιρετικά μία, με <span class="mono">FINDOC</span>).</small></label>
+      <label class="f"><span>Παραλαβή εμπορευμάτων</span><input class="input mono" name="ep_receive" value="<?= e($v['endpoints']['receive'] ?? '') ?>" placeholder="JS/MysPicking/receive"><small class="muted">Δημιουργεί το παραστατικό παραλαβής από την παραγγελία αγοράς (<span class="mono">OBJECT</span>, <span class="mono">FINDOC</span>, <span class="mono">data</span>).</small></label>
       <label class="f"><span>Εκτύπωση παραστατικού (PDF)</span><input class="input mono" name="ep_print" value="<?= e($v['endpoints']['print'] ?: ($print['endpoint'] ?? '')) ?>" placeholder="JS/MysPicking/printDoc"></label>
     </div>
     <div class="fgrid" data-api="standard">
       <label class="f wide"><span>Custom SQL εκκρεμών παραγγελιών (SqlData)</span><input class="input mono" name="pending_sql" value="<?= e($v['pending_sql']) ?>"></label>
+      <label class="f wide"><span>Custom SQL παραγγελιών σε προμηθευτή (SqlData, για την παραλαβή)</span><input class="input mono" name="purchase_sql" value="<?= e((string) ($v['purchase_sql'] ?? '')) ?>" placeholder="π.χ. MysPicking.PurchaseOrders"></label>
     </div>
     <details class="callout contract" data-api="custom">
       <summary><b>Συμβόλαιο κλήσεων</b><span class="muted">τι στέλνεται και τι αναμένεται από κάθε υπηρεσία</span></summary>
@@ -241,6 +244,20 @@ $navWarn = array_filter([
     </div>
     <?= $seriesBar('fix_object', $FX['object']) ?>
     <div class="f-hint">Στις «Ελλείψεις» ο υπεύθυνος καταχωρεί πόσα μέτρησε στο ράφι. Η διαφορά από το απόθεμα του SoftOne στέλνεται ως παραστατικό αποθήκης με γραμμή <code>MTRL</code> / <code>QTY1</code> (και διαστάσεις χρώματος/μεγέθους όταν υπάρχουν): με τη σειρά μείωσης όταν λείπουν τεμάχια, με τη σειρά αύξησης όταν περισσεύουν. Χωρίς σειρά η μέτρηση καταγράφεται αλλά δεν στέλνεται.</div>
+  </section>
+  <?php $RC = \App\Services\Receiving::config(); ?>
+  <section class="card" id="receive">
+    <div class="card-h"><?= icon('download') ?> Παραλαβή εμπορευμάτων (από παραγγελία σε προμηθευτή)</div>
+    <div class="fgrid">
+      <label class="f"><span>Object</span><input class="input mono" name="rc_object" value="<?= e($RC['object']) ?>" placeholder="PURDOC"></label>
+      <label class="f"><span>Σειρά παραλαβής (π.χ. δελτίο αγοράς)</span><?= $seriesPick('rc_series', (int) $RC['series'], $RC['object']) ?></label>
+      <label class="f"><span>Αποθήκη παραλαβής</span><select class="select" name="rc_whouse"><?php foreach (\App\Services\Stores::seen() as $wc): ?><option value="<?= e($wc) ?>" <?= $sel($RC['whouse'] === $wc) ?>><?= e(\App\Services\Stores::label($wc)) ?> · <?= e($wc) ?></option><?php endforeach; ?></select></label>
+      <label class="f wide"><span>Επιπλέον πεδία κεφαλίδας (JSON)</span><input class="input mono" name="rc_header" value="<?= e($RC['header'] ? json_encode($RC['header'], JSON_UNESCAPED_UNICODE) : '') ?>" placeholder='{"BRANCH": 1000}'></label>
+      <label class="f toggle wide"><input type="checkbox" name="rc_over" value="1" <?= $chk($RC['over']) ?>><span><b>Επιτρέπεται παραλαβή πάνω από την παραγγελία</b><small>Αλλιώς η σάρωση σταματά στην ποσότητα που παραγγέλθηκε.</small></span></label>
+      <label class="f toggle wide"><input type="checkbox" name="rc_extra" value="1" <?= $chk($RC['extra']) ?>><span><b>Επιτρέπονται είδη εκτός παραγγελίας</b><small>Ένα γνωστό είδος που δεν είναι στην παραγγελία προστίθεται ως νέα γραμμή χωρίς σύνδεση με την παραγγελία.</small></span></label>
+    </div>
+    <?= $seriesBar('rc_object', $RC['object']) ?>
+    <div class="f-hint">Στην οθόνη <a href="/receive">«Παραλαβή»</a> ανοίγετε μια παραγγελία σε προμηθευτή και σαρώνετε ό,τι ήρθε. Με την καταχώριση δημιουργείται το παραστατικό με γραμμές που «διαβάζουν» την παραγγελία (<code>FINDOCS</code> / <code>MTRLINESS</code>) και τις ποσότητες που σαρώθηκαν· ό,τι δεν ήρθε μένει ανοιχτό στην παραγγελία.</div>
   </section>
   <?php $TR = \App\Services\Transfers::config(); $trSrc = array_values(array_filter(\App\Services\Stores::seen(), static fn($c) => !\App\Services\Stores::isMain($c))); ?>
   <section class="card" id="transfer">
@@ -331,6 +348,26 @@ $navWarn = array_filter([
       </div>
       <div class="st-add"><input class="input sm mono" data-st-code inputmode="numeric" placeholder="κωδικός, π.χ. 3000" aria-label="Κωδικός νέου χώρου"><button type="button" class="btn sm" data-st-add><?= icon('plus', 14) ?> Χώρος</button>
         <small class="muted">Οι χώροι που στέλνει το SoftOne προστίθενται μόνοι τους στον επόμενο συγχρονισμό.</small></div>
+    </div>
+  </section>
+  <?php $coCfg = \App\Services\Cutoff::config(); $coList = \App\Services\Cutoff::couriers(); ?>
+  <section class="card" id="cutoffs">
+    <div class="card-h"><?= icon('clock') ?> Ώρες αναχώρησης courier</div>
+    <div class="co-box">
+      <input type="hidden" name="cutoff_form" value="1">
+      <p class="f-hint">Η ώρα που περνά κάθε courier να παραλάβει. Στο Picking, την Εκτέλεση και την Αρχική φαίνεται αντίστροφη μέτρηση και πόσες παραγγελίες του δεν είναι ακόμη έτοιμες. Αφήστε κενή την ώρα για όσους δεν θέλετε. Για να μπαίνουν πρώτες στα batch, τσεκάρετε και τον κανόνα «Όσες προλαβαίνουν το σημερινό courier πρώτα» παραπάνω.</p>
+      <?php if (!$coList): ?><div class="empty sm">Δεν υπάρχουν ακόμη παραγγελίες με τρόπο αποστολής· οι μεταφορείς εμφανίζονται εδώ μετά τον συγχρονισμό.</div><?php else: ?>
+      <div class="co-head"><span>Μεταφορέας</span><span>Ώρα</span><span>Ημέρες</span></div>
+      <?php foreach ($coList as $co): $cc = $coCfg[$co['code']] ?? null; ?>
+        <div class="co-row">
+          <span><b><?= e($co['name'] ?: $co['code']) ?></b> <small class="muted mono"><?= e($co['code']) ?></small></span>
+          <input class="input sm mono" type="time" name="cutoff_time[<?= e($co['code']) ?>]" value="<?= e($cc['time'] ?? '') ?>" aria-label="Ώρα αναχώρησης <?= e($co['name'] ?: $co['code']) ?>">
+          <span class="co-days"><?php foreach (\App\Services\Cutoff::DAYS as $dn => $dl): ?><label><input type="checkbox" name="cutoff_days[<?= e($co['code']) ?>][]" value="<?= $dn ?>" <?= in_array($dn, $cc['days'] ?? [1, 2, 3, 4, 5], true) ? 'checked' : '' ?>><span><?= $dl ?></span></label><?php endforeach; ?></span>
+        </div>
+      <?php endforeach; ?>
+      <?php endif; ?>
+      <label class="f co-buf"><span>Να είναι όλα έτοιμα</span><span class="unit-in"><input class="input" type="number" min="0" max="240" step="5" name="cutoff_buffer" value="<?= \App\Services\Cutoff::buffer() ?>"><em>λεπτά πριν</em></span>
+        <small class="f-sub">Από εκεί και πέρα η ένδειξη γίνεται κόκκινη αν υπάρχουν ακόμη παραγγελίες που δεν μαζεύτηκαν.</small></label>
     </div>
   </section>
   <section class="card">

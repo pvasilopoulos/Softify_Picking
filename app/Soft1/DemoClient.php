@@ -113,11 +113,45 @@ final class DemoClient implements Client
         return $rows;
     }
 
+    /** Δείγμα: δύο ανοιχτές παραγγελίες σε προμηθευτή με είδη των demo παραγγελιών (για δοκιμή της παραλαβής). */
+    public function purchaseOrders(?int $findoc = null): array
+    {
+        $t0 = microtime(true);
+        $s = $this->state();
+        $done = array_flip((array) ($s['po_done'] ?? []));
+        $items = [];
+        foreach ($this->pendingOrders() as $r) {
+            $items[(int) $r['MTRL']] ??= $r;
+        }
+        $items = array_values($items);
+        $rows = [];
+        $line = 1;
+        foreach ([[880001, 'ΠΑΡ-ΑΓΟ 000412', 'Fashion Supplier Α.Ε.', 70001, 0], [880002, 'ΠΑΡ-ΑΓΟ 000413', 'Denim Wholesale Ο.Ε.', 70002, 7]] as [$f, $code, $sup, $trdr, $off]) {
+            if (isset($done[$f]) || ($findoc && $findoc !== $f)) {
+                continue;
+            }
+            foreach (array_slice($items, $off, 7) as $i => $it) {
+                $q = [6, 4, 3, 2, 5, 2, 4][$i] ?? 2;
+                $rows[] = ['FINDOC' => $f, 'FINCODE' => $code, 'TRNDATE' => date('Y-m-d', time() - 86400 * (3 + $off)), 'TRDR' => $trdr, 'SUPPLIER_NAME' => $sup,
+                    'MTRLINES' => $line++, 'MTRL' => $it['MTRL'], 'ITEM_CODE' => $it['ITEM_CODE'], 'ITEM_NAME' => $it['ITEM_NAME'], 'BARCODE' => $it['BARCODE'],
+                    'COLOR_NAME' => $it['COLOR_NAME'], 'SIZE_NAME' => $it['SIZE_NAME'], 'BIN' => $it['BIN'], 'QTY_ORDERED' => $q, 'QTY_OPEN' => $q];
+            }
+        }
+        $this->log('purchaseOrders', $t0, count($rows));
+        return $rows;
+    }
+
     public function setData(string $object, array $data, ?string $key = null): array
     {
         $t0 = microtime(true);
         $s = $this->state();
         $no = $s['next']++;
+        if (isset($data['SOFTIFY']['RECEIPT'])) {
+            $s['po_done'][] = (int) $data['SOFTIFY']['RECEIPT']['PO_FINDOC'];
+            $this->save($s);
+            $this->log('setData', $t0, 1);
+            return ['id' => (string) (3000000 + $no), 'fincode' => 'ΔΠΑ ' . $no];
+        }
         foreach ($data['ITELINES'] ?? [] as $l) {
             if (!empty($l['FINDOCS'])) {
                 $s['done'][] = (int) $l['FINDOCS'];

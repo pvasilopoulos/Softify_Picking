@@ -18,6 +18,13 @@ interface Client
     public function pendingOrders(): array;
 
     /**
+     * Ανοιχτές παραγγελίες σε προμηθευτή (ή μία, με $findoc): γραμμές με FINDOC, FINCODE, TRNDATE, TRDR, SUPPLIER_NAME,
+     * MTRLINES, MTRL, MTRDIM1-3, ITEM_CODE, ITEM_NAME, BARCODE, COLOR_NAME, SIZE_NAME, BIN, QTY_ORDERED, QTY_OPEN (ή μορφή HEADER / DETAILS).
+     * @return list<array<string,mixed>>
+     */
+    public function purchaseOrders(?int $findoc = null): array;
+
+    /**
      * Δημιουργία παραστατικού (setData). @return array{id:string, fincode?:string}
      * @throws Soft1Exception
      */

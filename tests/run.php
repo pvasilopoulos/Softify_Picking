@@ -823,6 +823,7 @@ try {
         public int $calls = 0;
         public function __construct(private string $img) {}
         public function pendingOrders(): array { return []; }
+        public function purchaseOrders(?int $findoc = null): array { return []; }
         public function setData(string $object, array $data, ?string $key = null): array { return []; }
         public function printDoc(string $object, string $key): string { return ''; }
         public function stock(): ?array { return null; }
@@ -868,6 +869,7 @@ try {
     $fake = new class($nested) implements \App\Soft1\Client {
         public function __construct(private array $n) {}
         public function pendingOrders(): array { return \App\Soft1\OrderFormat::flatten($this->n); }
+        public function purchaseOrders(?int $findoc = null): array { return []; }
         public function setData(string $object, array $data, ?string $key = null): array { return ['id' => '1', 'fincode' => 'X']; }
         public function printDoc(string $object, string $key): string { return '%PDF'; }
         public function stock(): ?array { return null; }
@@ -1269,6 +1271,80 @@ try {
         && !isset($treq['data']['SOFTIFY']) && $treq['data']['ITELINES'][0]['COMMENTS1'] === $z[0]['ITEM_CODE'] . ' από Showroom'
         && (float) $stA['qty'] === 52.0 && json_decode((string) $stA['stores'], true)['2000'] == 1
         && $d->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND kind = 'transfer' AND status = 'done'") == 1, json_encode([$blk0, $sg, $over, $tres, $treq, $stA], JSON_UNESCAPED_UNICODE));
+    // Ώρα αναχώρησης courier: επόμενη αναχώρηση, σειρά κατανομής, ένδειξη
+    \App\Core\Settings::set('app.cutoffs', ['acs ' => ['time' => '17:00', 'days' => [1, 2, 3, 4, 5]], '7' => ['time' => '9.05', 'days' => [6]]]);
+    $mon = strtotime('2026-12-21 14:00:00');
+    $sat = strtotime('2026-12-26 10:00:00');
+    $bd = \App\Services\Cutoff::board($mon);
+    check('Ώρα αναχώρησης courier: επόμενη αναχώρηση, προτεραιότητα στην κατανομή, ένδειξη',
+        \App\Services\Cutoff::rank('ACS', $mon) === 180 && \App\Services\Cutoff::rank('ACS', $sat) === 999999 && \App\Services\Cutoff::rank(null, $mon) === 999999
+        && date('Y-m-d H:i', (int) \App\Services\Cutoff::next('acs', $sat)) === '2026-12-28 17:00' && \App\Services\Cutoff::next('7', $mon) === strtotime('2026-12-26 09:05:00')
+        && $bd[0]['code'] === 'ACS' && $bd[0]['today'] && \App\Services\Cutoff::label($bd[0], $mon) === '3:00' && \App\Services\Cutoff::label($bd[1], $mon) === 'Σα 09:05'
+        && isset(\App\Services\Fifo::BOOSTS['cutoff']), json_encode($bd, JSON_UNESCAPED_UNICODE));
+    \App\Core\Settings::set('app.cutoffs', []);
+    // Αναπλήρωση από άλλους χώρους
+    $rp = \App\Services\Replenish::plan(['min' => 1, 'days' => 7, 'window' => 30, 'sold_only' => false, 'keep' => 0]);
+    $rpOk = isset($rp['rows'], $rp['kpi']['items'], $rp['kpi']['qty']) && $rp['kpi']['items'] === count($rp['rows']);
+    foreach ($rp['rows'] as $rr) {
+        $rpOk = $rpOk && $rr['qty'] > 0 && in_array((string) $rr['from'], \App\Services\Transfers::sources(), true);
+    }
+    check('Αναπλήρωση: προτάσεις μόνο από χώρους προέλευσης, με θετική ποσότητα', $rpOk, json_encode(array_slice($rp['rows'], 0, 2), JSON_UNESCAPED_UNICODE));
+    // Παραλαβή εμπορευμάτων έναντι παραγγελίας σε προμηθευτή (ψεύτικο SoftOne)
+    $ol = $d->one('SELECT * FROM order_lines WHERE tenant_id = {T} AND mtrl = ? LIMIT 1', [$zm]);
+    $ol2 = $d->one('SELECT * FROM order_lines WHERE tenant_id = {T} AND mtrl <> ? AND barcode IS NOT NULL LIMIT 1', [$zm]);
+    $poFake = new class((int) ($ol['erp_mtrl'] ?: $zm), [(int) $ol['dim1'], (int) $ol['dim2'], (int) $ol['dim3']]) implements \App\Soft1\Client {
+        public array $sent = [];
+        public function __construct(private int $m, private array $dm) {}
+        public function pendingOrders(): array { return []; }
+        public function purchaseOrders(?int $findoc = null): array { return [['HEADER' => ['FINCODE' => 'ΠΑΡΑΓ 77', 'TRDR' => 501, 'SUPPLIER_NAME' => 'Προμηθευτής Α', 'TRNDATE' => '2026-12-18'], 'FINDOC' => 9100,
+            'DETAILS' => [['MTRLINES' => 3, 'MTRL' => $this->m, 'MTRDIM1' => $this->dm[0], 'MTRDIM2' => $this->dm[1], 'MTRDIM3' => $this->dm[2], 'QTY_ORDERED' => 5, 'QTY_OPEN' => 3, 'ITEM_CODE' => 'PO-1'],
+                ['MTRLINES' => 4, 'MTRL' => 999999, 'QTY_ORDERED' => 2, 'QTY_OPEN' => 0]]]]; }
+        public function setData(string $object, array $data, ?string $key = null): array { $this->sent[] = [$object, $data]; return ['id' => '61', 'fincode' => 'ΔΑΓ 61']; }
+        public function printDoc(string $object, string $key): string { return ''; }
+        public function stock(): ?array { return null; }
+        public function itemImage(int $mtrl): ?string { return null; }
+        public function hasImages(): bool { return false; }
+        public function series(string $object, ?int $sosource): array { return []; }
+        public function test(): array { return []; }
+        public function mode(): string { return 'demo'; }
+        public function api(): string { return 'custom'; }
+    };
+    $s1p = new \ReflectionProperty(App::class, 'soft1');
+    $s1prev = $s1p->getValue();
+    $s1p->setValue(null, $poFake);
+    \App\Core\Settings::set('soft1.receive', ['object' => 'PURDOC', 'series' => 0, 'whouse' => '1000', 'extra' => true, 'over' => false, 'header' => []]);
+    $rcBlk = \App\Services\Receiving::blocker();
+    \App\Core\Settings::set('soft1.receive', ['object' => 'PURDOC', 'series' => 2051, 'whouse' => '1000', 'extra' => true, 'over' => false, 'header' => []]);
+    \App\Core\Settings::set('soft1.endpoints', ((array) App::config('soft1.endpoints')) + ['receive' => 'JS/MysPicking/receive']);
+    $stB = (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$zm]);
+    $RC = new \App\Services\Receiving();
+    $rid = $RC->start(9100);
+    $rid2 = $RC->start(9100);
+    $code1 = (string) ($ol['barcode'] ?: $ol['item_code']);
+    $sc1 = $RC->scan($rid, $code1);
+    $sc2 = $RC->scan($rid, $code1, 2);
+    $sc3 = $RC->scan($rid, $code1);
+    $sc4 = $RC->scan($rid, 'ΔΕΝ-ΥΠΑΡΧΕΙ');
+    $sc5 = $ol2 ? $RC->scan($rid, (string) $ol2['barcode']) : ['ok' => true, 'extra' => true];
+    $rst = \App\Services\Receiving::state($rid);
+    $rpl = $RC->payload($d->one('SELECT * FROM receipts WHERE tenant_id = {T} AND id = ?', [$rid]));
+    $rreq = \App\Services\ApiPayload::build('receive', ['object' => 'PURDOC', 'data' => $rpl]);
+    $rsend = $RC->send($rid, 'δοκιμή');
+    $stA2 = (float) $d->value('SELECT qty FROM stock WHERE tenant_id = {T} AND mtrl = ?', [$zm]);
+    $rcx = null;
+    try { $RC->scan($rid, $code1); } catch (\RuntimeException $e) { $rcx = $e->getMessage(); }
+    check('Παραλαβή: παραγγελία σε προμηθευτή (HEADER / DETAILS), σάρωση, όριο ποσότητας, εκτός παραγγελίας, PURDOC με FINDOCS / MTRLINESS, απόθεμα',
+        str_contains((string) $rcBlk, 'σειρά') && $rid === $rid2 && $sc1['ok'] && $sc2['ok'] && $sc2['qty'] == 3.0 && !$sc3['ok'] && !$sc4['ok'] && $sc5['ok'] && $sc5['extra']
+        && $rst['tot']['open'] == 3.0 && $rst['tot']['recv'] == ($ol2 ? 4.0 : 3.0) && $rst['tot']['missing'] == 0.0 && count($rst['lines']) === ($ol2 ? 2 : 1)
+        && $rpl['PURDOC'][0]['SERIES'] === 2051 && $rpl['PURDOC'][0]['TRDR'] === 501 && $rpl['MTRDOC'][0]['WHOUSE'] === 1000
+        && $rpl['ITELINES'][0]['FINDOCS'] === 9100 && $rpl['ITELINES'][0]['MTRLINESS'] === 3 && $rpl['ITELINES'][0]['QTY1'] == 3.0
+        && (!$ol2 || !isset($rpl['ITELINES'][1]['FINDOCS'])) && !isset($rreq['data']['SOFTIFY']) && $rreq['FINDOC'] === 9100
+        && $rsend['status'] === 'sent' && $rsend['doc'] === 'ΔΑΓ 61' && isset($poFake->sent[0][1]['SOFTIFY']['RECEIPT']) && $stA2 === $stB + 3.0
+        && $d->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND kind = 'receive' AND status = 'done'") == 1 && $rcx !== null
+        && $d->value('SELECT status FROM receipts WHERE tenant_id = {T} AND id = ?', [$rid]) === 'sent',
+        json_encode([$rcBlk, $sc1, $sc2, $sc3, $sc4, $sc5, $rst['tot'], $rpl, $rsend, $stB, $stA2], JSON_UNESCAPED_UNICODE));
+    $s1p->setValue(null, $s1prev);
+    \App\Core\Settings::set('soft1.receive', []);
     \App\Core\Settings::set('app.stock_stores', []);
     $st2 = (new \App\Services\OrderSync())->run();
     check('Συγχρονισμός: χωρίς αλλαγές στο SoftOne δεν ξαναγράφει παραγγελίες', $st['changed'] === 2 && $st2['changed'] === 0 && $st2['orders'] === 2 && $st2['closed'] === 0
@@ -1286,6 +1362,7 @@ try {
         public array $skip = [];
         public function __construct(private array $n) {}
         public function pendingOrders(): array { return array_values(array_filter(\App\Soft1\OrderFormat::flatten($this->n), fn($r) => !in_array((int) $r['FINDOC'], $this->skip, true))); }
+        public function purchaseOrders(?int $findoc = null): array { return []; }
         public function setData(string $object, array $data, ?string $key = null): array { return ['id' => '1', 'fincode' => 'X']; }
         public function printDoc(string $object, string $key): string { return '%PDF'; }
         public function stock(): ?array { return null; }

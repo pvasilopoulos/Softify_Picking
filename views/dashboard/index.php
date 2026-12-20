@@ -38,6 +38,7 @@ if ($kpi['urgent']) { $alerts[] = ['info', 'zap', $kpi['urgent'] . ' επείγ�
 </div>
 <div class="content dash2">
   <?= partial('partials/flashes') ?>
+  <?= partial('partials/cutoffs') ?>
 
   <div class="dq-actions">
     <a class="dq" href="/orders?av=full"><span class="dq-ic tone-brand"><?= icon('batch', 18) ?></span><span><b>Νέο picking</b><small><?= $pipe['full'] ?> έτοιμες παραγγελίες</small></span></a>
