@@ -3847,3 +3847,23 @@ body.ai-open .ai-fab{opacity:0;pointer-events:none}
 .pk-net-ic{font-size:22px;line-height:1}
 .pk-net-c{flex-basis:100%;color:var(--text);font-size:13px}.pk-net-c ul{margin:4px 0 8px;padding-left:20px}.pk-net-c b{display:inline;color:var(--bad)}
 .content.pick.offline .pk-scan{border-color:var(--warn);box-shadow:0 0 0 4px var(--warn-soft)}
+
+/* Ένδειξη σύνδεσης στο picking */
+.pk-live{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:999px;font-size:12.5px;font-weight:700;letter-spacing:.02em;white-space:nowrap;cursor:help;border:1px solid transparent;transition:background .2s,color .2s}
+.pk-live i{width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+.pk-live.live{background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.pk-live.live i{animation:pkLive 2s ease-in-out infinite}
+.pk-live.off,.pk-live.auth{background:var(--bad);color:#fff;border-color:var(--bad)}
+.pk-live.off i,.pk-live.auth i{animation:pkOff 1s steps(2) infinite}
+.pk-live.sync{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.pk-live.sync i{display:none}
+@keyframes pkLive{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 45%,transparent)}50%{box-shadow:0 0 0 5px transparent}}
+@keyframes pkOff{50%{opacity:.25}}
+.pick-big .pk-live{height:38px;font-size:15px;padding:0 14px}
+@media (prefers-reduced-motion:reduce){.pk-live i{animation:none!important}}
+/* Μενού: όταν τα στοιχεία δεν χωρούν στην οθόνη, κυλάει μόνο η λίστα· το κάτω μέρος (χρήστης, αποσύνδεση) μένει πάντα ορατό */
+.side .nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin-right:-8px;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+.side .nav::-webkit-scrollbar{width:6px}
+.side .nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:6px}
+.side .nav::-webkit-scrollbar-track{background:transparent}
+.side-foot{flex:none}

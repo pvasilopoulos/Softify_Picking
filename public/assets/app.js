@@ -340,7 +340,7 @@ window.KB = (function () {
       saveQ();
       if (queue.length) { flush(); return; }
       st = clone(base); render();
-      toast(!conflicts.length, 'Συγχρονίστηκε', conflicts.length ? conflicts.length + ' κινήσεις δεν καταχωρήθηκαν — δείτε επάνω' : 'Όλες οι κινήσεις στάλθηκαν');
+      toast(!conflicts.length, '✓ Live ξανά · συγχρονίστηκε', conflicts.length ? conflicts.length + ' κινήσεις δεν καταχωρήθηκαν — δείτε επάνω' : 'Όλες οι κινήσεις στάλθηκαν');
     }, function (e) {
       flushing = false;
       // Σφάλμα του server σε μία κίνηση: δεν μπλοκάρει την ουρά (φαίνεται στη λίστα) — η επόμενη συνεχίζει
@@ -361,6 +361,20 @@ window.KB = (function () {
     }
     el.hidden = !h; el.className = 'pk-net' + (off ? ' off' : '') + (authLost && n ? ' auth' : '') + (conflicts.length ? ' conf' : ''); el.innerHTML = h;
     var pk = document.querySelector('.content.pick'); if (pk) { pk.classList.toggle('offline', off); }
+    // Ένδειξη στην κορυφή: Live / Offline / Αποστολή / Σύνδεση έληξε
+    var lv = document.querySelector('[data-live]');
+    if (lv) {
+      var mode = authLost && n ? 'auth' : off ? 'off' : n ? 'sync' : 'live';
+      var txt = { live: 'Live', off: 'Offline', sync: '⟳ ' + n, auth: 'Σύνδεση' }[mode];
+      var tip = { live: 'Συνδεδεμένο: οι σαρώσεις καταχωρούνται αμέσως', off: (navigator.onLine === false ? 'Χωρίς WiFi' : 'Ο server δεν απαντά') + (n ? ' · ' + n + ' κινήσεις στη συσκευή' : ' · οι σαρώσεις κρατούνται στη συσκευή'), sync: 'Στέλνονται ' + n + ' κινήσεις που έγιναν χωρίς σύνδεση', auth: 'Η σύνδεση έληξε · ' + n + ' κινήσεις στη συσκευή' }[mode];
+      lv.className = 'pk-live ' + mode; lv.querySelector('b').textContent = txt; lv.title = tip; lv.setAttribute('aria-label', tip);
+      var was = renderNet.mode;
+      if (was && was !== mode) {
+        if (mode === 'off' && (was === 'live' || was === 'sync')) { toast(false, '📴 Χάθηκε η σύνδεση', 'Συνεχίστε κανονικά· οι σαρώσεις κρατούνται στη συσκευή'); }
+        else if (mode === 'live' && (was === 'off' || was === 'auth')) { toast(true, '✓ Live ξανά', 'Η σύνδεση επανήλθε'); }
+      }
+      renderNet.mode = mode;
+    }
   }
   window.addEventListener('online', function () { renderNet(); flush(); });
   window.addEventListener('offline', renderNet);
@@ -530,9 +544,14 @@ window.KB = (function () {
   // Ζωντανή ενημέρωση: κινήσεις άλλων picker, κλείδωμα, παραγγελίες που έκλεισαν στο SoftOne (κάθε 8″ με πολλούς picker, αλλιώς 20″)
   var lastPoll = 0;
   setInterval(function () {
-    if (busy || sheet || document.hidden || queue.length || navigator.onLine === false || Date.now() - lastPoll < (st.multi ? 8000 : 20000)) { return; }
+    // Χωρίς σύνδεση με τον server: έλεγχος κάθε 4″ ώστε η ένδειξη να γυρίσει σε Live μόλις επανέλθει
+    if (busy || sheet || document.hidden || queue.length || navigator.onLine === false || Date.now() - lastPoll < (netDown ? 4000 : st.multi ? 8000 : 15000)) { return; }
     lastPoll = Date.now();
-    fetch('/pick/' + P.id + '/state', { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
+    var pc = window.AbortController ? new AbortController() : null, pt = pc ? setTimeout(function () { pc.abort(); }, 6000) : 0;
+    fetch('/pick/' + P.id + '/state', { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal: pc ? pc.signal : undefined }).then(function (r) {
+      clearTimeout(pt); if (netDown) { netDown = false; renderNet(); }
+      return r.ok ? r.json() : null;
+    }, function (e) { clearTimeout(pt); if (!netDown) { netDown = true; renderNet(); } throw e; }).then(function (s) {
       if (!s || !s.stops || busy || sheet || queue.length) { return; }
       base = s;
       var changed = s.sig !== st.sig || JSON.stringify(s.gone || []) !== JSON.stringify(st.gone || []) || JSON.stringify(s.lock) !== JSON.stringify(st.lock) || JSON.stringify(s.pickers) !== JSON.stringify(st.pickers);
@@ -1483,4 +1502,10 @@ document.addEventListener('input', function (e) {
         if (j.ok) { st.className = 'badge ok'; st.textContent = 'Ενημερώθηκε ' + j.at + ' · ' + b.textContent.replace('✓ ', '').trim(); }
       });
   });
+})();
+
+/* Μενού: η τρέχουσα σελίδα να φαίνεται όταν η λίστα κυλάει */
+(function () {
+  var a = document.querySelector('.side .nav a.on');
+  if (a && a.parentNode.scrollHeight > a.parentNode.clientHeight) { a.scrollIntoView({ block: 'nearest' }); }
 })();
