@@ -4035,3 +4035,61 @@ html.term:has(.content.pick) .tbar{display:none}
 html.term.term-pick .tbar{display:none}
 html.term #currentStop.flash-ok,html.term #currentStop.flash-err{animation:none}
 html.term .t-hide{display:none}
+
+/* ===== Τερματικό: Απογραφή ===== */
+html.term .content:has(.cc-scan) .kpis{display:none}
+html.term .topbar .tabs a{padding:6px 10px;font-size:13px}
+html.term .cc-scan{position:sticky;top:56px;z-index:15;padding:8px;margin:0 0 10px;box-shadow:0 4px 12px rgba(0,0,0,.06)}
+html.term .cc-scan .scan-in{min-width:0;border-width:1.5px;box-shadow:none;padding:0 10px;gap:8px}
+html.term .cc-scan .scan-in input{height:42px;font-size:15px;min-width:0}
+html.term .cc-zone .card-h{padding:8px 12px;font-size:13.5px}
+html.term .cc-row{grid-template-columns:auto minmax(0,1fr);gap:4px 10px;padding:8px 12px}
+html.term .cc-bin{min-width:52px;font-size:14px}
+html.term .cc-info b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.term .cc-info small{font-size:11.5px;gap:4px}
+html.term .cc-row:not(.on) .cc-info small+small{display:none}
+html.term .cc-row:not(.on) .cc-act{display:none}
+html.term .cc-row.on{box-shadow:inset 4px 0 0 var(--brand-2)}
+html.term .cc-act{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;margin-top:4px}
+html.term .cc-qty{gap:4px}
+html.term .cc-qty .btn{width:44px;min-height:46px;font-size:20px;justify-content:center;padding:0}
+html.term .cc-qty .input{width:64px;height:46px;font-size:20px}
+html.term .cc-act [data-cc-ok]{min-height:46px;font-size:15px;justify-content:center}
+html.term .cc-act [data-cc-skip]{min-height:46px;padding:0 10px}
+html.term .content:has(.cc-scan) .ai-two{grid-template-columns:1fr}
+html.term .cc-forms .cc-inline .f{flex:1 1 100%}
+
+/* ===== Τερματικό: Ελλείψεις ===== */
+html.term .iss{display:flex;flex-direction:column;gap:10px}
+html.term .iss>*{margin:0}
+html.term .iss-kpi{display:none}
+html.term .iss .t-sum{padding-bottom:0}
+html.term .iss .t-sum .bad-t{color:var(--bad)}
+html.term .iss-list{order:2;gap:10px}
+html.term .iss .sh-board{order:3}
+html.term .iss .iss-done{display:none}
+html.term .iss-h{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px 10px;padding:10px 12px}
+html.term .iss-h:not(:has(.iss-th)){grid-template-columns:minmax(0,1fr)}
+html.term .iss-th{width:48px;height:48px}
+html.term .iss-t b{font-size:14.5px;line-height:1.25}
+html.term .iss-nums{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:10px;background:var(--surface-2)}
+html.term .iss-nums div{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:4px 6px}
+html.term .iss-nums small{font-size:10px}
+html.term .iss-nums b{font-size:18px}
+html.term .iss-reps{padding:0 12px 8px}
+html.term .iss-reps li{font-size:12px;padding:6px 8px;gap:4px 8px}
+html.term .iss-reps small{margin-left:0;width:100%}
+html.term .iss-count{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"in btn" "diff diff" "note note";gap:6px 8px;padding:10px 12px;align-items:end}
+html.term .iss-count .iss-cin{grid-area:in;font-size:11px}
+html.term .iss-count .iss-cin .input{width:100%;height:46px;font-size:20px}
+html.term .iss-count .btn.primary{grid-area:btn;min-height:46px}
+html.term .iss-count .iss-diff{grid-area:diff;font-size:12px}
+html.term .iss-count .input[name=note]{grid-area:note;height:38px}
+html.term .iss-alt>summary{padding:8px 12px}
+html.term .iss-cnt{padding:10px 12px;gap:8px}
+html.term .iss-cnt-a .btn{min-height:40px}
+html.term .sh-board .card-h{flex-wrap:wrap;padding:8px 12px}
+html.term .sh-board .card-h small{width:100%}
+html.term .iss-nums>div{flex:none;flex-wrap:nowrap}
+html.term .iss-nums>div:nth-child(2){flex:1 1 auto;min-width:0;flex-wrap:wrap;justify-content:center}
+html.term .iss-nums>div:nth-child(2)>:not(small):not(b){flex-basis:100%;display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin:0}

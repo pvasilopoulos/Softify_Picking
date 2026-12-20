@@ -23,9 +23,10 @@ $waiting = array_sum(array_column($items, 'waiting'));
 <div class="topbar">
   <div><h1>Ελλείψεις &amp; αποκλίσεις</h1><div class="sub">Ό,τι δήλωσαν οι picker ότι λείπει στο ράφι · ελέγξτε τη θέση, διορθώστε το απόθεμα στο SoftOne και κλείστε την απόκλιση</div></div>
   <div class="grow"></div>
-  <?php if (can('settings.manage')): ?><a class="btn" href="/settings#picking"><?= icon('settings', 16) ?> Ρυθμίσεις</a><?php endif; ?>
+  <?php if (can('settings.manage')): ?><a class="btn" href="/settings#picking" title="Ρυθμίσεις"><?= icon('settings', 16) ?><span class="t-hide"> Ρυθμίσεις</span></a><?php endif; ?>
 </div>
 <div class="content iss">
+  <div class="t-only t-sum"><span class="<?= $items ? 'bad-t' : '' ?>"><b><?= count($items) ?></b> είδη προς έλεγχο</span><span><b><?= (int) $waiting ?></b> παραγγελίες περιμένουν</span><span>διόρθωση <b><?= $fix['mode'] === 'auto' ? 'αυτόματα' : 'με έγκριση' ?></b></span></div>
   <div class="iss-kpi">
     <div class="card"><small>Είδη προς έλεγχο</small><b class="num <?= $items ? 'bad-t' : '' ?>"><?= count($items) ?></b></div>
     <div class="card"><small>Παραγγελίες που περιμένουν</small><b class="num"><?= (int) $waiting ?></b></div>

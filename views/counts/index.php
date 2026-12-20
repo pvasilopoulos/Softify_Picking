@@ -21,11 +21,12 @@ if (isset($zones['—'])) {
 ?>
 <div class="topbar"><div><h1>Απογραφή</h1>
     <div class="sub">Λίγα είδη κάθε ημέρα, ανά ζώνη · η διαφορά γίνεται διόρθωση αποθέματος <?= $fix['mode'] === 'auto' ? 'αυτόματα' : 'με έγκριση' ?> στο SoftOne</div></div>
-  <?php if ($manage): ?><nav class="tabs" style="margin:0"><a class="<?= $tab === 'today' ? 'on' : '' ?>" href="/counts"><?= icon('scan', 16) ?> Σήμερα</a><a class="<?= $tab === 'history' ? 'on' : '' ?>" href="/counts?tab=history"><?= icon('activity', 16) ?> Ιστορικό &amp; ακρίβεια</a></nav><?php endif; ?>
+  <?php if ($manage): ?><nav class="tabs" style="margin:0"><a class="<?= $tab === 'today' ? 'on' : '' ?>" href="/counts"><?= icon('scan', 16) ?> Σήμερα</a><a class="<?= $tab === 'history' ? 'on' : '' ?>" href="/counts?tab=history"><?= icon('activity', 16) ?> Ιστορικό<span class="t-hide"> &amp; ακρίβεια</span></a></nav><?php endif; ?>
 </div>
 <div class="content">
 <?php if ($tab === 'today'): ?>
   <?php if ($auto): ?><div class="flash info">Δημιουργήθηκε η λίστα της ημέρας: <?= $auto ?> είδη.</div><?php endif; ?>
+  <div class="t-only t-sum"><span><b data-cc-left><?= count($tasks) ?></b> προς μέτρηση</span><span><b data-cc-done><?= $today['counted'] ?></b> μετρήθηκαν</span><?php if ($today['accuracy'] !== null): ?><span>ακρίβεια <b><?= $today['accuracy'] ?>%</b></span><?php endif; ?></div>
   <div class="kpis kpis-ic">
     <div class="kpi"><span class="kpi-ic"><?= icon('scan', 18) ?></span><div><small>Προς μέτρηση</small><b class="num" data-cc-left><?= count($tasks) ?></b><small class="al-kpi-sub"><?= count($zones) ?> ζώνες</small></div></div>
     <div class="kpi"><span class="kpi-ic"><?= icon('check', 18) ?></span><div><small>Μετρήθηκαν σήμερα</small><b class="num" data-cc-done><?= $today['counted'] ?></b><small class="al-kpi-sub"><?= $today['exact'] ?> σωστά · <?= $today['diff'] ?> με διαφορά</small></div></div>
@@ -35,7 +36,7 @@ if (isset($zones['—'])) {
   <?php if ($tasks): ?>
   <div class="card cc-scan">
     <label class="scan-in"><?= icon('scan', 22) ?><input id="ccScan" autocomplete="off" inputmode="none" placeholder="Σκανάρετε κάθε τεμάχιο (ή γράψτε SKU + Enter) — μετρά στο είδος του" autofocus><span class="pk-scan-state" data-cc-state>έτοιμο</span></label>
-    <small class="muted">Κάθε σάρωση προσθέτει 1 στο είδος. Μπορείτε και να γράψετε την ποσότητα. Τα μαζεμένα σε τελάρα (όχι ακόμη εκτελεσμένα) <b>δεν</b> τα μετράτε· προστίθενται αυτόματα.<?= $cfg['blind'] ? ' Το απόθεμα του συστήματος δεν εμφανίζεται, για αμερόληπτη μέτρηση.' : '' ?></small>
+    <small class="muted t-hide">Κάθε σάρωση προσθέτει 1 στο είδος. Μπορείτε και να γράψετε την ποσότητα. Τα μαζεμένα σε τελάρα (όχι ακόμη εκτελεσμένα) <b>δεν</b> τα μετράτε· προστίθενται αυτόματα.<?= $cfg['blind'] ? ' Το απόθεμα του συστήματος δεν εμφανίζεται, για αμερόληπτη μέτρηση.' : '' ?></small>
   </div>
   <?php foreach ($zones as $z => $list): ?>
   <section class="card cc-zone">
@@ -80,7 +81,7 @@ if (isset($zones['—'])) {
         <?php if ($tasks): ?><form method="post" action="/counts/clear" onsubmit="return confirm('Αφαίρεση όλων των ειδών που δεν μετρήθηκαν από τη λίστα;')"><?= csrf_field() ?><button class="btn ghost sm"><?= icon('trash', 14) ?> Άδειασμα λίστας</button></form><?php endif; ?>
       </div>
     </section>
-    <section class="card">
+    <section class="card t-hide">
       <div class="card-h"><?= icon('settings', 16) ?> Ρυθμίσεις απογραφής</div>
       <form method="post" action="/counts/settings" class="ai-pad cc-forms"><?= csrf_field() ?>
         <div class="cc-inline">
@@ -96,9 +97,11 @@ if (isset($zones['—'])) {
   </div>
   <?php endif; ?>
 
+  <div id="ccFlash" class="pk-flash err" hidden role="alert"></div>
   <script>
   (function () {
     'use strict';
+    var TERM = document.documentElement.classList.contains('term');
     var csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
     var scan = document.getElementById('ccScan'), state = document.querySelector('[data-cc-state]');
     function rows() { return Array.prototype.slice.call(document.querySelectorAll('.cc-row:not(.done)')); }
@@ -106,21 +109,30 @@ if (isset($zones['—'])) {
     function set(r, v) { r.querySelector('[data-cc-in]').value = Math.max(0, v); }
     function st(t, c) { if (state) { state.textContent = t; state.className = 'pk-scan-state ' + (c || ''); } }
     function beep(ok) { try { var a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value = ok ? 880 : 220; g.gain.value = .07; o.start(); o.stop(a.currentTime + (ok ? .08 : .3)); } catch (e) {} }
-    function focus(r) { document.querySelectorAll('.cc-row.on').forEach(function (x) { x.classList.remove('on'); }); r.classList.add('on'); r.scrollIntoView({ block: 'nearest' }); }
+    function focus(r, quiet) { document.querySelectorAll('.cc-row.on').forEach(function (x) { x.classList.remove('on'); }); r.classList.add('on'); if (!quiet) { r.scrollIntoView({ block: TERM ? 'center' : 'nearest' }); } }
+    function next(r) { var all = rows(); return all.filter(function (x) { return r.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING; })[0] || all[0]; }
+    function flash(big, small) {
+      var el = document.getElementById('ccFlash'); if (!TERM || !el) { return; }
+      el.innerHTML = '<span class="pf-ic">✕</span><small>Δεν είναι στη λίστα</small><b></b><span class="pf-sub"></span>';
+      el.querySelector('b').textContent = big; el.querySelector('.pf-sub').textContent = small || '';
+      el.hidden = false; clearTimeout(flash.t); flash.t = setTimeout(function () { el.hidden = true; }, 1700);
+    }
+    var fl = document.getElementById('ccFlash'); if (fl) { fl.addEventListener('click', function () { fl.hidden = true; if (scan) { scan.focus(); } }); }
+    function bump(sel, d) { document.querySelectorAll(sel).forEach(function (n) { n.textContent = Math.max(0, (parseInt(n.textContent, 10) || 0) + d); }); }
     function post(url, data) {
       var b = new URLSearchParams(data || {}); b.append('_csrf', csrf);
       return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch' }, body: b }).then(function (r) { return r.json(); });
     }
     function done(r, ok, msg, cls) {
       var res = r.querySelector('[data-cc-res]'); res.hidden = false; res.className = 'cc-res ' + (cls || ''); res.textContent = msg;
-      if (ok) { r.classList.add('done'); var n = document.querySelector('[data-cc-left]'); if (n) { n.textContent = Math.max(0, parseInt(n.textContent, 10) - 1); } }
+      if (ok) { r.classList.remove('on'); r.classList.add('done'); bump('[data-cc-left]', -1); var nx = next(r); if (nx) { focus(nx, !TERM); } }
     }
     if (scan) {
       scan.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter') { return; }
         e.preventDefault(); var c = scan.value.trim(); scan.value = ''; if (!c) { return; }
         var r = rows().filter(function (x) { return x.dataset.codes.split('|').indexOf(c) >= 0; })[0];
-        if (!r) { beep(false); st('✕ ' + c + ' δεν είναι στη λίστα', 'err'); return; }
+        if (!r) { beep(false); st('✕ ' + c + ' δεν είναι στη λίστα', 'err'); flash(c, 'Σαρώστε είδος της λίστας ή γράψτε την ποσότητα με το χέρι.'); return; }
         set(r, val(r) + 1); focus(r); beep(true); st('✓ ' + val(r) + ' τεμ.', 'ok');
       });
     }
@@ -134,7 +146,7 @@ if (isset($zones['—'])) {
         var b = e.target.closest('[data-cc-ok]'); b.disabled = true;
         post('/counts/' + r.dataset.cc, { shelf: raw === '' ? '0' : raw }).then(function (x) {
           b.disabled = false;
-          if (x.ok) { done(r, true, x.message, x.status === 'done' ? 'ok' : 'warn'); beep(x.status === 'done'); var d = document.querySelector('[data-cc-done]'); if (d) { d.textContent = parseInt(d.textContent, 10) + 1; } }
+          if (x.ok) { done(r, true, x.message, x.status === 'done' ? 'ok' : 'warn'); beep(x.status === 'done'); bump('[data-cc-done]', 1); }
           else { done(r, false, x.message, 'err'); beep(false); }
           if (scan) { scan.focus(); }
         }).catch(function () { b.disabled = false; done(r, false, 'Χωρίς σύνδεση — δοκιμάστε ξανά.', 'err'); });
@@ -145,6 +157,8 @@ if (isset($zones['—'])) {
     });
     // Το πεδίο σάρωσης κρατά το focus, εκτός αν ο χρήστης γράφει σε ποσότητα
     document.addEventListener('keydown', function (e) { if (scan && document.activeElement === document.body && e.key.length === 1) { scan.focus(); } });
+    // Τερματικό: το πρώτο είδος ανοιχτό από την αρχή
+    if (TERM && !document.querySelector('.cc-row.on') && rows()[0]) { focus(rows()[0], true); }
   })();
   </script>
 
