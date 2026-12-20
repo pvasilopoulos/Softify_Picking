@@ -940,6 +940,28 @@ try {
         && abs($AIc::cost('claude-opus-5-5', ['in' => 1e6, 'out' => 1e6, 'cache_read' => 0, 'cache_write' => 0]) - 24.0) < 1e-9 && $AIc::keyHint() === '••••0000'
         && (int) $d->value("SELECT COUNT(*) FROM ai_log WHERE tenant_id = {T} AND feature = 'assistant'") === 2,
         json_encode([$piiOk, $asstOk, $flOk, $prOk, $refErr, $budgetBlock, $featBlock, $ans['answer'] ?? null], JSON_UNESCAPED_UNICODE));
+    // Πραγματικό SDK (αν υπάρχει vendor) με ψεύτικο HTTP: σωστό σώμα αιτήματος, thinking blocks πίσω αυτούσια, tool_result
+    if (\App\Services\Ai\SdkTransport::available()) {
+        $hist = [];
+        $msg = static fn(array $content, string $stop) => new \GuzzleHttp\Psr7\Response(200, ['content-type' => 'application/json'], json_encode(['id' => 'm', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-opus-5-5', 'stop_reason' => $stop, 'stop_sequence' => null, 'content' => $content, 'usage' => ['input_tokens' => 10, 'output_tokens' => 2, 'cache_read_input_tokens' => 4]]));
+        $hs = \GuzzleHttp\HandlerStack::create(new \GuzzleHttp\Handler\MockHandler([
+            $msg([['type' => 'thinking', 'thinking' => '', 'signature' => 'sg'], ['type' => 'tool_use', 'id' => 't1', 'name' => 'today_kpis', 'input' => new \stdClass()]], 'tool_use'),
+            $msg([['type' => 'text', 'text' => 'ok', 'citations' => null]], 'end_turn'),
+        ]));
+        $hs->push(\GuzzleHttp\Middleware::history($hist));
+        $sdk = new \App\Services\Ai\SdkTransport('sk-test', new \GuzzleHttp\Client(['handler' => $hs]));
+        $rq = ['model' => 'claude-opus-5-5', 'system' => 's', 'effort' => 'low', 'messages' => [['role' => 'user', 'content' => 'q']], 'tools' => [['name' => 'today_kpis', 'description' => 'd', 'input_schema' => ['type' => 'object', 'properties' => new \stdClass()]]]];
+        $s1 = $sdk->send($rq);
+        $rq['messages'][] = ['role' => 'assistant', 'content' => $s1['raw']];
+        $rq['messages'][] = ['role' => 'user', 'content' => [['type' => 'tool_result', 'toolUseID' => 't1', 'content' => '{}']]];
+        $s2 = $sdk->send($rq);
+        $b1 = json_decode((string) $hist[0]['request']->getBody(), true);
+        $b2 = (string) $hist[1]['request']->getBody();
+        check('AI: Anthropic SDK — σώμα αιτήματος (cache, effort, fallbacks), thinking με υπογραφή πίσω αυτούσιο, tool_result',
+            $s1['stop'] === 'tool_use' && $s1['content'][0]['name'] === 'today_kpis' && $s1['usage']['cache_read'] === 4 && $s2['content'][0]['text'] === 'ok'
+            && $b1['system'][0]['cache_control']['type'] === 'ephemeral' && $b1['output_config']['effort'] === 'low' && $b1['fallbacks'] === 'default'
+            && $b1['tools'][0]['input_schema']['type'] === 'object' && str_contains($b2, '"signature":"sg"') && str_contains($b2, '"tool_use_id":"t1"'), $b2);
+    }
     $AIc::fake(null);
     $AIc::saveKey('');
     \App\Core\Settings::set('ai.config', null);

@@ -9,7 +9,8 @@ namespace App\Services\Ai;
  */
 final class SdkTransport implements Transport
 {
-    public function __construct(private string $key)
+    /** @param ?object $http PSR-18 client (μόνο για tests· κανονικά ο Guzzle που βρίσκει το SDK) */
+    public function __construct(private string $key, private ?object $http = null)
     {
     }
 
@@ -28,7 +29,7 @@ final class SdkTransport implements Transport
         }
         $client = new \Anthropic\Client(
             apiKey: $this->key,
-            requestOptions: ['transporter' => new \GuzzleHttp\Client(['timeout' => 120.0]), 'maxRetries' => 2],
+            requestOptions: $this->http ? ['transporter' => $this->http, 'maxRetries' => 0] : ['timeout' => 120.0, 'maxRetries' => 2],
         );
         $out = ['effort' => $req['effort'] ?? 'medium'];
         if (!empty($req['schema'])) {
@@ -41,9 +42,12 @@ final class SdkTransport implements Transport
             'system' => [['type' => 'text', 'text' => (string) $req['system'], 'cacheControl' => ['type' => 'ephemeral']]],
             'messages' => $req['messages'],
             'outputConfig' => $out,
-            'betas' => ['server-side-fallback-2026-07-01'],
-            'fallbacks' => 'default',
         ];
+        // Server-side fallback μόνο όπου υποστηρίζεται (όχι στο Haiku)
+        if (!str_starts_with((string) $req['model'], 'claude-haiku')) {
+            $args['betas'] = ['server-side-fallback-2026-07-01'];
+            $args['fallbacks'] = 'default';
+        }
         if (!empty($req['tools'])) {
             $args['tools'] = array_map(static fn($t) => ['name' => $t['name'], 'description' => $t['description'], 'inputSchema' => $t['input_schema']], $req['tools']);
         }

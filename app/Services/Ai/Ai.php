@@ -157,6 +157,23 @@ final class Ai
      * @param array{system:string, messages:list<array>, tools?:list<array>, schema?:array, effort?:string, max_tokens?:int} $req
      * @return array{content:list<array>, raw:mixed, stop:string, text:string, json:?array, model:string, cost:float}
      */
+    /** Κατανοητό μήνυμα για τα συνηθισμένα σφάλματα του API. */
+    public static function why(\Throwable $e): string
+    {
+        $cls = (new \ReflectionClass($e))->getShortName();
+        $msg = $e->getMessage();
+        return match (true) {
+            $cls === 'AuthenticationException' => 'Το κλειδί API δεν είναι έγκυρο (Ρυθμίσεις → AI).',
+            $cls === 'PermissionDeniedException' => 'Το κλειδί API δεν έχει πρόσβαση σε αυτό το μοντέλο.',
+            $cls === 'PaymentRequiredException' || stripos($msg, 'credit balance') !== false => 'Δεν υπάρχει υπόλοιπο στον λογαριασμό Anthropic (Claude Console → Billing).',
+            $cls === 'RateLimitException' => 'Πολλές κλήσεις στο AI αυτή τη στιγμή· δοκιμάστε σε λίγο.',
+            $cls === 'OverloadedException' || $cls === 'ServiceUnavailableException' || $cls === 'InternalServerException' => 'Η υπηρεσία AI είναι προσωρινά απασχολημένη· δοκιμάστε σε λίγο.',
+            $cls === 'APITimeoutException' || $cls === 'RequestTimeoutException' || $cls === 'GatewayTimeoutException' => 'Το AI άργησε να απαντήσει· δοκιμάστε ξανά.',
+            $cls === 'APIConnectionException' => 'Δεν υπάρχει σύνδεση με την υπηρεσία AI (δίκτυο / firewall του server).',
+            default => 'Η κλήση στο AI απέτυχε: ' . mb_substr($msg, 0, 200),
+        };
+    }
+
     public static function call(string $feature, array $req, ?string $ref = null): array
     {
         if (($why = self::blocker($feature)) !== null) {
@@ -172,7 +189,7 @@ final class Ai
             $r = self::transport()->send($req);
         } catch (\Throwable $e) {
             self::log($feature, $model, ['in' => 0, 'out' => 0, 'cache_read' => 0, 'cache_write' => 0], false, $e->getMessage(), $ref);
-            throw new AiException('Η κλήση στο AI απέτυχε: ' . mb_substr($e->getMessage(), 0, 200));
+            throw new AiException(self::why($e));
         }
         $u = $r['usage'] + ['in' => 0, 'out' => 0, 'cache_read' => 0, 'cache_write' => 0];
         $used = (string) ($r['model'] ?? $model);
