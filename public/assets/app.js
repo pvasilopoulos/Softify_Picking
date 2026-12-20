@@ -388,12 +388,30 @@ window.KB = (function () {
     if (e.target.closest('[data-net-login]')) { window.location.reload(); }
   });
   // Η σελίδα και τα αρχεία της αποθηκεύονται στη συσκευή αμέσως (όχι μόνο στο επόμενο άνοιγμα), ώστε ανανέωση χωρίς δίκτυο να μη χάνει τη σελίδα
-  if ('caches' in window && navigator.onLine !== false && location.protocol !== 'file:') {
+  // Ένδειξη «Διαθέσιμο offline»: ✓ όταν η σελίδα είναι αποθηκευμένη σε αυτή τη συσκευή
+  function offState(mode, tip) {
+    var b = document.querySelector('[data-offline]'); if (!b) { return; }
+    var txt = { ok: 'Διαθέσιμο offline', saving: 'Αποθήκευση…', no: 'Όχι offline' }[mode];
+    b.hidden = false; b.className = 'pk-off ' + mode; b.querySelector('b').textContent = txt; b.title = tip; b.setAttribute('aria-label', tip);
+  }
+  var canCache = 'caches' in window && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost');
+  if (!canCache) {
+    offState('no', location.protocol !== 'https:' ? 'Δεν αποθηκεύεται για χρήση χωρίς δίκτυο: η εφαρμογή πρέπει να ανοίγει με https://' : 'Ο browser αυτής της συσκευής δεν υποστηρίζει χρήση χωρίς δίκτυο');
+  } else {
+    var okTip = 'Διαθέσιμο offline: αυτό το picking είναι αποθηκευμένο στη συσκευή· αν πέσει το WiFi, ανοίγει και συνεχίζετε κανονικά';
     var own = [].slice.call(document.querySelectorAll('link[rel=stylesheet][href^="/"], script[src^="/"]')).map(function (n) { return n.getAttribute('href') || n.getAttribute('src'); });
     caches.open('mys-pick-v2').then(function (c) {
-      return fetch(location.pathname, { credentials: 'same-origin' }).then(function (res) { if (res.ok && !res.redirected) { return c.put(location.pathname, res); } })
-        .then(function () { return c.addAll(own); });
-    }).catch(function () {});
+      return c.match(location.pathname).then(function (had) {
+        if (navigator.onLine === false) { if (had) { offState('ok', okTip); } else { offState('no', 'Η σελίδα δεν έχει αποθηκευτεί ακόμη· ανοίξτε την μία φορά με σύνδεση'); } return; }
+        offState(had ? 'ok' : 'saving', had ? okTip : 'Αποθήκευση στη συσκευή για χρήση χωρίς δίκτυο…');
+        return fetch(location.pathname, { credentials: 'same-origin' }).then(function (res) {
+          if (!res.ok || res.redirected) { throw new Error('http'); }
+          return c.put(location.pathname, res);
+        }).then(function () { return c.addAll(own); }).then(function () { offState('ok', okTip); }, function () {
+          if (!had) { offState('no', 'Δεν αποθηκεύτηκε για χρήση χωρίς δίκτυο· θα ξαναδοκιμάσει στο επόμενο άνοιγμα'); }
+        });
+      });
+    }).catch(function () { offState('no', 'Ο browser δεν επέτρεψε αποθήκευση (π.χ. ιδιωτική περιήγηση ή γεμάτος χώρος)'); });
   }
   function toast(ok, bigTxt, small, tote) {
     var t = $('#toast'); t.hidden = false; t.className = 'pick-toast ' + (ok ? 'ok' : 'err');

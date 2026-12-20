@@ -3878,3 +3878,11 @@ button.nav-l .ic{margin-left:auto;transform:rotate(90deg);transition:transform .
 .nav-g.closed .nav-gi{grid-template-rows:0fr}
 @media (prefers-reduced-motion:reduce){.nav-gi,button.nav-l .ic{transition:none}}
 .side-foot{flex:none}
+
+/* Ένδειξη «Διαθέσιμο offline» στο picking */
+.pk-off{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;cursor:help;border:1px solid var(--line);background:var(--surface-2);color:var(--muted)}
+.pk-off[hidden]{display:none}
+.pk-off.ok{background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.pk-off.no{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%,transparent)}
+.pick-big .pk-off{height:38px;font-size:14px}
+@media (max-width:640px){.pk-off b{display:none}.pk-off{padding:0 8px}}

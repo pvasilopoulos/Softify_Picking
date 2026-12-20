@@ -5,6 +5,7 @@
   <div class="grow"></div>
   <div class="pk-tools">
     <span class="pk-live" data-live role="status" aria-live="polite" title="Συνδεδεμένο: οι σαρώσεις καταχωρούνται αμέσως"><i></i><b>Live</b></span>
+    <span class="pk-off" data-offline hidden><span aria-hidden="true">💾</span><b></b></span>
     <button type="button" class="btn ghost sm" data-sound title="Ήχοι σάρωσης">🔊</button>
     <button type="button" class="btn ghost sm" data-big title="Μεγάλα γράμματα (κινητό / τερματικό)">A⁺</button>
     <button type="button" class="btn ghost sm" data-fullscreen title="Πλήρης οθόνη">⛶</button>
