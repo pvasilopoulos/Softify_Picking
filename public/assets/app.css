@@ -3948,42 +3948,76 @@ html.term .batch-row.more-open .batch-actions>:not(.bl-more){display:flex;positi
 html.term .batch-row.more-open .batch-actions{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:var(--sh-lg);z-index:5}
 html.term .batch-row.more-open .batch-actions .btn{justify-content:center;min-width:46px}
 
-/* Οθόνη συλλογής: μία στάση τη φορά */
-html.term .content.pick{display:flex;flex-direction:column;gap:10px;padding-top:6px}
+/* Οθόνη συλλογής: όλη η στάση σε μία οθόνη κινητού, κουμπιά πάντα ορατά κάτω */
+html.term .content.pick{display:flex;flex-direction:column;gap:8px;padding:6px 10px 128px}
 html.term .content.pick .pk-head,html.term .content.pick .pick-grid,html.term .content.pick .pk-main{display:contents}
-html.term .pk-ring,html.term .pk-stats,html.term .pk-upnext,html.term #finishForm{display:none!important}
+html.term .pk-ring,html.term .pk-stats,html.term #finishForm{display:none!important}
 html.term .pk-tline{order:1}
 html.term .pk-gone,html.term .pk-lock,html.term .pk-net{order:2}
+html.term .pk-scan{order:3;min-width:0;border-width:1.5px;box-shadow:none;padding:0 10px;gap:8px}
+html.term .pk-scan input{height:42px;font-size:15px}
+html.term .pk-scan .ic{width:18px;height:18px}
 html.term #currentStop{order:4;margin:0}
-html.term .pk-scan{order:3;min-width:0}
-html.term .pk-tline .pk-tbar{display:block;height:7px;border-radius:7px;background:var(--line-2);overflow:hidden}
-html.term .pk-tline .pk-tbar i{display:block;height:100%;background:var(--brand-2);border-radius:7px;transition:width .3s}
-html.term .pk-tline div{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:4px}
-html.term .pk-tools [data-big],html.term .pk-tools [data-fullscreen],html.term .pk-tools a{display:none}
+html.term .pk-upnext{order:5;margin:0}
+html.term .pk-tline .pk-tbar{display:block;height:5px;border-radius:5px;background:var(--line-2);overflow:hidden}
+html.term .pk-tline .pk-tbar i{display:block;height:100%;background:var(--brand-2);border-radius:5px;transition:width .3s}
+html.term .pk-tline div{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:3px}
+/* Επάνω μπάρα σε μία γραμμή */
+html.term.term-pick .topbar{flex-wrap:nowrap;padding:8px 10px;gap:6px}
+html.term.term-pick .topbar>div:first-of-type{min-width:0;flex:1 1 auto}
+html.term.term-pick .topbar h1{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.term.term-pick .topbar>.grow{display:none}
+html.term .pk-tools{display:flex;flex-wrap:nowrap;gap:4px;flex:none}
+html.term .pk-tools [data-big],html.term .pk-tools [data-fullscreen],html.term .pk-tools a,html.term .pk-tools [data-kbd],html.term .pk-off b{display:none}
+html.term .pk-tools .btn{min-height:34px;height:34px;padding:0 9px}
+html.term .pk-live{height:28px;padding:0 9px;font-size:12px}
+html.term .pk-off{height:28px;padding:0 7px}
+/* Στάση: θέση + ποσότητα σε μία γραμμή, εικόνα και είδος από κάτω */
 html.term #currentStop .pk-stop-h{display:none}
-html.term .stop-top{flex-direction:column;align-items:center;text-align:center;gap:8px;padding:14px 14px 10px}
-html.term .stop-bin{width:100%;min-width:0;padding:10px}
-html.term .stop-bin b{font-size:44px;line-height:1.05}
-html.term .stop-img{width:96px;height:96px}
-html.term .stop-info h2{font-size:18px}
-html.term .stop-ids .sku-pill.alt{display:none}
-html.term .stop-qty{display:flex;align-items:baseline;gap:6px;justify-content:center;padding:4px 16px;border-radius:999px;background:var(--brand-soft)}
-html.term .stop-qty b{display:inline;font-size:26px}
+html.term .stop-top{display:grid;grid-template-columns:64px minmax(0,1fr) auto;grid-template-areas:"bin bin qty" "img info info";gap:10px 12px;align-items:center;padding:10px;text-align:left}
+html.term .stop-bin{grid-area:bin;min-width:0;padding:6px 12px;border-radius:12px;text-align:left;display:flex;align-items:baseline;gap:10px}
+html.term .stop-bin small{font-size:10px}
+html.term .stop-bin b{font-size:34px;line-height:1.05}
+html.term .stop-qty{grid-area:qty;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:64px;height:100%;padding:4px 10px;border-radius:12px;background:var(--brand-soft)}
+html.term .stop-qty b{font-size:30px}
+html.term .stop-qty small{font-size:11px;line-height:1.1}
 html.term .stop-qty em{display:none}
-html.term .pk-put{padding:0 14px 10px;text-align:center}
-html.term .pk-put .totes{justify-content:center}
-html.term .pk-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;padding:0 14px 14px}
-html.term .pk-actions .grow{display:none}
-html.term .pk-actions .btn{min-height:52px;justify-content:center;font-size:15px}
-html.term .pk-actions .kbd,html.term .pk-actions [data-kbd]{display:none}
+html.term .stop-img{grid-area:img;width:64px;height:64px;border-radius:10px}
+html.term .stop-info{grid-area:info;min-width:0}
+html.term .stop-top:not(:has(.stop-img)) .stop-info{grid-column:1/-1}
+html.term .stop-info h2{font-size:16px;line-height:1.25;margin:0}
+html.term .stop-info .t2{font-size:13px}
+html.term .stop-ids{margin-top:4px;gap:4px}
+html.term .stop-ids .sku-pill{padding:2px 8px}
+html.term .stop-ids .sku-pill b{font-size:13px}
+html.term .stop-ids .sku-pill.alt{display:none}
+html.term .stop-info .stores,html.term .stop-info [class*=store]{font-size:12px;margin-top:4px}
+/* Τελάρα της στάσης: μικρά, σε μία γραμμή */
+html.term .pk-put{display:flex;align-items:center;gap:10px;margin:0;padding:8px 10px;border:0;border-top:1px solid var(--line-2);border-radius:0;background:none;text-align:left}
+html.term .pk-put>small{flex:none;font-size:10px;max-width:64px;line-height:1.2;margin:0}
+html.term .pk-put .totes{flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:0;scrollbar-width:none}
+html.term .pk-put .totes::-webkit-scrollbar{display:none}
+html.term .tote-chip{flex-direction:row;gap:6px;min-width:0;padding:5px 10px;border-width:2px;border-radius:10px;align-items:baseline}
+html.term .tote-chip b{font-size:20px}
+html.term .tote-chip small{display:none}
+html.term .tote-chip.next{border-style:solid;border-color:var(--brand-2);background:var(--brand-soft)}
+/* Κουμπιά στάσης σταθερά κάτω, πάνω από το πάνελ */
+html.term .pk-actions{position:fixed;left:0;right:0;bottom:calc(46px + env(safe-area-inset-bottom));z-index:44;display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:0;padding:8px 10px;border:0;border-top:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:0 -4px 14px rgba(0,0,0,.06)}
+html.term .pk-actions .grow,html.term .pk-actions .kbd,html.term .pk-actions [data-kbd]{display:none}
+html.term .pk-actions .btn{min-height:48px;padding:0 6px;justify-content:center;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Επόμενες στάσεις: μόνο οι 2 πρώτες, σε μία γραμμή η καθεμία */
+html.term .pk-upnext .card-h{padding:8px 10px;font-size:12.5px}
+html.term .pk-upnext .un-row:nth-child(n+3){display:none}
+html.term .pk-upnext .un-row{padding:6px 10px;gap:8px}
+html.term .pk-upnext .rthumb{width:32px;height:32px}
+html.term .pk-upnext .rinfo small{display:none}
 /* Τελάρα · Διαδρομή · Σαρώσεις σε πάνελ από κάτω */
 html.term .pick-side{order:5;position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--surface);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.12);padding-bottom:env(safe-area-inset-bottom)}
 html.term .pick-side>.card{display:none;margin:0;border:0;box-shadow:none;max-height:68vh;overflow:auto}
 html.term .pick-side.sheet-open>.card{display:block}
-html.term .pk-sheet-h{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:48px;border:0;background:none;font:inherit;font-size:13.5px;font-weight:600;color:var(--text-2);cursor:pointer}
+html.term .pk-sheet-h{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;border:0;background:none;font:inherit;font-size:13.5px;font-weight:600;color:var(--text-2);cursor:pointer}
 html.term .pk-sheet-h .ic{transform:rotate(-90deg);transition:transform .2s}
 html.term .pick-side.sheet-open .pk-sheet-h .ic{transform:rotate(90deg)}
-html.term .content.pick{padding-bottom:64px}
 html.term:has(.content.pick) .tbar{display:none}
 /* Μετά τη σάρωση: όλη η οθόνη πράσινη με το τελάρο ή κόκκινη */
 .pk-flash{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff;cursor:pointer;animation:pkFlashIn .12s ease-out}
@@ -3997,3 +4031,5 @@ html.term:has(.content.pick) .tbar{display:none}
 .pk-flash .pf-sub{font-size:15px;max-width:90%;opacity:.95}
 @keyframes pkFlashIn{from{opacity:.4;transform:scale(.98)}to{opacity:1;transform:none}}
 html.term.term-pick .tbar{display:none}
+html.term #currentStop.flash-ok,html.term #currentStop.flash-err{animation:none}
+html.term .t-hide{display:none}

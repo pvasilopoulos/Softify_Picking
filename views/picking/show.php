@@ -1,7 +1,7 @@
 <?php $b = $s['batch']; ?>
 <div class="topbar">
   <a class="btn ghost sm" href="/pick" aria-label="Πίσω">←</a>
-  <div><h1>Picking <?= e($b['code']) ?></h1><div class="sub"><?= e($b['user_name'] ?: '—') ?> · <?= e(dt($b['created_at'])) ?> · σκανάρετε το είδος, η οθόνη λέει σε ποιο τελάρο μπαίνει <span class="pk-who" data-pickers hidden></span></div></div>
+  <div><h1><span class="t-hide">Picking </span><?= e($b['code']) ?></h1><div class="sub"><?= e($b['user_name'] ?: '—') ?> · <?= e(dt($b['created_at'])) ?> · σκανάρετε το είδος, η οθόνη λέει σε ποιο τελάρο μπαίνει <span class="pk-who" data-pickers hidden></span></div></div>
   <div class="grow"></div>
   <div class="pk-tools">
     <span class="pk-live" data-live role="status" aria-live="polite" title="Συνδεδεμένο: οι σαρώσεις καταχωρούνται αμέσως"><i></i><b>Live</b></span>

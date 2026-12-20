@@ -223,6 +223,7 @@ window.KB = (function () {
 (function () {
   'use strict';
   if (!window.PICK) { return; }
+  var TERM = document.documentElement.classList.contains('term');
   var P = window.PICK, st = P.state, sel = null, busy = false, hist = [], t0 = Date.now();
   var LS = function (k, d) { try { var v = localStorage.getItem('mys.pick.' + k); return v === null ? d : v; } catch (e) { return d; } };
   var LSset = function (k, v) { try { localStorage.setItem('mys.pick.' + k, v); } catch (e) {} };
@@ -544,9 +545,9 @@ window.KB = (function () {
           return '<div class="tote-chip' + (full ? ' full' : '') + (first ? ' next' : '') + '">' + (one() ? '' : '<b>T' + t.tote + '</b>') + '<span class="num">' + q(t.picked) + '/' + q(t.qty) + '</span><small>' + esc(t.fincode) + '</small></div>';
         }).join('') + '</div></div>' +
         '<div class="exec-actions pk-actions">' +
-          (P.manual ? '<button class="btn" data-manual>+1 χωρίς scan ' + kb('pick_manual') + '</button>' + (need > 1 ? '<button class="btn" data-all title="Όλα τα τεμάχια στα τελάρα τους, χωρίς scan">Όλα (' + q(need) + ')</button>' : '') : '') +
+          (P.manual ? '<button class="btn" data-manual title="+1 χωρίς scan">' + (TERM ? '+1' : '+1 χωρίς scan ' + kb('pick_manual')) + '</button>' + (need > 1 ? '<button class="btn" data-all title="Όλα τα τεμάχια στα τελάρα τους, χωρίς scan">Όλα (' + q(need) + ')</button>' : '') : '') +
           '<button class="btn danger" data-short title="Δεν υπάρχει (ή δεν φτάνει) στο ράφι">' + (s.picked > 0 ? 'Λείπουν ' + q(need) : 'Λείπει') + ' ' + kb('pick_short') + '</button><div class="grow"></div>' +
-          '<button class="btn" data-skip>Παράλειψη → ' + kb('pick_skip') + '</button></div>';
+          '<button class="btn" data-skip>' + (TERM ? 'Παράλειψη' : 'Παράλειψη → ' + kb('pick_skip')) + '</button></div>';
       var up = upcoming(c, 4);
       $('#upNext').innerHTML = up.length ? up.map(function (j, k) {
         var n = st.stops[j];
