@@ -95,6 +95,7 @@ $nWarn = count(array_filter($chk, static fn($c) => $c[0] === 'warn'));
       <?= $meter('Τερματικά', 'monitor', (int) $usage['terminals'], (int) $L['terminals'], 'καταχωρημένες συσκευές', can('sessions.manage') ? '/sessions#ss-terms' : '') ?>
       <?= $meter('Ενεργοί λογαριασμοί', 'user', (int) $named, (int) $L['named'], $L['named'] ? 'λογαριασμοί χρηστών' : 'χωρίς όριο λογαριασμών', can('users.manage') ? '/users' : '') ?>
     </div>
+    <?php if (\App\Core\Modules::all()): ?><div class="mod-lic"><?= icon("columns", 16) ?><span>Modules: <b><?= e(\App\Core\LicenseIssuer::modulesText($L["modules"] ?? null)) ?></b><?= can("settings.manage") ? " · <a href=\"/settings?pane=modules#modules\">ενεργοποίηση στις Ρυθμίσεις</a>" : "" ?></span></div><?php endif; ?>
     <details class="lic-key" <?= $L['licensed'] ? '' : 'open' ?>>
       <summary><?= icon('key', 16) ?><span><?= $L['licensed'] ? 'Αλλαγή κλειδιού άδειας' : 'Εγκατάσταση κλειδιού άδειας' ?></span><?= icon('chevron', 16) ?></summary>
       <form method="post" action="/license" class="lic-key-form">

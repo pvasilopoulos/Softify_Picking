@@ -186,6 +186,7 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
                   <label class="f"><span>Λήξη (κενό = χωρίς)</span><input class="input" type="date" name="expires" value="<?= e((string) ($L['expires'] && strtotime((string) $L['expires']) > time() ? date('Y-m-d', strtotime($L['expires'] . ' +1 year')) : date('Y-m-d', strtotime('+1 year')))) ?>" data-tn-exp>
                     <small class="lic-pre"><?php foreach (['' => 'χωρίς', '+1 month' => '1 μήνας', '+1 year' => '1 έτος', '+2 years' => '2 έτη'] as $k => $l): ?><button type="button" data-v="<?= $k === '' ? '' : date('Y-m-d', strtotime($k)) ?>"><?= $l ?></button><?php endforeach; ?></small></label>
                 </div>
+                <?= partial('security/_lic_modules', ['cur' => $L['licensed'] ? ($L['modules'] ?? null) : null]) ?>
                 <label class="f"><span>Σημείωση</span><input class="input" name="note" maxlength="150" placeholder="π.χ. τιμολόγιο 123"></label>
                 <div class="muted sm-t">Δεσμεύεται στο Install ID της εταιρείας και εγκαθίσταται αμέσως.</div>
                 <div class="save-row"><button class="btn primary"><?= icon('key', 15) ?> Έκδοση &amp; εγκατάσταση</button></div>

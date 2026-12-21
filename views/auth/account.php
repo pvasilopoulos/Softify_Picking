@@ -56,7 +56,7 @@ $score = count(array_filter($checks, static fn($c) => $c['ok']));
 // Δικαιώματα ανά module
 $all = in_array('*', $perms, true);
 $mods = [];
-foreach (Perms::MODULES as $mk => [$ml, $mp]) {
+foreach (Perms::catalog() as $mk => [$ml, $mp]) {
     $has = $all ? array_keys($mp) : array_values(array_intersect(array_keys($mp), $perms));
     $mods[] = ['k' => $mk, 'label' => $ml, 'has' => $has, 'perms' => $mp];
 }

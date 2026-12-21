@@ -64,7 +64,7 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
 
     <?php if (!empty($I['issued'])): $d = $I['issued']['data']; ?>
       <div class="issued">
-        <div><b>✓ Νέα άδεια: <?= e($d['customer']) ?></b> · <?= (int) $d['users'] ?> χρήστες · <?= (int) $d['terminals'] ?> τερματικά · <?= $d['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($d['expires']))) : 'χωρίς λήξη' ?> · <?= $d['install'] ? 'Install ID <span class="mono">' . e($d['install']) . '</span>' : 'οποιαδήποτε εγκατάσταση' ?></div>
+        <div><b>✓ Νέα άδεια: <?= e($d['customer']) ?></b> · <?= (int) $d['users'] ?> χρήστες · <?= (int) $d['terminals'] ?> τερματικά · <?= $d['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($d['expires']))) : 'χωρίς λήξη' ?> · <?= $d['install'] ? 'Install ID <span class="mono">' . e($d['install']) . '</span>' : 'οποιαδήποτε εγκατάσταση' ?> · <?= e(\App\Core\LicenseIssuer::modulesText($d['modules'] ?? null)) ?></div>
         <textarea class="input mono key-out" id="issuedKey" rows="3" readonly><?= e($I['issued']['key']) ?></textarea>
         <button type="button" class="btn sm" data-copy="#issuedKey"><?= icon('check', 14) ?> Αντιγραφή κλειδιού</button>
       </div>
@@ -81,6 +81,7 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
           <small class="exp-presets"><button type="button" class="chip" data-exp="">Χωρίς</button><button type="button" class="chip" data-exp="1m">1 μήνας</button><button type="button" class="chip" data-exp="1y">1 έτος</button><button type="button" class="chip" data-exp="2y">2 έτη</button></small></label>
         <label class="f wide"><span>Install ID πελάτη (κενό = οποιαδήποτε εγκατάσταση)</span><input class="input mono" name="install" placeholder="XXXX-XXXX-XXXX-XXXX" pattern="[0-9A-Fa-f]{4}(-?[0-9A-Fa-f]{4}){3}" value="<?= $v('install') ?>">
           <small><button type="button" class="chip" data-install="<?= e($installId) ?>">Αυτή η εγκατάσταση (<?= e($installId) ?>)</button></small></label>
+        <?= partial('security/_lic_modules', ['cur' => null]) ?>
         <label class="f wide"><span>Σημείωση (μόνο για εσάς)</span><input class="input" name="note" maxlength="200" placeholder="π.χ. τιμολόγιο 123, ανανέωση" value="<?= $v('note') ?>"></label>
         <?php if (can('license.manage')): ?><label class="f toggle wide"><input type="checkbox" name="install_here" value="1"><span><b>Εγκατάσταση και σε αυτή την εφαρμογή</b><small>Μόνο αν το Install ID είναι κενό ή αυτής της εγκατάστασης.</small></span></label><?php endif; ?>
       </div>
@@ -96,7 +97,7 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
     <?php if (!empty($I['verify'])): $r = $I['verify']['result']; $vd = (array) ($r['data'] ?? []); ?>
       <div class="verify-res <?= !empty($r['valid']) ? 'ok' : 'bad' ?>">
         <b><?= !empty($r['valid']) ? '✓ Έγκυρη υπογραφή' : '✕ Μη έγκυρο' ?></b><?= !empty($r['error']) ? ' — ' . e((string) $r['error']) : '' ?>
-        <?php if ($vd): ?><div class="muted"><?= e((string) ($vd['customer'] ?? '—')) ?> · <?= (int) ($vd['users'] ?? 0) ?> χρήστες · <?= (int) ($vd['terminals'] ?? 0) ?> τερματικά · <?= !empty($vd['expires']) ? 'λήξη ' . e(date('d/m/Y', strtotime((string) $vd['expires']))) : 'χωρίς λήξη' ?> · <?= !empty($vd['install']) ? 'Install ID ' . e((string) $vd['install']) : 'οποιαδήποτε εγκατάσταση' ?></div><?php endif; ?>
+        <?php if ($vd): ?><div class="muted"><?= e((string) ($vd['customer'] ?? '—')) ?> · <?= (int) ($vd['users'] ?? 0) ?> χρήστες · <?= (int) ($vd['terminals'] ?? 0) ?> τερματικά · <?= !empty($vd['expires']) ? 'λήξη ' . e(date('d/m/Y', strtotime((string) $vd['expires']))) : 'χωρίς λήξη' ?> · <?= !empty($vd['install']) ? 'Install ID ' . e((string) $vd['install']) : 'οποιαδήποτε εγκατάσταση' ?> · <?= e(\App\Core\LicenseIssuer::modulesText(isset($vd['modules']) && is_array($vd['modules']) ? $vd['modules'] : null)) ?></div><?php endif; ?>
       </div>
     <?php endif; ?>
 

@@ -12,6 +12,8 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+spl_autoload_register([App\Core\Modules::class, 'autoload']);   // Modules\<Κωδικός>\… → modules/<κωδικός>/src/
+
 require ROOT . '/app/helpers.php';
 
 $configFile = ROOT . '/config/config.php';

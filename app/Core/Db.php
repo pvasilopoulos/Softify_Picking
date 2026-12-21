@@ -91,7 +91,7 @@ final class Db
     public function update(string $table, array $data, string $where, array $p = []): int
     {
         $set = implode(', ', array_map(static fn($c) => "$c = ?", array_keys($data)));
-        if (in_array($table, Tenant::SCOPED, true)) {
+        if (in_array($table, Tenant::scoped(), true)) {
             $where = "($where) AND tenant_id = {T}";
         }
         return $this->run("UPDATE $table SET $set WHERE $where", [...array_values($data), ...$p])->rowCount();
@@ -101,7 +101,7 @@ final class Db
     public function upsert(string $table, array $data, array $keys): void
     {
         $data = self::withTenant($table, $data);
-        if (in_array($table, Tenant::SCOPED, true) && !in_array('tenant_id', $keys, true)) {
+        if (in_array($table, Tenant::scoped(), true) && !in_array('tenant_id', $keys, true)) {
             array_unshift($keys, 'tenant_id');
         }
         $cols = array_keys($data);
@@ -183,7 +183,7 @@ final class Db
             $sql = str_replace('{T}', (string) Tenant::id(), $sql);
         }
         if (Tenant::guarded() && preg_match_all('/\\b(?:FROM|JOIN|INTO|UPDATE)\\s+([a-z_]+)/i', $sql, $m)) {
-            $refs = count(array_filter($m[1], static fn($t) => in_array(strtolower($t), Tenant::SCOPED, true)));
+            $refs = count(array_filter($m[1], static fn($t) => in_array(strtolower($t), Tenant::scoped(), true)));
             if ($refs > 0 && substr_count(strtolower($sql), 'tenant_id') < $refs) {
                 throw new \LogicException('Query χωρίς φίλτρο tenant: ' . preg_replace('/\\s+/', ' ', mb_substr($sql, 0, 300)));
             }
@@ -194,7 +194,7 @@ final class Db
     /** Νέα εγγραφή σε πίνακα πελάτη: προστίθεται το τρέχον tenant (αν δεν δόθηκε ρητά). */
     private static function withTenant(string $table, array $data): array
     {
-        if (in_array($table, Tenant::SCOPED, true) && !array_key_exists('tenant_id', $data)) {
+        if (in_array($table, Tenant::scoped(), true) && !array_key_exists('tenant_id', $data)) {
             $data = ['tenant_id' => Tenant::id()] + $data;
         }
         return $data;

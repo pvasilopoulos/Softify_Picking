@@ -7,13 +7,14 @@ namespace App\Core;
  * Άδεια χρήσης: κλειδί υπογεγραμμένο με Ed25519 (το ιδιωτικό κλειδί μένει στον εκδότη, ΕΚΤΟΣ εφαρμογής).
  * Μορφή: MYS1.<base64url(json)>.<base64url(υπογραφή)>
  * Πεδία: customer, users (ταυτόχρονοι χρήστες), terminals (καταχωρημένα τερματικά), named (ενεργοί λογαριασμοί, 0 = απεριόριστοι),
- *        expires (YYYY-MM-DD ή null), install (Install ID ή null = οποιαδήποτε εγκατάσταση), issued.
+ *        expires (YYYY-MM-DD ή null), install (Install ID ή null = οποιαδήποτε εγκατάσταση), issued,
+ *        modules (προαιρετικό: λίστα κωδικών modules που επιτρέπονται· χωρίς αυτό επιτρέπονται όλα).
  */
 final class License
 {
     private const PUBLIC_KEY = 'kDzJFiL4UKzOXMtQ2rbrTzLxaNsxcCukmHdXINcdYkQ=';
     /** Χωρίς άδεια: λειτουργεί με μικρά όρια ώστε να γίνει η εγκατάσταση */
-    public const UNLICENSED = ['customer' => null, 'users' => 2, 'terminals' => 2, 'named' => 0, 'expires' => null, 'install' => null];
+    public const UNLICENSED = ['customer' => null, 'users' => 2, 'terminals' => 2, 'named' => 0, 'expires' => null, 'install' => null, 'modules' => null];
     /** Μετά τη λήξη: ημέρες χάριτος πριν εφαρμοστούν τα όρια χωρίς άδεια */
     public const GRACE_DAYS = 7;
 
@@ -37,7 +38,9 @@ final class License
         }
         $info = ['valid' => true, 'licensed' => true, 'error' => null, 'grace' => false, 'days_left' => null,
             'customer' => $d['customer'] ?? null, 'users' => max(1, (int) ($d['users'] ?? 1)), 'terminals' => max(1, (int) ($d['terminals'] ?? 1)),
-            'named' => max(0, (int) ($d['named'] ?? 0)), 'expires' => $d['expires'] ?? null, 'install' => $d['install'] ?? null];
+            'named' => max(0, (int) ($d['named'] ?? 0)), 'expires' => $d['expires'] ?? null, 'install' => $d['install'] ?? null,
+            // Modules που επιτρέπει η άδεια (λίστα κωδικών)· χωρίς το πεδίο (παλιές άδειες): όλα
+            'modules' => isset($d['modules']) && is_array($d['modules']) ? array_values(array_filter(array_map('strval', $d['modules']), static fn($c) => (bool) preg_match(Modules::CODE_RE, $c))) : null];
         if ($info['install'] && !hash_equals(self::installId(), (string) $info['install'])) {
             return self::$cache = ['error' => 'Η άδεια έχει εκδοθεί για άλλη εγκατάσταση (Install ID ' . $info['install'] . ').'] + $base;
         }
@@ -142,6 +145,7 @@ final class License
     public static function reset(): void
     {
         self::$cache = null;
+        Modules::flush();
     }
 
     private static function b64d(string $s): string

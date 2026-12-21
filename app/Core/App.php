@@ -52,6 +52,7 @@ final class App
         if (self::$db === null) {
             self::$db = Db::connect(self::$config['db']);
             Schema::migrate(self::$db);
+            Tenant::unguarded(static fn() => Modules::migrate(self::$db));
         }
         return self::$db;
     }

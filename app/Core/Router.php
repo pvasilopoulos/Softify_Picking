@@ -7,6 +7,8 @@ namespace App\Core;
 final class Router
 {
     private array $routes = [];
+    /** Module που δηλώνει routes αυτή τη στιγμή (null = εφαρμογή) */
+    private ?string $module = null;
     /** Δικαίωμα του route που εξυπηρετήθηκε (για το audit) */
     public static ?string $perm = null;
     /** Σελίδες που επιτρέπονται όσο ο χρήστης πρέπει να αλλάξει κωδικό */
@@ -14,23 +16,39 @@ final class Router
 
     public function get(string $path, callable|array $h, ?string $perm = null, bool $public = false): void
     {
-        $this->routes[] = ['GET', $path, $h, $perm, $public];
+        $this->routes[] = ['GET', $path, $h, $perm, $public, $this->module];
     }
 
     public function post(string $path, callable|array $h, ?string $perm = null, bool $public = false): void
     {
-        $this->routes[] = ['POST', $path, $h, $perm, $public];
+        $this->routes[] = ['POST', $path, $h, $perm, $public, $this->module];
+    }
+
+    /** Routes ενός module: δίνουν 404 όσο το module δεν είναι ενεργό στην εταιρεία. */
+    public function module(string $code, callable $register): void
+    {
+        $prev = $this->module;
+        $this->module = $code;
+        try {
+            $register($this);
+        } finally {
+            $this->module = $prev;
+        }
     }
 
     public function dispatch(string $method, string $uri): string
     {
         $path = rtrim((string) parse_url($uri, PHP_URL_PATH), '/') ?: '/';
-        foreach ($this->routes as [$m, $pattern, $h, $perm, $public]) {
+        foreach ($this->routes as [$m, $pattern, $h, $perm, $public, $module]) {
             $re = '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>[^/]+)', $pattern) . '$#';
             if ($m !== $method || !preg_match($re, $path, $mm)) {
                 continue;
             }
             self::$perm = $perm;
+            // Module ανενεργό: σαν να μην υπάρχει η σελίδα (οι δημόσιες σελίδες ελέγχουν μόνες τους, αφού ορίσουν την εταιρεία)
+            if ($module !== null && !$public && !Modules::on($module)) {
+                abort(404);
+            }
             if (!$public && !Auth::user()) {
                 if (Auth::$endedReason !== null && Auth::$endedReason !== 'missing') {
                     flash('error', 'Η σύνδεσή σας έκλεισε: ' . Sessions::endReasonText(Auth::$endedReason) . '.');

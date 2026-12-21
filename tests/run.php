@@ -1800,6 +1800,7 @@ try {
     require __DIR__ . '/carriers_track.php';
     require __DIR__ . '/shipping.php';
     require __DIR__ . '/m365.php';
+    require __DIR__ . '/modules.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

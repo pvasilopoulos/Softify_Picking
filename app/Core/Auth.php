@@ -250,7 +250,7 @@ final class Auth
     public static function can(string $perm): bool
     {
         $u = self::user();
-        return $u !== null && self::permsAllow(self::permsFor($u), $perm);
+        return $u !== null && self::permsAllow(self::permsFor($u), $perm) && Modules::permAllowed($perm);
     }
 
     /** Προτίμηση του τρέχοντος χρήστη (αποθηκεύεται στον λογαριασμό του). */

@@ -137,7 +137,8 @@ final class UsersController
         // Εξαιρέσεις δικαιωμάτων: allow / deny / (κενό = όπως ο ρόλος) — μόνο με δικαίωμα ρόλων
         $over = (array) json_decode((string) ($old['perms'] ?? ''), true);
         if (Auth::can('roles.manage') && isset($_POST['perm'])) {
-            $over = [];
+            // εξαιρέσεις σε δικαιώματα ανενεργών modules (δεν εμφανίζονται στη φόρμα) μένουν όπως ήταν
+            $over = array_intersect_key($over, array_flip(\App\Core\Perms::keepHidden(array_keys($over), [])));
             foreach ((array) $_POST['perm'] as $p => $v) {
                 if (isset(Perms::all()[$p]) && in_array($v, ['allow', 'deny'], true)) {
                     $over[$p] = $v === 'allow';

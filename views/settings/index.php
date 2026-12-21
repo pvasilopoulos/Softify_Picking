@@ -50,7 +50,14 @@ $panes = [
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
     ['help', 'orders', 'Τεκμηρίωση', 'Εγχειρίδιο · δυνατότητες'],
 ];
-$panes = array_values(array_filter($panes, static fn($p) => $p[0] !== 'ai' || can('ai.admin')));
+$panes = array_values(array_filter($panes, static fn($p) => ($p[0] !== 'ai' || can('ai.admin')) && \App\Core\Modules::paneAllowed($p[0])));
+// Ενότητες των modules πριν την τεκμηρίωση· η «Modules» στο τέλος
+$help = array_pop($panes);
+foreach (\App\Core\Modules::panes() as $mp) {
+    $panes[] = [$mp[0], $mp[1], $mp[2], $mp[3]];
+}
+$panes[] = ['modules', 'columns', 'Modules', 'Ενεργές λειτουργίες · άδεια'];
+$panes[] = $help;
 ?>
 <?php
 $activeC = array_filter($carriers, static fn($c) => $c['mode'] !== 'off');
@@ -797,7 +804,7 @@ $navWarn = array_filter([
 
 <!-- ============ 7. Γενικά ============ -->
 <?php $AI = $ai; $AIS = \App\Services\Ai\Ai::class; ?>
-<?php if (can('ai.admin')): ?>
+<?php if (can('ai.admin') && \App\Core\Modules::on('ai')): ?>
 <div class="set-pane" id="pane-ai">
   <h2>AI</h2>
   <p class="lead">Βοηθός και προτάσεις με το Claude της Anthropic. Το AI <b>προτείνει</b>· τίποτα δεν εφαρμόζεται, δεν στέλνεται στο SoftOne ή στον πελάτη χωρίς δικό σας κλικ.</p>
@@ -1015,8 +1022,12 @@ $navWarn = array_filter([
   </section>
 </div>
 
-<?= partial('settings/_ship') ?>
-<?= partial('settings/_m365') ?>
+<?= \App\Core\Modules::paneAllowed('ship') ? partial('settings/_ship') : '' ?>
+<?= \App\Core\Modules::on('m365') ? partial('settings/_m365') : '' ?>
+<?php foreach (\App\Core\Modules::panes() as $mp): if (!empty($mp[4])): ?>
+<div class="set-pane" id="pane-<?= e($mp[0]) ?>"><?= partial($mp[4]) ?></div>
+<?php endif; endforeach; ?>
+<?= partial('settings/_modules') ?>
 <?= partial('settings/_help') ?>
 
         <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span>

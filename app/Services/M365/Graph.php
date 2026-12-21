@@ -31,6 +31,12 @@ final class Graph
     {
         $c = (array) (Settings::get('m365') ?: []);
         $roles = (array) ($c['sso_groups'] ?? []);
+        // Module Microsoft 365 ανενεργό: καμία λειτουργία (σύνδεση, email, Teams, αρχεία, ημερολόγιο)· οι ρυθμίσεις μένουν
+        if (!\App\Core\Modules::on('m365')) {
+            $c = array_diff_key($c, array_flip(['sso', 'sso_only', 'mail', 'teams', 'files', 'cod_folder', 'cod_mailbox', 'calendar']));
+        } elseif (!\App\Core\Modules::on('shipments')) {
+            $c = array_diff_key($c, array_flip(['cod_folder', 'cod_mailbox']));   // αντικαταβολές: ανήκουν στο module Αποστολές
+        }
         return [
             'tenant' => trim((string) ($c['tenant'] ?? '')),
             'client_id' => trim((string) ($c['client_id'] ?? '')),

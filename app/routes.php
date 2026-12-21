@@ -47,22 +47,6 @@ $r->post('/pick/{id}/delete', [PickingController::class, 'delete'], 'batches.del
 $r->post('/pick/{id}/restore', [PickingController::class, 'restore'], 'batches.restore');
 $r->post('/execute/{findoc}/unbatch', [ExecuteController::class, 'unbatch'], 'execute.run');
 $r->post('/execute/{findoc}/check', [ExecuteController::class, 'check'], 'execute.run');
-$r->get('/team', [App\Controllers\TeamController::class, 'index']);
-$r->get('/team/export', [App\Controllers\TeamController::class, 'export']);
-$r->get('/receive', [App\Controllers\ReceiveController::class, 'index'], 'receive.run');
-$r->post('/receive/start', [App\Controllers\ReceiveController::class, 'start'], 'receive.run');
-$r->get('/receive/{id}', [App\Controllers\ReceiveController::class, 'show'], 'receive.run');
-$r->post('/receive/{id}/scan', [App\Controllers\ReceiveController::class, 'scan'], 'receive.run');
-$r->post('/receive/{id}/set', [App\Controllers\ReceiveController::class, 'set'], 'receive.run');
-$r->post('/receive/{id}/send', [App\Controllers\ReceiveController::class, 'send'], 'receive.send');
-$r->post('/receive/{id}/cancel', [App\Controllers\ReceiveController::class, 'cancel'], 'receive.run');
-$r->get('/counts', [App\Controllers\CountsController::class, 'index'], 'counts.run');
-$r->post('/counts/generate', [App\Controllers\CountsController::class, 'generate'], 'counts.manage');
-$r->post('/counts/add', [App\Controllers\CountsController::class, 'add'], 'counts.manage');
-$r->post('/counts/clear', [App\Controllers\CountsController::class, 'clear'], 'counts.manage');
-$r->post('/counts/settings', [App\Controllers\CountsController::class, 'settings'], 'counts.manage');
-$r->post('/counts/{id}', [App\Controllers\CountsController::class, 'submit'], 'counts.run');
-$r->post('/counts/{id}/skip', [App\Controllers\CountsController::class, 'skip'], 'counts.run');
 $r->get('/reports/daily.pdf', [App\Controllers\ReportController::class, 'pdf'], 'settings.manage');
 $r->post('/reports/send', [App\Controllers\ReportController::class, 'send'], 'settings.manage');
 $r->post('/settings/mail-test', [App\Controllers\ReportController::class, 'mailTest'], 'settings.manage');
@@ -98,31 +82,6 @@ $r->post('/execute/{findoc}/convert', [ExecuteController::class, 'convert'], 'ex
 $r->post('/execute/{findoc}/voucher', [ExecuteController::class, 'voucher'], 'execute.run');
 $r->post('/execute/{findoc}/carrier', [ExecuteController::class, 'carrier'], 'execute.run');
 $r->post('/execute/{findoc}/softone', [ExecuteController::class, 'softone'], 'execute.run');
-$r->get('/shipments', [App\Controllers\ShipmentsController::class, 'index'], 'shipments.view');
-$r->get('/shipments/export', [App\Controllers\ShipmentsController::class, 'export'], 'shipments.view');
-$r->post('/shipments/refresh', [App\Controllers\ShipmentsController::class, 'refreshAll'], 'shipments.view');
-$r->post('/shipments/{id}/track', [App\Controllers\ShipmentsController::class, 'track'], 'shipments.view');
-$r->post('/shipments/{id}/manual', [App\Controllers\ShipmentsController::class, 'manual'], 'shipments.view');
-$r->post('/shipments/{id}/ack', [App\Controllers\ShipmentsController::class, 'ack'], 'shipments.view');
-$r->get('/cod', [App\Controllers\CodController::class, 'index'], 'cod.manage');
-$r->get('/cod/export', [App\Controllers\CodController::class, 'export'], 'cod.manage');
-$r->post('/cod/upload', [App\Controllers\CodController::class, 'upload'], 'cod.manage');
-$r->get('/cod/map/{token}', [App\Controllers\CodController::class, 'map'], 'cod.manage');
-$r->post('/cod/import/{token}', [App\Controllers\CodController::class, 'import'], 'cod.manage');
-$r->get('/cod/imports/{id}', [App\Controllers\CodController::class, 'show'], 'cod.manage');
-$r->post('/cod/lines/{id}/fix', [App\Controllers\CodController::class, 'fix'], 'cod.manage');
-$r->get('/labels', [App\Controllers\LabelsController::class, 'index'], 'labels.print');
-$r->get('/labels/items', [App\Controllers\LabelsController::class, 'items'], 'labels.print');
-$r->get('/labels/receipt/{id}', [App\Controllers\LabelsController::class, 'receipt'], 'labels.print');
-$r->post('/labels/print', [App\Controllers\LabelsController::class, 'print'], 'labels.print');
-$r->post('/settings/tv', [App\Controllers\SettingsController::class, 'tv'], 'settings.manage');
-$r->get('/tv/{key}', [App\Controllers\TvController::class, 'show'], public: true);   // οθόνη αποθήκης: μυστικός σύνδεσμος, χωρίς χρήστη
-$r->get('/tv/{key}/data', [App\Controllers\TvController::class, 'data'], public: true);
-$r->get('/auth/microsoft', [App\Controllers\M365Controller::class, 'start'], public: true);            // σύνδεση με λογαριασμό Microsoft
-$r->get('/auth/microsoft/callback', [App\Controllers\M365Controller::class, 'callback'], public: true);
-$r->post('/settings/m365/test', [App\Controllers\M365Controller::class, 'test'], 'settings.manage');
-$r->post('/settings/m365/teams-test', [App\Controllers\M365Controller::class, 'teamsTest'], 'settings.manage');
-$r->post('/settings/m365/sync', [App\Controllers\M365Controller::class, 'syncNow'], 'settings.manage');
 $r->get('/help/{doc}', [App\Controllers\HelpController::class, 'show']);   // κάθε συνδεδεμένος χρήστης
 $r->get('/print/qz/cert', [App\Controllers\PrintController::class, 'qzCert']);
 $r->post('/print/qz/sign', [App\Controllers\PrintController::class, 'qzSign']);
@@ -138,8 +97,6 @@ $r->get('/stock/export', [App\Controllers\StockController::class, 'export'], 'or
 $r->get('/stock/stores', [App\Controllers\StockController::class, 'stores'], 'orders.view');
 $r->get('/stock/stores/export', [App\Controllers\StockController::class, 'storesExport'], 'orders.view');
 $r->post('/stock/transfers', [App\Controllers\StockController::class, 'transfer'], 'stock.transfer');
-$r->get('/stock/replenish', [App\Controllers\StockController::class, 'replenish'], 'orders.view');
-$r->post('/stock/replenish/settings', [App\Controllers\StockController::class, 'replenishSettings'], 'settings.manage');
 $r->get('/stock/transfers/{id}/print', [App\Controllers\StockController::class, 'transferPrint'], 'orders.view');
 $r->post('/stock/transfers/{id}/resend', [App\Controllers\StockController::class, 'transferResend'], 'stock.transfer');
 $r->post('/stock/transfers/{id}/cancel', [App\Controllers\StockController::class, 'transferCancel'], 'stock.transfer');
@@ -197,20 +154,6 @@ $r->post('/license/issuer/lock', [SecurityController::class, 'issuerLock'], 'lic
 $r->post('/license/issuer/issue', [SecurityController::class, 'issuerIssue'], 'license.issue');
 $r->post('/license/issuer/verify', [SecurityController::class, 'issuerVerify'], 'license.issue');
 
-// AI module: κάθε λειτουργία ελέγχει στον controller το ai.<λειτουργία> + το δικαίωμα της περιοχής και καταγράφεται στο ιστορικό AI
-$r->post('/ai/chat', [App\Controllers\AiController::class, 'chat']);
-$r->post('/ai/history', [App\Controllers\AiController::class, 'history']);
-$r->post('/ai/flags', [App\Controllers\AiController::class, 'flags']);
-$r->post('/ai/orders/{findoc}/address', [App\Controllers\AiController::class, 'address']);
-$r->post('/ai/batch', [App\Controllers\AiController::class, 'batch']);
-$r->post('/ai/shortage/{findoc}', [App\Controllers\AiController::class, 'shortage']);
-$r->post('/ai/stock', [App\Controllers\AiController::class, 'stock']);
-$r->post('/ai/daily', [App\Controllers\AiController::class, 'daily']);
-$r->post('/ai/payload', [App\Controllers\AiController::class, 'payload']);
-$r->post('/ai/outbox/{id}', [App\Controllers\AiController::class, 'outbox']);
-$r->post('/ai/test', [App\Controllers\AiController::class, 'test']);
-$r->post('/ai/feedback', [App\Controllers\AiController::class, 'feedback']);
-$r->post('/ai/accept', [App\Controllers\AiController::class, 'accept']);
-$r->get('/ai', [App\Controllers\AiController::class, 'index']);
-$r->get('/ai/runs/{id}', [App\Controllers\AiController::class, 'show']);
-$r->get('/ai/export', [App\Controllers\AiController::class, 'export']);
+
+// Modules (modules/<κωδικός>/module.php): τα routes τους δίνουν 404 όσο το module δεν είναι ενεργό
+App\Core\Modules::routes($r);

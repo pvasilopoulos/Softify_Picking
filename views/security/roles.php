@@ -13,7 +13,7 @@ $sensitive = ['users.manage', 'roles.manage', 'settings.manage', 'sessions.manag
 $hue = static fn(string $s): int => crc32($s) % 360;
 $locked = static fn(array $r): bool => $r[2] || in_array('*', $r[1], true);
 ?>
-<div class="topbar"><div><h1>Ρόλοι & δικαιώματα</h1><div class="sub"><?= count($roles) ?> ρόλοι<?= $custom ? ' (' . $custom . ' δικοί σας)' : '' ?> · <?= $nUsers ?> χρήστες · <?= $nP ?> δικαιώματα σε <?= count(Perms::MODULES) ?> ενότητες</div></div><div class="grow"></div>
+<div class="topbar"><div><h1>Ρόλοι & δικαιώματα</h1><div class="sub"><?= count($roles) ?> ρόλοι<?= $custom ? ' (' . $custom . ' δικοί σας)' : '' ?> · <?= $nUsers ?> χρήστες · <?= $nP ?> δικαιώματα σε <?= count(Perms::catalog()) ?> ενότητες</div></div><div class="grow"></div>
   <?php if (can('users.manage')): ?><a class="btn" href="/users"><?= icon('users', 16) ?><span class="hide-m">Χρήστες</span></a><?php endif; ?>
   <a class="btn primary" href="/roles/new"><?= icon('plus', 16) ?> Νέος ρόλος</a></div>
 <div class="content rl-page">
@@ -38,13 +38,13 @@ $locked = static fn(array $r): bool => $r[2] || in_array('*', $r[1], true);
         <div class="rl-big"><b class="num"><?= $np ?></b><span>/ <?= $nP ?> δικαιώματα</span>
           <?php if ($ns): ?><span class="rl-chip sens" title="Ευαίσθητα: χρήστες, ρόλοι, ρυθμίσεις, ασφάλεια"><?= icon('alert', 11) ?> <?= $ns ?> ευαίσθητα</span><?php endif; ?></div>
         <div class="rl-seg" aria-label="Κάλυψη ανά ενότητα">
-          <?php foreach (Perms::MODULES as $m => [$ml, $mp]): $k = count(array_filter(array_keys($mp), static fn($p) => $has($rp, $p))); ?>
+          <?php foreach (Perms::catalog() as $m => [$ml, $mp]): $k = count(array_filter(array_keys($mp), static fn($p) => $has($rp, $p))); ?>
             <span style="flex:<?= count($mp) ?>" title="<?= e($ml) ?>: <?= $k ?>/<?= count($mp) ?>"><i style="width:<?= round(100 * $k / max(1, count($mp))) ?>%"></i></span>
           <?php endforeach; ?>
         </div>
         <div class="rl-mods2">
           <?php $full = []; $part = [];
-          foreach (Perms::MODULES as $m => [$ml, $mp]) { $k = count(array_filter(array_keys($mp), static fn($p) => $has($rp, $p))); if ($k === count($mp)) { $full[] = $ml; } elseif ($k) { $part[] = $ml; } } ?>
+          foreach (Perms::catalog() as $m => [$ml, $mp]) { $k = count(array_filter(array_keys($mp), static fn($p) => $has($rp, $p))); if ($k === count($mp)) { $full[] = $ml; } elseif ($k) { $part[] = $ml; } } ?>
           <?php if ($all): ?><span class="muted">Όλες οι ενότητες</span>
           <?php elseif (!$full && !$part): ?><span class="muted">Καμία πρόσβαση</span>
           <?php else: ?>
@@ -86,7 +86,7 @@ $locked = static fn(array $r): bool => $r[2] || in_array('*', $r[1], true);
           </th>
         <?php endforeach; ?></tr></thead>
       <tbody>
-      <?php foreach (Perms::MODULES as $m => [$ml, $perms]): ?>
+      <?php foreach (Perms::catalog() as $m => [$ml, $perms]): ?>
         <tr class="rl-mod" data-mod="<?= e($m) ?>"><th class="rl-c0"><b><?= e($ml) ?></b><small><?= count($perms) ?></small></th>
           <?php $ci = 0; foreach ($roles as $code => $r): $ci++; ?><td class="c" data-col="<?= $ci ?>">
             <?php if ($locked($r)): ?><span class="rl-frac full"><?= count($perms) ?>/<?= count($perms) ?></span>

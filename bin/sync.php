@@ -36,21 +36,13 @@ foreach ($ids as $id) {
     }
     // Καθημερινή αναφορά PDF στο email (όταν περάσει η ώρα αποστολής· μία φορά την ημέρα)
     \App\Services\Report::tick();
-    // Παρακολούθηση αποστολών: ενημέρωση κατάστασης από τους μεταφορείς (όσα δεν ελέγχθηκαν πρόσφατα)
+    // Modules: παρακολούθηση αποστολών, Microsoft 365 κ.ά. — μόνο τα ενεργά της εταιρείας, το καθένα ανεξάρτητα
     try {
-        \App\Services\Tracking::tick();
-    } catch (\Throwable $e) {
-        fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Παρακολούθηση αποστολών: ' . $e->getMessage() . "\n");
-    }
-    // Microsoft 365: χρήστες, αρχεία SharePoint, αντικαταβολές από φάκελο/email, ημερολόγιο, ειδοποιήσεις Teams
-    try {
-        foreach (\App\Services\M365\Sync::tick() as $part => $res) {
-            if (str_starts_with($res, 'σφάλμα')) {
-                fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Microsoft 365 · ' . $part . ': ' . $res . "\n");
-            }
+        foreach (\App\Core\Modules::tick() as $mod => $msg) {
+            fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] ' . (\App\Core\Modules::get($mod)['name'] ?? $mod) . ': ' . $msg . "\n");
         }
     } catch (\Throwable $e) {
-        fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Microsoft 365: ' . $e->getMessage() . "\n");
+        fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Modules: ' . $e->getMessage() . "\n");
     }
     // Εταιρεία χωρίς ρυθμισμένο SoftOne: τίποτα για συγχρονισμό από το cron
     if ($by === 'cron' && $tenant === null && $id !== 1 && !Settings::get('soft1.url')) {

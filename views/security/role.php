@@ -66,7 +66,7 @@ $hue = static fn(string $s): int => crc32($s) % 360;
       </div>
       <?php endif; ?>
       <div class="rl-modlist">
-      <?php foreach (Perms::MODULES as $m => [$ml, $mp]): ?>
+      <?php foreach (Perms::catalog() as $m => [$ml, $mp]): ?>
         <div class="rl-modbox" data-mod="<?= e($m) ?>">
           <label class="rl-modh">
             <?php if (!$system): ?><input type="checkbox" data-mod-all="<?= e($m) ?>"><?php endif; ?>
@@ -154,7 +154,7 @@ $hue = static fn(string $s): int => crc32($s) % 360;
   var boxes = $$('input[name="perms[]"]'), init = {};
   boxes.forEach(function (b) { init[b.value] = b.checked; });
   var labelI = $('[data-rl-label]'), codeI = $('[data-rl-code]'), labelInit = labelI ? labelI.value : '';
-  var MODS = <?= json_encode(array_map(static fn($x) => $x[0], Perms::MODULES), JSON_UNESCAPED_UNICODE) ?>;
+  var MODS = <?= json_encode(array_map(static fn($x) => $x[0], Perms::catalog()), JSON_UNESCAPED_UNICODE) ?>;
 
   function update() {
     var on = 0, add = 0, rem = 0, mods = {};

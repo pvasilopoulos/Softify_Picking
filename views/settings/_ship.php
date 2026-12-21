@@ -17,6 +17,7 @@ $base = (isset($_SERVER['HTTP_HOST']) ? ((($_SERVER['HTTPS'] ?? '') === 'on' || 
   <p class="lead">Παρακολούθηση των voucher από τους μεταφορείς, συμφωνία αντικαταβολών και η οθόνη της αποθήκης για τηλεόραση.</p>
   <input type="hidden" name="ship_form" value="1">
 
+  <?php if (\App\Core\Modules::on('shipments')): ?>
   <section class="card">
     <div class="card-h"><?= icon('truck') ?><div class="h-t"><b>Παρακολούθηση αποστολών</b><small><?= $last ? 'Τελευταίος αυτόματος έλεγχος ' . e(ago((string) ($last['at'] ?? ''))) : 'Δεν έχει γίνει ακόμη αυτόματος έλεγχος' ?></small></div></div>
     <div class="fgrid">
@@ -36,6 +37,8 @@ $base = (isset($_SERVER['HTTP_HOST']) ? ((($_SERVER['HTTPS'] ?? '') === 'on' || 
     <div class="f-hint">Αντικαταβολές που παραδόθηκαν (ή στάλθηκαν, αν δεν υπάρχει παρακολούθηση) πριν από τόσες ημέρες και δεν βρέθηκαν σε αρχείο απόδοσης εμφανίζονται ως «σε καθυστέρηση» στις <a href="/cod">Αντικαταβολές</a>.</div>
   </section>
 
+  <?php endif; ?>
+  <?php if (\App\Core\Modules::on('tv')): ?>
   <section class="card">
     <div class="card-h"><?= icon('tv') ?><div class="h-t"><b>Οθόνη αποθήκης</b><small>Τηλεόραση στον τοίχο: αναχωρήσεις courier, εκκρεμότητες, ρυθμός ημέρας · ανανέωση κάθε 30″</small></div></div>
     <?php if ($tvUrl): ?>
@@ -56,6 +59,7 @@ $base = (isset($_SERVER['HTTP_HOST']) ? ((($_SERVER['HTTPS'] ?? '') === 'on' || 
       <button class="btn primary sm" formaction="/settings/tv" name="tv_do" value="new"><?= icon('tv', 15) ?> Δημιουργία συνδέσμου</button>
     <?php endif; ?>
   </section>
+  <?php endif; ?>
   <script>
   document.querySelectorAll('[data-copy-tv]').forEach(function (b) {
     b.addEventListener('click', function () { var i = b.parentNode.querySelector('input'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); b.lastChild.textContent = ' Αντιγράφηκε'; });

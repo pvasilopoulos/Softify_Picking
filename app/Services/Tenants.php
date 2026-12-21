@@ -305,7 +305,8 @@ final class Tenants
         }
         $data = ['customer' => (string) $t['name'], 'users' => (int) ($in['users'] ?? 0), 'terminals' => (int) ($in['terminals'] ?? 0),
             'named' => (int) ($in['named'] ?? 0), 'expires' => trim((string) ($in['expires'] ?? '')), 'note' => 'tenant ' . $t['code'] . (trim((string) ($in['note'] ?? '')) !== '' ? ' · ' . trim((string) $in['note']) : ''),
-            'install' => Tenant::as($id, static fn() => License::installId())];
+            'install' => Tenant::as($id, static fn() => License::installId()),
+            'modules_limit' => !empty($in['modules_limit']), 'modules' => (array) ($in['modules'] ?? [])];
         if ($err = LicenseIssuer::validate($data)) {
             return ['ok' => false, 'error' => implode(' ', $err)];
         }

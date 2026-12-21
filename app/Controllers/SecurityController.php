@@ -59,8 +59,8 @@ final class SecurityController
             if (!isset($roles[$code]) || $roles[$code][2] || in_array('*', $roles[$code][1], true)) {
                 continue;
             }
-            $perms = array_values(array_intersect($valid, (array) ($sent[$code] ?? [])));
             $old = $roles[$code][1];
+            $perms = Perms::keepHidden($old, array_values(array_intersect($valid, (array) ($sent[$code] ?? []))));
             $add = array_values(array_diff($perms, $old));
             $rem = array_values(array_diff(array_intersect($old, $valid), $perms));
             if (!$add && !$rem) {
@@ -128,8 +128,8 @@ final class SecurityController
             flash('error', 'Ο ρόλος Διαχειριστή έχει πάντα όλα τα δικαιώματα και δεν αλλάζει.');
             return $this->back;
         }
-        $perms = array_values(array_intersect(array_keys(Perms::all()), (array) ($_POST['perms'] ?? [])));
         $old = $isNew ? [] : $roles[$code][1];
+        $perms = Perms::keepHidden($old, array_values(array_intersect(array_keys(Perms::all()), (array) ($_POST['perms'] ?? []))));
         if ($isNew) {
             $db->insert('roles', ['code' => $code, 'label' => $label, 'perms' => json_encode($perms), 'system' => 0, 'created_at' => now()]);
         } else {
@@ -446,7 +446,7 @@ final class SecurityController
     public function issuerIssue(): never
     {
         self::issuerGuard();
-        $in = array_map(static fn($v) => is_string($v) ? trim($v) : $v, array_intersect_key($_POST, array_flip(['customer', 'users', 'terminals', 'named', 'expires', 'install', 'note'])));
+        $in = array_map(static fn($v) => is_string($v) ? trim($v) : $v, array_intersect_key($_POST, array_flip(['customer', 'users', 'terminals', 'named', 'expires', 'install', 'note', 'modules_limit', 'modules'])));
         if ($err = LicenseIssuer::validate($in)) {
             foreach ($err as $e) {
                 flash('error', $e);

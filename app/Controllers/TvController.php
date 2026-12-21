@@ -20,7 +20,8 @@ final class TvController
     public static function config(): array
     {
         $c = (array) (Settings::get('tv') ?: []);
-        return ['token' => (string) ($c['token'] ?? ''), 'names' => (bool) ($c['names'] ?? true), 'title' => (string) ($c['title'] ?? '')];
+        // Module «Οθόνη αποθήκης» ανενεργό: ο σύνδεσμος δεν ανοίγει (404)
+        return ['token' => \App\Core\Modules::on('tv') ? (string) ($c['token'] ?? '') : '', 'names' => (bool) ($c['names'] ?? true), 'title' => (string) ($c['title'] ?? '')];
     }
 
     public static function url(): ?string

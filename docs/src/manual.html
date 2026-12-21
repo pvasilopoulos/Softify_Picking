@@ -617,6 +617,31 @@
 </ul>
 <p>Η εφαρμογή αλλάζει μόνο τα γεγονότα που δημιούργησε η ίδια. Αν απενεργοποιήσετε το ημερολόγιο, τα διαγράφει.</p>
 <div class="tip">Το <span class="btn">Συγχρονισμός τώρα</span> τρέχει αμέσως όλο τον κύκλο. Η κατάσταση κάθε λειτουργίας (OK ή σφάλμα, και πότε) φαίνεται δίπλα στον τίτλο της.</div>
+<h2>Modules</h2>
+<p class="lead">Οι προαιρετικές λειτουργίες είναι <b>modules</b>. Κάθε εταιρεία ενεργοποιεί όσα χρειάζεται στο <span class="path">Ρυθμίσεις → Modules</span> (δικαίωμα <span class="perm">settings.manage</span>).</p>
+<table>
+  <thead><tr><th>Module</th><th>Τι περιλαμβάνει</th></tr></thead>
+  <tbody>
+    <tr><td>AI βοηθός</td><td>Όλες οι λειτουργίες AI και το ιστορικό AI.</td></tr>
+    <tr><td>Microsoft 365</td><td>Σύνδεση με Microsoft, Outlook, Teams, SharePoint, ημερολόγιο.</td></tr>
+    <tr><td>Αποστολές &amp; αντικαταβολές</td><td>Παρακολούθηση αποστολών και συμφωνία αντικαταβολών.</td></tr>
+    <tr><td>Ετικέτες ραφιών &amp; barcode</td><td>Η σελίδα Ετικέτες.</td></tr>
+    <tr><td>Οθόνη αποθήκης</td><td>Ο σύνδεσμος για την τηλεόραση.</td></tr>
+    <tr><td>Απογραφή, Παραλαβή, Αναπλήρωση, Παραγωγικότητα</td><td>Οι αντίστοιχες σελίδες.</td></tr>
+  </tbody>
+</table>
+<p>Όταν ένα module είναι <b>ανενεργό</b>:</p>
+<ul>
+  <li>Δεν εμφανίζεται στο μενού και οι σελίδες του δεν ανοίγουν.</li>
+  <li>Τα δικαιώματά του δεν ισχύουν για κανέναν και δεν φαίνονται στους ρόλους. Μένουν όμως αποθηκευμένα στους ρόλους.</li>
+  <li>Ο συγχρονισμός δεν το τρέχει.</li>
+  <li><b>Τα δεδομένα του μένουν.</b> Με την επανενεργοποίηση όλα είναι όπως πριν.</li>
+</ul>
+<p>Ένα module μπορεί να χρειάζεται άλλο: ενεργοποιείται μαζί του, και όταν απενεργοποιείται το άλλο, απενεργοποιείται κι αυτό. Η κάρτα κάθε module δείχνει τι χρειάζεται και ποια το χρειάζονται. Κάθε αλλαγή γράφεται στο audit log.</p>
+<h3>Modules και άδεια χρήσης</h3>
+<p>Η άδεια μπορεί να ορίζει ποια modules επιτρέπονται. Τότε τα υπόλοιπα φαίνονται κλειδωμένα με την ένδειξη «Δεν περιλαμβάνεται στην άδεια χρήσης». Οι άδειες χωρίς λίστα modules, όπως όλες οι παλιές, επιτρέπουν όλα τα modules. Η σελίδα <span class="path">Άδεια χρήσης</span> δείχνει τι περιλαμβάνει η άδειά σας. Στην έκδοση άδειας, το <span class="ui">Μόνο συγκεκριμένα modules</span> περιορίζει τη νέα άδεια.</p>
+<h3>Νέο module</h3>
+<p>Ένα νέο module είναι ένας φάκελος <span class="path">modules/κωδικός/</span>. Η εντολή <code>php bin/make-module.php κωδικός "Όνομα"</code> τον φτιάχνει έτοιμο, με σελίδα, δικαιώματα, θέση στο μενού και ενότητα ρυθμίσεων (με <code>--table</code> και πίνακα στη βάση). Ανεβάζετε τον φάκελο στον server και το ενεργοποιείτε στο <span class="path">Ρυθμίσεις → Modules</span>. Τα νέα modules ξεκινούν ανενεργά. Οι αλλαγές στη βάση γίνονται αυτόματα, μία φορά.</p>
 <h2>Πλήκτρα συντόμευσης</h2>
 <p>Τα πλήκτρα αλλάζουν στο <span class="path">Ρυθμίσεις → Συντομεύσεις</span> και δουλεύουν και με ελληνικό πληκτρολόγιο. Το <span class="kbd">?</span> δείχνει τη λίστα σε κάθε σελίδα.</p>
 <div class="two">
@@ -662,7 +687,7 @@
     <tr><td>Στο PDA βλέπω «Offline»</td><td>Συνεχίστε το picking κανονικά. Οι σαρώσεις στέλνονται μόλις επανέλθει το WiFi (ένδειξη <span class="ui">⟳ N</span>).</td></tr>
     <tr><td>«Η σελίδα έληξε — ανανεώστε τη σελίδα.»</td><td>Ανανεώστε τη σελίδα (<span class="kbd">F5</span>). Αν ζητηθεί, συνδεθείτε ξανά.</td></tr>
     <tr><td>«Αυτό το τερματικό έχει αποκλειστεί»</td><td>Ο διαχειριστής πρέπει να το ενεργοποιήσει από <span class="path">Συνδέσεις → Τερματικά</span>.</td></tr>
-    <tr><td>Δεν βλέπω μια σελίδα στο μενού</td><td>Δεν έχετε το δικαίωμα. Δείτε <span class="path">Ο λογαριασμός μου → Τι μπορώ να κάνω</span> και ζητήστε το από τον διαχειριστή.</td></tr>
+    <tr><td>Δεν βλέπω μια σελίδα στο μενού</td><td>Ίσως το module της είναι ανενεργό (<span class="path">Ρυθμίσεις → Modules</span>) ή δεν έχετε το δικαίωμα. Δείτε <span class="path">Ο λογαριασμός μου → Τι μπορώ να κάνω</span> και ζητήστε το από τον διαχειριστή.</td></tr>
     <tr><td>Το AI δεν απαντά</td><td>Το μήνυμα λέει την αιτία: απενεργοποιημένο, λείπει κλειδί, κλειστή λειτουργία ή όριο κόστους. Απευθυνθείτε στον διαχειριστή.</td></tr>
   </tbody>
 </table>
@@ -678,17 +703,14 @@
     <tr><td><span class="perm">orders.sync</span></td><td>Χειροκίνητος συγχρονισμός με SoftOne</td><td>✓</td><td></td><td></td></tr>
     <tr><td><span class="perm">batches.create</span></td><td>Δημιουργία picking (batches)</td><td>✓</td><td>✓</td><td></td></tr>
     <tr><td><span class="perm">batches.view_all</span></td><td>Προβολή picking όλων των χρηστών</td><td>✓</td><td></td><td></td></tr>
-    <tr><td><span class="perm">batches.delete</span></td><td>Διαγραφή picking</td><td>✓</td><td></td><td></td></tr>
-    <tr><td><span class="perm">batches.restore</span></td><td>Επαναφορά διαγραμμένου picking</td><td>✓</td><td></td><td></td></tr>
+    <tr><td><span class="perm">batches.delete</span> · <span class="perm">batches.restore</span></td><td>Διαγραφή · επαναφορά picking</td><td>✓</td><td></td><td></td></tr>
     <tr><td><span class="perm">picking.run</span></td><td>Συλλογή με scanner</td><td>✓</td><td>✓</td><td>✓</td></tr>
     <tr><td><span class="perm">stock.issues</span></td><td>Ελλείψεις &amp; αποκλίσεις αποθέματος</td><td>✓</td><td></td><td></td></tr>
-    <tr><td><span class="perm">stock.adjust</span></td><td>Έγκριση διόρθωσης αποθέματος στο SoftOne</td><td></td><td></td><td></td></tr>
-    <tr><td><span class="perm">stock.transfer</span></td><td>Ενδοδιακίνηση μεταξύ χώρων</td><td></td><td></td><td></td></tr>
+    <tr><td><span class="perm">stock.adjust</span> · <span class="perm">stock.transfer</span></td><td>Έγκριση διόρθωσης αποθέματος · ενδοδιακίνηση</td><td></td><td></td><td></td></tr>
     <tr><td><span class="perm">counts.run</span></td><td>Απογραφή: καταμέτρηση της λίστας της ημέρας</td><td>✓</td><td>✓</td><td></td></tr>
     <tr><td><span class="perm">counts.manage</span></td><td>Απογραφή: λίστες, ζώνες, ρυθμίσεις, ιστορικό</td><td>✓</td><td></td><td></td></tr>
     <tr><td><span class="perm">team.view</span></td><td>Παραγωγικότητα όλης της ομάδας</td><td>✓</td><td></td><td></td></tr>
-    <tr><td><span class="perm">receive.run</span></td><td>Παραλαβή: σάρωση</td><td></td><td></td><td></td></tr>
-    <tr><td><span class="perm">receive.send</span></td><td>Παραλαβή: καταχώριση στο SoftOne</td><td></td><td></td><td></td></tr>
+    <tr><td><span class="perm">receive.run</span> · <span class="perm">receive.send</span></td><td>Παραλαβή: σάρωση · καταχώριση στο SoftOne</td><td></td><td></td><td></td></tr>
     <tr><td><span class="perm">execute.run</span></td><td>Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις</td><td>✓</td><td></td><td>✓</td></tr>
     <tr><td><span class="perm">shipments.view</span></td><td>Αποστολές: κατάσταση από τους μεταφορείς</td><td>✓</td><td></td><td>✓</td></tr>
     <tr><td><span class="perm">cod.manage</span></td><td>Συμφωνία αντικαταβολών</td><td></td><td></td><td></td></tr>
@@ -696,11 +718,9 @@
     <tr><td><span class="perm">ai.*</span></td><td>Λειτουργίες AI (βοηθός, ετικέτες, διεύθυνση, batch, ελλείψεις, απόθεμα, σύνοψη, σφάλματα)</td><td>✓</td><td></td><td></td></tr>
     <tr><td><span class="perm">ai.payload</span> · <span class="perm">ai.audit</span> · <span class="perm">ai.admin</span></td><td>AI για payloads, ιστορικό όλων, ρυθμίσεις AI</td><td></td><td></td><td></td></tr>
     <tr><td><span class="perm">soft1.monitor</span></td><td>Παρακολούθηση κλήσεων και εκκρεμοτήτων SoftOne</td><td>✓</td><td></td><td></td></tr>
-    <tr><td><span class="perm">settings.manage</span></td><td>Αλλαγή ρυθμίσεων</td><td></td><td></td><td></td></tr>
-    <tr><td><span class="perm">users.manage</span> · <span class="perm">roles.manage</span></td><td>Διαχείριση χρηστών · ρόλων και δικαιωμάτων</td><td></td><td></td><td></td></tr>
+    <tr><td><span class="perm">settings.manage</span> · <span class="perm">users.manage</span> · <span class="perm">roles.manage</span></td><td>Ρυθμίσεις (και modules) · χρήστες · ρόλοι</td><td></td><td></td><td></td></tr>
     <tr><td><span class="perm">sessions.manage</span></td><td>Συνδέσεις και τερματικά</td><td>✓</td><td></td><td></td></tr>
     <tr><td><span class="perm">audit.view</span></td><td>Προβολή audit log</td><td>✓</td><td></td><td></td></tr>
-    <tr><td><span class="perm">license.manage</span></td><td>Άδεια χρήσης</td><td></td><td></td><td></td></tr>
-    <tr><td><span class="perm">license.issue</span> · <span class="perm">tenants.manage</span></td><td>Έκδοση αδειών, διαχείριση εταιρειών (μόνο εταιρεία super admin)</td><td></td><td></td><td></td></tr>
+    <tr><td><span class="perm">license.manage</span> · <span class="perm">license.issue</span> · <span class="perm">tenants.manage</span></td><td>Άδεια χρήσης · έκδοση αδειών, εταιρείες (μόνο super admin)</td><td></td><td></td><td></td></tr>
   </tbody>
 </table>

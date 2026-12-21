@@ -71,11 +71,52 @@ final class Perms
         'packer'     => ['Packer / εκτέλεση', ['orders.view', 'prices.view', 'picking.run', 'execute.run', 'shipments.view']],
     ];
 
+    /**
+     * Κατάλογος για τις οθόνες ρόλων/χρηστών: οι ομάδες της εφαρμογής και των modules,
+     * χωρίς τα δικαιώματα των modules που δεν είναι ενεργά στην εταιρεία ($active = false: όλα).
+     * @return array<string, array{0:string, 1:array<string,string>}>
+     */
+    public static function catalog(bool $active = true): array
+    {
+        $out = self::MODULES;
+        foreach (Modules::all() as $m) {
+            foreach ($m['perm_groups'] as $g => [$label, $perms]) {
+                $out[$g] = [$label, ($out[$g][1] ?? []) + (array) $perms];
+            }
+        }
+        if ($active) {
+            foreach ($out as $g => [$label, $perms]) {
+                $perms = array_filter($perms, static fn($p) => Modules::permAllowed((string) $p), ARRAY_FILTER_USE_KEY);
+                if ($perms) {
+                    $out[$g] = [$label, $perms];
+                } else {
+                    unset($out[$g]);
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Δικαιώματα ανενεργών modules δεν εμφανίζονται στις φόρμες· όταν αποθηκεύεται ρόλος ή χρήστης κρατιούνται όπως ήταν,
+     * ώστε να ισχύουν ξανά αν ενεργοποιηθεί το module.
+     * @param list<string> $old @param list<string> $new @return list<string>
+     */
+    public static function keepHidden(array $old, array $new): array
+    {
+        $visible = [];
+        foreach (self::catalog() as [, $perms]) {
+            $visible += $perms;
+        }
+        $hidden = array_filter($old, static fn($p) => isset(self::all()[$p]) && !isset($visible[$p]));
+        return array_values(array_unique(array_merge($new, $hidden)));
+    }
+
     /** @return array<string, string> δικαίωμα → ετικέτα */
     public static function all(): array
     {
         $out = [];
-        foreach (self::MODULES as [, $perms]) {
+        foreach (self::catalog(false) as [, $perms]) {
             $out += $perms;
         }
         return $out;
@@ -89,7 +130,7 @@ final class Perms
     /** Module ενός δικαιώματος ή τύπου συμβάντος (π.χ. 'execute.run' → execute, 'user_save' → users). */
     public static function module(string $key): string
     {
-        foreach (self::MODULES as $m => [, $perms]) {
+        foreach (self::catalog(false) as $m => [, $perms]) {
             if (isset($perms[$key])) {
                 return $m;
             }
@@ -110,6 +151,6 @@ final class Perms
     /** Ετικέτες module για φίλτρα audit (+ «Σύστημα»). */
     public static function moduleLabels(): array
     {
-        return array_map(static fn($m) => $m[0], self::MODULES) + ['system' => 'Σύστημα'];
+        return array_map(static fn($m) => $m[0], self::catalog(false)) + ['system' => 'Σύστημα'];
     }
 }

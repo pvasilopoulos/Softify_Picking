@@ -79,7 +79,7 @@ if (!$u) {
         <div class="tbl-wrap"><table class="tbl perm-tbl uf-ptbl">
           <thead><tr><th>Δικαίωμα</th><th class="c">Ρόλος</th><th>Για αυτόν τον χρήστη</th><th class="c">Τελικό</th></tr></thead>
           <tbody>
-          <?php foreach (Perms::MODULES as $m => [$ml, $perms]): ?>
+          <?php foreach (Perms::catalog() as $m => [$ml, $perms]): ?>
             <tr class="perm-mod" data-mod="<?= e($m) ?>"><td colspan="4"><b><?= e($ml) ?></b> <small class="muted" data-mod-n></small></td></tr>
             <?php foreach ($perms as $p => $pl): $ov = array_key_exists($p, $overrides) ? ($overrides[$p] ? 'allow' : 'deny') : ''; ?>
               <tr class="uf-p" data-p="<?= e($p) ?>" data-mod-of="<?= e($m) ?>" data-q="<?= e(mb_strtolower($pl . ' ' . $p . ' ' . $ml)) ?>">

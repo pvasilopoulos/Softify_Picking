@@ -27,6 +27,12 @@ final class SettingsController
 
     private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'ship', 'm365', 'printing', 'keys', 'items', 'reports', 'general'];
 
+    /** Υπάρχουσα ενότητα: της εφαρμογής, «modules» ή ενότητα ενεργού module. */
+    private static function paneOk(string $p): bool
+    {
+        return in_array($p, self::PANES, true) ? \App\Core\Modules::paneAllowed($p) : ($p === 'modules' || in_array($p, array_column(\App\Core\Modules::panes(), 0), true));
+    }
+
     public function index(): string
     {
         $v = [];
@@ -61,7 +67,7 @@ final class SettingsController
             ],
             'rule' => \App\Services\Fifo::rule(), 'print' => (array) App::config('soft1.print', []),
             'carriers' => \App\Carriers\Carriers::config(),
-            'pane' => in_array($_GET['pane'] ?? '', self::PANES, true) ? $_GET['pane'] : 'soft1',
+            'pane' => self::paneOk((string) ($_GET['pane'] ?? '')) ? $_GET['pane'] : 'soft1',
             'stockKpi' => ['orders' => count($plan), 'full' => $cnt('full'), 'partial' => $cnt('partial'), 'none' => $cnt('none')],
             'workstations' => \App\Services\Workstations::all(), 'currentWs' => \App\Services\Workstations::current(),
             'userWs' => !empty($user['workstation_id']) ? App::db()->one('SELECT * FROM workstations WHERE tenant_id = {T} AND id = ?', [(int) $user['workstation_id']]) : null,
@@ -183,7 +189,7 @@ final class SettingsController
         }
         Settings::set('soft1.endpoints', $ep);
         $this->saveWorkstations();
-        $pane = in_array(input('_pane'), self::PANES, true) ? (string) input('_pane') : 'soft1';
+        $pane = self::paneOk((string) input('_pane')) ? (string) input('_pane') : 'soft1';
         Settings::set('soft1.mode', input('mode') === 'live' ? 'live' : 'demo');
         if (($pw = (string) input('password', '')) !== '') {
             Settings::set('soft1.password_enc', Crypto::encrypt($pw));
@@ -370,10 +376,12 @@ final class SettingsController
         Settings::set('app.ws_detect', (bool) input('ws_detect'));
         Settings::set('app.ws_autocreate', (bool) input('ws_autocreate'));
         Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));
-        if (input('ship_form') !== null) {
+        if (input('ship_form') !== null && input('trk_minutes') !== null) {
             Settings::set('tracking', ['enabled' => (bool) input('trk_enabled'), 'minutes' => max(30, min(1440, (int) input('trk_minutes', 120))),
                 'stuck_days' => max(1, min(30, (int) input('trk_stuck', 3))), 'days' => max(7, min(90, (int) input('trk_days', 30)))]);
             Settings::set('cod', ['days' => max(1, min(90, (int) input('cod_days', 10)))]);
+        }
+        if (input('ship_form') !== null) {
             if (input('tv_title') !== null) {
                 Settings::set('tv', ['title' => mb_substr(trim((string) input('tv_title', '')), 0, 60), 'names' => (bool) input('tv_names')] + \App\Controllers\TvController::config());
             }
@@ -430,7 +438,14 @@ final class SettingsController
         if ($berr = \App\Core\Brand::save($_POST, $_FILES['brand_logo'] ?? null)) {
             flash('error', $berr);
         }
-        if (input('m365_form') !== null && ($mw = \App\Controllers\M365Controller::saveFrom($_POST))) {
+        if (input('m365_form') !== null && \App\Core\Modules::on('m365') && ($mw = \App\Controllers\M365Controller::saveFrom($_POST))) {
+            flash('warning', $mw);
+        }
+        // Ενότητες ρυθμίσεων των modules (πριν αλλάξει η κατάστασή τους) και μετά η ενότητα «Modules»
+        foreach (\App\Core\Modules::save($_POST) as $w) {
+            flash('warning', $w);
+        }
+        if (input('modules_form') !== null && ($mw = \App\Core\Modules::saveFrom($_POST))) {
             flash('warning', $mw);
         }
         flash('success', 'Οι ρυθμίσεις αποθηκεύτηκαν.');

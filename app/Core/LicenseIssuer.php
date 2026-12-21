@@ -329,6 +329,23 @@ final class LicenseIssuer
         return $err;
     }
 
+    /** Κωδικοί modules από τη φόρμα (έγκυρη μορφή, χωρίς διπλά, ταξινομημένοι). @return list<string> */
+    public static function moduleList(array $codes): array
+    {
+        $out = array_values(array_unique(array_filter(array_map(static fn($c) => strtolower(trim((string) $c)), $codes), static fn($c) => (bool) preg_match(Modules::CODE_RE, $c))));
+        sort($out);
+        return $out;
+    }
+
+    /** Κείμενο για τα modules μιας άδειας. */
+    public static function modulesText(?array $mods): string
+    {
+        if ($mods === null) {
+            return 'όλα τα modules';
+        }
+        return $mods ? 'modules: ' . implode(', ', array_map(static fn($c) => Modules::get($c)['name'] ?? $c, $mods)) : 'χωρίς προαιρετικά modules';
+    }
+
     /** @return array{key:string, data:array} */
     public static function issue(array $in, ?int $forTenant = null): array
     {
@@ -341,6 +358,10 @@ final class LicenseIssuer
             'install' => trim((string) ($in['install'] ?? '')) !== '' ? strtoupper(trim((string) $in['install'])) : null,
             'issued' => date('Y-m-d'),
         ];
+        // Προαιρετικά: μόνο συγκεκριμένα modules (modules_limit + modules[]). Χωρίς περιορισμό το πεδίο δεν γράφεται (όλα επιτρέπονται).
+        if (!empty($in['modules_limit'])) {
+            $data['modules'] = self::moduleList((array) ($in['modules'] ?? []));
+        }
         $kp = self::keypair();
         $body = 'MYS1.' . self::b64((string) json_encode($data, JSON_UNESCAPED_UNICODE));
         $key = $body . '.' . self::b64(sodium_crypto_sign_detached($body, sodium_crypto_sign_secretkey($kp)));

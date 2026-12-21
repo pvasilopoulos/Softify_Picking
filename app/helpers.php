@@ -75,7 +75,7 @@ function partial(string $tpl, array $data = []): string
 {
     extract($data, EXTR_SKIP);
     ob_start();
-    require ROOT . '/views/' . $tpl . '.php';
+    require \App\Core\Modules::view($tpl) ?? ROOT . '/views/' . $tpl . '.php';
     return (string) ob_get_clean();
 }
 
@@ -219,6 +219,9 @@ function hidden_col_classes(array $all, array $visible): string
  */
 function ai_on(?string $feature = null): bool
 {
+    if (!\App\Core\Modules::on('ai')) {
+        return false;
+    }
     static $c = null;
     $c ??= \App\Services\Ai\Ai::config() + ['key' => \App\Services\Ai\Ai::hasKey(), 'off' => \App\Services\Ai\Ai::limits((int) \App\Core\Auth::id())['off']];
     if (!$c['enabled'] || !$c['key'] || $c['off']) {
