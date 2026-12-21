@@ -41,10 +41,10 @@
     // Σύνολα ομάδων του μενού
     document.querySelectorAll('.nav-g').forEach(function (g) {
       var sum = 0; g.querySelectorAll('.nav-gi .pill').forEach(function (p) { sum += parseInt(p.textContent, 10) || 0; });
-      var btn = g.querySelector('.nav-l'), el = btn && btn.querySelector('.nav-sum');
+      var btn = g.querySelector(':scope > .nav-l, :scope > .nav-sl'), el = btn && btn.querySelector('.nav-sum');
       if (!btn) { return; }
       if (!sum) { if (el) { el.remove(); } return; }
-      if (!el) { el = document.createElement('span'); el.className = 'nav-sum'; btn.insertBefore(el, btn.querySelector('svg')); }
+      if (!el) { el = document.createElement('span'); el.className = 'nav-sum'; btn.insertBefore(el, btn.querySelector(':scope > .nav-chev') || btn.querySelector(':scope > svg:last-of-type')); }
       el.textContent = sum;
     });
   }

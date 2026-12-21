@@ -27,6 +27,7 @@ namespace App\Core;
  *   panes        κλειδιά ενοτήτων ρυθμίσεων που ανήκουν στο module (υπάρχουσες)
  *   settings     νέες ενότητες ρυθμίσεων: [[κλειδί, icon, τίτλος, υπότιτλος, partial]]
  *   save         fn(array $post): ?string — αποθήκευση από τη φόρμα των Ρυθμίσεων (επιστρέφει προειδοποίηση)
+ *   menu_provider fn(array $user): ?array — δικό του μενού για τον χρήστη: ['side' => δέντρο, 'foot' => ?λίστα, 'opts' => []] (βλ. App\Core\Menu)
  *   tick         fn(): mixed — σε κάθε κύκλο του συγχρονισμού (cron), ανά εταιρεία
  *   migrations   [αριθμός => [SQL | [Class, 'method']]] — αλλαγές βάσης του module (μία φορά, κοινές για όλες τις εταιρείες)
  *   tables       πίνακες του module με στήλη tenant_id (φίλτρο εταιρείας όπως στους πίνακες της εφαρμογής)
@@ -82,6 +83,7 @@ final class Modules
             'perms' => array_values(array_map('strval', (array) ($m['perms'] ?? []))), 'perm_groups' => (array) ($m['perm_groups'] ?? []),
             'routes' => $m['routes'] ?? null, 'nav' => array_values((array) ($m['nav'] ?? [])), 'menu' => (array) ($m['menu'] ?? []),
             'panes' => array_values((array) ($m['panes'] ?? [])), 'settings' => (array) ($m['settings'] ?? []), 'save' => $m['save'] ?? null,
+            'menu_provider' => $m['menu_provider'] ?? null,
             'tick' => $m['tick'] ?? null, 'migrations' => (array) ($m['migrations'] ?? []), 'tables' => array_values((array) ($m['tables'] ?? [])),
         ];
     }

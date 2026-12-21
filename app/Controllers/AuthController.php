@@ -112,8 +112,11 @@ final class AuthController
     /** Μενού: ποιες ομάδες έκλεισε ο χρήστης (αποθηκεύεται στον λογαριασμό του, ισχύει σε κάθε συσκευή). */
     public function saveNav(): never
     {
-        $closed = array_values(array_unique(array_filter(array_map(static fn($x) => mb_substr(trim((string) $x), 0, 40), (array) input('closed', [])))));
-        Auth::setPref('nav.closed', $closed ? array_slice($closed, 0, 20) : null);
+        $clean = static fn(string $k): array => array_slice(array_values(array_unique(array_filter(array_map(static fn($x) => mb_substr(trim((string) $x), 0, 80), (array) input($k, []))))), 0, 60);
+        $closed = $clean('closed');
+        $open = $clean('open');   // ομάδες που είναι αρχικά κλειστές και τις άνοιξε ο χρήστης
+        Auth::setPref('nav.closed', $closed ?: null);
+        Auth::setPref('nav.open', $open ?: null);
         json_out(['ok' => true]);
     }
 

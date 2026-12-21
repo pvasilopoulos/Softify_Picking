@@ -1825,6 +1825,7 @@ try {
     require __DIR__ . '/cod_report.php';
     require __DIR__ . '/license_change.php';
     require __DIR__ . '/exec_multi.php';
+    require __DIR__ . '/menus.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

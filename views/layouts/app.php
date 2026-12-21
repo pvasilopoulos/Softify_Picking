@@ -5,45 +5,10 @@ use App\Core\Auth;
 $u = user();
 $db = App::db();
 // Μετρητές του μενού (ίδιοι με τη ζωντανή ενημέρωση /live)
-$cnt = \App\Services\Live::counts();
-$nOpen = $cnt['orders']; $nBatches = $cnt['execute']; $nIssues = $cnt['issues']; $nCounts = $cnt['counts']; $nRecv = $cnt['receive']; $nShip = $cnt['shipments']; $problems = $cnt['soft1'];
-$items = [
-    ['', [['dashboard', '/dashboard', 'home', 'Dashboard', can('dashboard.view'), null]]],
-    ['Ροή εργασίας', [
-        ['orders', '/orders', 'orders', 'Παραγγελίες', can('orders.view'), $nOpen],
-        ['picking', '/pick', 'scan', 'Picking', can('picking.run'), null],
-        ['execute', '/execute', 'play', 'Εκτέλεση', can('execute.run'), $nBatches],
-        ['unbatch', '/unbatch', 'undo', 'Αποδέσμευση παραγγελιών', can('execute.run'), null],
-        ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
-        ['stock', '/stock', 'box', 'Απόθεμα', can('orders.view'), null],
-        ['stores', '/stock/stores', 'database', 'Απόθεμα ανά χώρο', can('orders.view'), null],
-        ['replenish', '/stock/replenish', 'download', 'Αναπλήρωση', can('orders.view'), null],
-        ['receive', '/receive', 'truck', 'Παραλαβή', can('receive.run'), $nRecv ?: null],
-        ['counts', '/counts', 'check', 'Απογραφή', can('counts.run'), $nCounts ?: null],
-        ['shipments', '/shipments', 'truck', 'Αποστολές', can('shipments.view'), $nShip ?: null],
-        ['cod', '/cod', 'euro', 'Αντικαταβολές', can('cod.manage'), null],
-        ['labels', '/labels', 'tag', 'Ετικέτες', can('labels.print'), null],
-        ['team', '/team', 'users', 'Παραγωγικότητα', can('team.view') || can('picking.run') || can('execute.run'), null],
-    ]],
-    ['Σύστημα', [
-        ['soft1', '/soft1', 'link', 'SoftOne', can('soft1.monitor'), $problems ?: null],
-        ['ai', '/ai', 'sparkles', 'AI', ai_on() || can('ai.audit'), null],
-        ['settings', '/settings', 'settings', 'Ρυθμίσεις', can('settings.manage'), null],
-    ]],
-    ['Ασφάλεια', [
-        ['users', '/users', 'user', 'Χρήστες', can('users.manage'), null],
-        ['roles', '/roles', 'shield', 'Ρόλοι & δικαιώματα', can('roles.manage'), null],
-        ['sessions', '/sessions', 'monitor', 'Συνδέσεις', can('sessions.manage'), can('sessions.manage') ? (\App\Core\Sessions::usage()['users'] ?: null) : null],
-        ['audit', '/audit', 'activity', 'Audit log', can('audit.view'), null],
-        ['license', '/license', 'key', 'Άδεια χρήσης', can('license.manage') || \App\Core\LicenseIssuer::eligible(), null],
-        ['tenants', '/tenants', 'users', 'Εταιρείες', \App\Services\Tenants::allowed(), null],
-    ]],
-];
-// Modules: στοιχεία ανενεργών modules κρύβονται· τα modules προσθέτουν δικά τους στοιχεία στην ομάδα που δηλώνουν
-foreach ($items as $gi => [$gLabel, $gLinks]) {
-    $gLinks = array_values(array_filter($gLinks, static fn($x) => \App\Core\Modules::navAllowed($x[0])));
-    $items[$gi][1] = array_merge($gLinks, $gLabel === '' ? [] : \App\Core\Modules::menu($gLabel));
-}
+// Μενού: προεπιλογή ή μενού του Menu builder (εταιρεία / ρόλος / χρήστης)· μετρητές ίδιοι με τη ζωντανή ενημέρωση /live
+$menu = \App\Core\Menu::current();
+$reqPath = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+$footItems = \App\Core\Menu::footItems($menu['foot']);
 $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['name'])[1] ?? '', 0, 1)));
 ?><!doctype html>
 <html lang="el">
@@ -69,24 +34,12 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
   <aside class="side" id="side">
     <div class="brand"><?= \App\Core\Brand::markHtml() ?><span><?= e(\App\Core\Brand::name()) ?><small><?= e(\App\Core\Brand::subtitle() ?: (App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα')) ?></small></span><i class="live-dot" data-live-dot hidden title="Ζωντανή ενημέρωση"></i></div>
     <nav class="nav">
-      <?php $navClosed = (array) Auth::pref('nav.closed', []); foreach ($items as [$label, $links]):
-          $vis = array_values(array_filter($links, static fn($x) => $x[4]));
-          if (!$vis) { continue; }
-          $hasOn = (bool) array_filter($vis, static fn($x) => $x[0] === $nav);
-          // Ομάδα κλειστή όπως την άφησε ο χρήστης — εκτός αν περιέχει τη σελίδα που είναι ανοιχτή τώρα
-          $closed = $label !== '' && in_array($label, $navClosed, true) && !$hasOn;
-          $sum = array_sum(array_map(static fn($x) => (int) $x[5], $vis)); ?>
-        <div class="nav-g<?= $closed ? ' closed' : '' ?>"<?= $label !== '' ? ' data-nav-g="' . e($label) . '"' : '' ?>>
-          <?php if ($label !== ''): ?><button type="button" class="nav-l" data-nav-toggle aria-expanded="<?= $closed ? 'false' : 'true' ?>"><span><?= e($label) ?></span><?php if ($sum): ?><span class="nav-sum"><?= $sum ?></span><?php endif; ?><?= icon('chevron', 14) ?></button><?php endif; ?>
-          <div class="nav-gi"><div>
-          <?php foreach ($vis as [$key, $href, $ic, $text, $allowed, $cnt]): ?>
-            <a href="<?= $href ?>" data-nav="<?= e($key) ?>" class="<?= $nav === $key ? 'on' : '' ?>"<?= $closed ? ' tabindex="-1"' : '' ?>><?= icon($ic) ?><span><?= e($text) ?></span><?php if ($cnt): ?><span class="pill num"><?= $cnt ?></span><?php endif; ?></a>
-          <?php endforeach; ?>
-          </div></div>
-        </div>
-      <?php endforeach; ?>
+      <?= \App\Core\Menu::renderSide($menu['side'], (string) ($nav ?? ''), $menu['opts'], null, $reqPath) ?>
     </nav>
     <div class="side-foot">
+      <?php if ($menu['foot'] !== null && !empty($menu['opts']['foot_desktop']) && $footItems): ?>
+        <nav class="side-quick" aria-label="Γρήγοροι σύνδεσμοι"><?php foreach ($footItems as [$k, $h, $ic, $t, $c, $bl]): ?><a href="<?= e($h) ?>" data-nav="<?= e($k) ?>" class="<?= ($nav ?? '') === $k ? 'on' : '' ?>" title="<?= e($t) ?>" aria-label="<?= e($t) ?>"<?= $bl ? ' target="_blank" rel="noopener"' : '' ?>><?= icon($ic, 18) ?><?php if ($c): ?><i class="num"><?= $c > 99 ? '99+' : $c ?></i><?php endif; ?></a><?php endforeach; ?></nav>
+      <?php endif; ?>
       <div class="me">
         <span class="avatar"><?= e($ini) ?></span>
         <a href="/account/password" style="min-width:0;color:inherit" title="Ο λογαριασμός μου · αλλαγή κωδικού"><b><?= e($u['name']) ?></b><small><?= e(Auth::roleLabel($u['role'])) ?></small></a>
@@ -141,20 +94,9 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
     <?= $content ?>
   </main>
 </div>
-<?php
-$tbItems = array_values(array_filter([
-    ['picking', '/pick', 'scan', 'Picking', can('picking.run'), null],
-    ['counts', '/counts', 'check', 'Απογραφή', can('counts.run'), $nCounts ?: null],
-    ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
-    ['receive', '/receive', 'truck', 'Παραλαβή', can('receive.run'), $nRecv ?: null],
-    ['execute', '/execute', 'play', 'Εκτέλεση', can('execute.run'), $nBatches ?: null],
-    ['orders', '/orders', 'orders', 'Παραγγελίες', can('orders.view'), null],
-    ['dashboard', '/dashboard', 'home', 'Αρχική', can('dashboard.view'), null],
-], static fn($x) => $x[4]));
-?>
-<nav class="tbar" aria-label="Γρήγορη πλοήγηση">
-  <?php foreach (array_slice($tbItems, 0, 3) as [$k, $h, $ic, $t, , $c]): ?>
-    <a href="<?= $h ?>" data-nav="<?= e($k) ?>" class="<?= $nav === $k ? 'on' : '' ?>"><span class="tb-ic"><?= icon($ic, 21) ?><?php if ($c): ?><i class="num"><?= $c > 99 ? '99+' : $c ?></i><?php endif; ?></span><span><?= e($t) ?></span></a>
+<nav class="tbar" aria-label="Γρήγορη πλοήγηση" style="--tb-n:<?= count(array_slice($footItems, 0, 4)) + 1 ?>">
+  <?php foreach (array_slice($footItems, 0, 4) as [$k, $h, $ic, $t, $c, $bl]): ?>
+    <a href="<?= e($h) ?>"<?= $bl ? ' target="_blank" rel="noopener"' : '' ?> data-nav="<?= e($k) ?>" class="<?= $nav === $k ? 'on' : '' ?>"><span class="tb-ic"><?= icon($ic, 21) ?><?php if ($c): ?><i class="num"><?= $c > 99 ? '99+' : $c ?></i><?php endif; ?></span><span><?= e($t) ?></span></a>
   <?php endforeach; ?>
   <button type="button" data-side-toggle><span class="tb-ic"><?= icon('menu', 21) ?></span><span>Άλλα</span></button>
 </nav>

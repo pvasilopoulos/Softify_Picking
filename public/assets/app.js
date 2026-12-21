@@ -1616,11 +1616,17 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 /* Μενού: ομάδες που ανοιγοκλείνουν· η επιλογή αποθηκεύεται στον λογαριασμό του χρήστη */
 document.addEventListener('click', function (e) {
   var b = e.target.closest && e.target.closest('[data-nav-toggle]'); if (!b) { return; }
-  var g = b.closest('.nav-g'), closed = g.classList.toggle('closed');
+  var g = b.closest('.nav-g'), closed = g.classList.toggle('closed'), nav = g.closest('.nav') || document;
   b.setAttribute('aria-expanded', closed ? 'false' : 'true');
-  g.querySelectorAll('.nav-gi a').forEach(function (a) { if (closed) { a.setAttribute('tabindex', '-1'); } else { a.removeAttribute('tabindex'); } });
+  // Υπο-ομάδες: ένα στοιχείο μπαίνει στη σειρά του Tab μόνο αν όλες οι ομάδες γύρω του είναι ανοιχτές
+  nav.querySelectorAll('.nav-gi a, .nav-gi [data-nav-toggle]').forEach(function (a) {
+    var own = a.matches('[data-nav-toggle]') ? a.parentElement.parentElement : a;
+    if (own && own.closest('.nav-g.closed')) { a.setAttribute('tabindex', '-1'); } else { a.removeAttribute('tabindex'); }
+  });
+  if (b.closest('[data-menu-preview]')) { return; }   // προεπισκόπηση του Menu builder: δεν αποθηκεύεται
   var body = new URLSearchParams(), tok = (document.querySelector('meta[name=csrf]') || {}).content || '';
-  document.querySelectorAll('.nav-g.closed[data-nav-g]').forEach(function (x) { body.append('closed[]', x.getAttribute('data-nav-g')); });
+  document.querySelectorAll('.side .nav-g.closed[data-nav-g]').forEach(function (x) { body.append('closed[]', x.getAttribute('data-nav-g')); });
+  document.querySelectorAll('.side .nav-g[data-def-closed]:not(.closed)').forEach(function (x) { body.append('open[]', x.getAttribute('data-nav-g')); });
   body.append('_csrf', tok);
   fetch('/account/nav', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRF-Token': tok }, body: body }).catch(function () {});
 });

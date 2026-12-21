@@ -59,6 +59,17 @@ final class Icons
         'euro'     => '<path d="M4 10h12"/><path d="M4 14h9"/><path d="M19 6a7.7 7.7 0 0 0-5.2-2A7.9 7.9 0 0 0 6 12c0 4.4 3.5 8 7.8 8 2 0 3.8-.8 5.2-2"/>',
     ];
 
+    /** Ονόματα όλων των εικονιδίων (επιλογή εικονιδίου στο Menu builder). @return list<string> */
+    public static function names(): array
+    {
+        return array_keys(self::P);
+    }
+
+    public static function has(string $name): bool
+    {
+        return isset(self::P[$name]);
+    }
+
     public static function svg(string $name, int $size = 18): string
     {
         $p = self::P[$name] ?? self::P['box'];
