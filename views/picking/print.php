@@ -29,6 +29,7 @@ $byTote = static function (array $targets): array {
     return $m;
 };
 $col = static fn(string $k) => in_array($k, $cols, true);
+$seqMap = \App\Services\PickList::seqMap($orders);
 $ncols = count($cols);
 $qtyIdx = array_search('qty', $cols, true);
 $tq = static fn(array $list) => array_sum(array_column($list, 'qty'));
@@ -172,7 +173,7 @@ $printed = date('d/m/Y H:i');
           <div class="th-n"><?= $col('check') ? '☐ ' : '' ?><?= e($st['name']) ?></div>
           <div class="muted"><?= e($var) ?><?= $col('code') ? ' · ' . e($st['code']) : '' ?><?= $col('barcode') && $st['barcode'] ? ' · ' . e($st['barcode']) : '' ?></div>
           <?php if ($col('totes')): ?><div class="th-tot"><?php foreach ($byTote($st['targets']) as $tn => $tqn): ?><?= $tote($tn, $tqn) ?><?php endforeach; ?></div><?php endif; ?>
-          <?php if ($col('orders') || $col('seq')): $or = \App\Services\PickList::orderRefs($st['targets']); ?><div class="th-ord"><?php if ($col('orders')): ?><?= e(implode(', ', array_column($or, 'fincode'))) ?><?php endif; ?><?php if ($col('seq')): ?><?= $col('orders') ? ' · ' : '' ?>α/α <b><?= e(implode(', ', array_column($or, 'seq'))) ?></b><?php endif; ?></div><?php endif; ?>
+          <?php if ($col('orders') || $col('seq')): $or = \App\Services\PickList::orderRefs($st['targets'], $seqMap); ?><div class="th-ord"><?php if ($col('orders')): ?><?= e(implode(', ', array_column($or, 'fincode'))) ?><?php endif; ?><?php if ($col('seq')): ?><?= $col('orders') ? ' · ' : '' ?>α/α <b><?= e(implode(', ', array_column($or, 'seq'))) ?></b><?php endif; ?></div><?php endif; ?>
           <?php if ($col('stores') && ($sh = $storesHtml($st)) !== ''): ?><div><?= $sh ?></div><?php endif; ?>
           <?php if ($col('linebc') && ($st['barcode'] || $st['code'])): ?><div class="lbc"><?= Barcode::svg((string) ($st['barcode'] ?: $st['code']), 30) ?></div><?php endif; ?>
         </div>
@@ -206,8 +207,8 @@ $printed = date('d/m/Y H:i');
             case 'model': ?><td style="font-family:monospace"><?= e($st['model']) ?></td><?php break;
             case 'qty': ?><td class="r qt"><b><?= qty($st['qty']) ?></b></td><?php break;
             case 'totes': ?><td><?php foreach ($byTote($st['targets']) as $tn => $tqn): ?><?= $tote($tn, $tqn) ?><?php endforeach; ?></td><?php break;
-            case 'orders': ?><td class="ords"><?= e(implode(', ', array_column(\App\Services\PickList::orderRefs($st['targets']), 'fincode'))) ?></td><?php break;
-            case 'seq': ?><td class="seqs"><b><?= e(implode(', ', array_column(\App\Services\PickList::orderRefs($st['targets']), 'seq'))) ?></b></td><?php break;
+            case 'orders': ?><td class="ords"><?= e(implode(', ', array_column(\App\Services\PickList::orderRefs($st['targets'], $seqMap), 'fincode'))) ?></td><?php break;
+            case 'seq': ?><td class="seqs"><b><?= e(implode(', ', array_column(\App\Services\PickList::orderRefs($st['targets'], $seqMap), 'seq'))) ?></b></td><?php break;
             case 'stores': ?><td><?= $storesHtml($st) ?></td><?php break;
             case 'linebc': ?><td class="lbc"><?= $st['barcode'] || $st['code'] ? Barcode::svg((string) ($st['barcode'] ?: $st['code']), 34) : '' ?></td><?php break;
           endswitch; ?>

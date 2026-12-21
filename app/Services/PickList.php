@@ -25,7 +25,7 @@ final class PickList
         'qty'     => ['Ποσότητα', true],
         'totes'   => ['Βάλε στο τελάρο', true],
         'orders'  => ['Παραγγελίες του είδους (κωδικοί, με κόμμα)', true],
-        'seq'     => ['Α/Α στην εκτέλεση (με κόμμα, ίδια σειρά)', true],
+        'seq'     => ['Α/Α στην εκτέλεση (1, 2, 3… με κόμμα, ίδια σειρά)', true],
         'stores'  => ['Άλλοι χώροι · ⚠ οριακό απόθεμα', true],
         'linebc'  => ['Barcode γραμμής για scan', false],
     ];
@@ -88,15 +88,30 @@ final class PickList
     }
 
     /**
-     * Παραγγελίες ενός είδους με τον α/α τους στην εκτέλεση (= αριθμός τελάρου, όπως στην ουρά της Εκτέλεσης),
+     * Αύξων αριθμός κάθε παραγγελίας του batch (1, 2, 3…), με τη σειρά της Εκτέλεσης: τελάρο, μετά παραγγελία.
+     * Ίδιος στην ουρά της Εκτέλεσης και στο picking list, και όταν όλες μοιράζονται ένα τελάρο.
+     * @param list<array> $orders γραμμές orders (tote, findoc, fincode) @return array<string, int> fincode → α/α
+     */
+    public static function seqMap(array $orders): array
+    {
+        usort($orders, static fn($a, $b) => [(int) $a['tote'], (int) $a['findoc']] <=> [(int) $b['tote'], (int) $b['findoc']]);
+        $out = [];
+        foreach ($orders as $i => $o) {
+            $out[(string) $o['fincode']] = $i + 1;
+        }
+        return $out;
+    }
+
+    /**
+     * Παραγγελίες ενός είδους με τον α/α τους στην εκτέλεση (από το seqMap· χωρίς αυτό: αριθμός τελάρου),
      * μία φορά η καθεμία, με τη σειρά της εκτέλεσης. @return list<array{fincode:string, seq:int}>
      */
-    public static function orderRefs(array $targets): array
+    public static function orderRefs(array $targets, array $seq = []): array
     {
         $m = [];
         foreach ($targets as $t) {
             $k = (string) $t['fincode'];
-            $m[$k] = ['fincode' => $k, 'seq' => (int) $t['tote']];
+            $m[$k] = ['fincode' => $k, 'seq' => (int) ($seq[$k] ?? $t['tote'])];
         }
         usort($m, static fn($a, $b) => [$a['seq'], $a['fincode']] <=> [$b['seq'], $b['fincode']]);
         return $m;

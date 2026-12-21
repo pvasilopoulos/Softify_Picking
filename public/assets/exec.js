@@ -41,7 +41,7 @@
   var matches = function (o) {
     if (qcarrier && (o.carrier || '') !== qcarrier) { return false; }
     if (!qtext) { return true; }
-    var hay = norm([o.fincode, o.findoc, o.customer, o.phone, o.voucher, o.doc, o.tote, 'T' + o.tote].concat(o.lines.map(function (l) { return l.code + ' ' + l.barcode + ' ' + l.name; })).join(' '));
+    var hay = norm([o.fincode, o.findoc, o.customer, o.phone, o.voucher, o.doc, o.tote, 'T' + o.tote, '#' + o.seq].concat(o.lines.map(function (l) { return l.code + ' ' + l.barcode + ' ' + l.name; })).join(' '));
     return qtext.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
   };
   var visible = function (o) {
@@ -73,13 +73,13 @@
   var order = function () {
     var idx = orders.map(function (o, i) { return i; });
     var key = {
-      tote: function (i) { return [orders[i].tote]; },
-      status: function (i) { return [stateOf(orders[i]), orders[i].tote]; },
-      carrier: function (i) { return [orders[i].carrierName || 'ω', orders[i].tote]; },
-      pieces: function (i) { return [-pieces(orders[i]), orders[i].tote]; },
-      value: function (i) { return [-(orders[i].total || 0), orders[i].tote]; },
-      date: function (i) { return [orders[i].date || '', orders[i].tote]; }
-    }[qsort] || function (i) { return [orders[i].tote]; };
+      tote: function (i) { return [orders[i].seq]; },
+      status: function (i) { return [stateOf(orders[i]), orders[i].seq]; },
+      carrier: function (i) { return [orders[i].carrierName || 'ω', orders[i].seq]; },
+      pieces: function (i) { return [-pieces(orders[i]), orders[i].seq]; },
+      value: function (i) { return [-(orders[i].total || 0), orders[i].seq]; },
+      date: function (i) { return [orders[i].date || '', orders[i].seq]; }
+    }[qsort] || function (i) { return [orders[i].seq]; };
     return idx.sort(function (a, b) { var x = key(a), y = key(b); for (var k = 0; k < x.length; k++) { if (x[k] < y[k]) { return -1; } if (x[k] > y[k]) { return 1; } } return a - b; });
   };
   var checkPct = function (o) { var t = 0, c = 0; o.lines.forEach(function (l) { if (l.qty > 0) { t += l.qty; c += Math.min(l.checked, l.qty); } }); return t ? Math.round(100 * c / t) : 0; };
@@ -97,7 +97,7 @@
       var c = o.carrier && carriers[o.carrier];
       var sub = o.error ? '<span class="e">⚠ ' + esc(o.error) + '</span>' : esc(o.customer);
       var pc = checkPct(o);
-      return '<div class="qitem' + cls + '" data-i="' + i + '"><span class="tote">' + (isDone(o) ? '✓' : o.tote) + '</span>' +
+      return '<div class="qitem' + cls + '" data-i="' + i + '"><span class="tote" title="Α/Α ' + o.seq + ' · τελάρο T' + o.tote + '">' + (isDone(o) ? '✓' : o.seq) + (B.sharedTote && !isDone(o) ? '<small class="qtt">T' + o.tote + '</small>' : '') + '</span>' +
         '<div class="qi"><div class="qrow"><b><span data-cp="' + esc(o.fincode) + '" data-cp-label="Παραγγελία" title="Κλικ για αντιγραφή">' + esc(o.fincode) + '</span>' + (o.priority ? ' <span class="prio" title="Επείγουσα">●</span>' : '') + '</b><span class="qmeta">' + pieces(o) + ' τεμ.' + (M ? ' · ' + money(o.total || 0) : '') + '</span></div>' +
         '<small>' + sub + '</small>' +
         qthumbs(o) +
@@ -266,7 +266,7 @@
       main = '<button class="btn primary xl" data-run' + dis + '><span>▶ Εκτέλεση</span><small>' + runLabel() + '</small>' + KB.kbd('run') + '</button>';
     }
     card.innerHTML =
-      '<div class="xtop"><span class="big-tote">' + o.tote + '</span><div class="xtt"><h2><span data-cp="' + esc(o.fincode) + '" data-cp-label="Παραγγελία" title="Κλικ για αντιγραφή">' + esc(o.fincode) + '</span>' + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc" data-cp="' + o.findoc + '" data-cp-label="FINDOC" title="Κλικ για αντιγραφή">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
+      '<div class="xtop"><span class="big-tote" title="Α/Α ' + o.seq + ' · τελάρο T' + o.tote + '">' + o.seq + (B.sharedTote ? '<small>T' + o.tote + '</small>' : '') + '</span><div class="xtt"><h2><span data-cp="' + esc(o.fincode) + '" data-cp-label="Παραγγελία" title="Κλικ για αντιγραφή">' + esc(o.fincode) + '</span>' + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc" data-cp="' + o.findoc + '" data-cp-label="FINDOC" title="Κλικ για αντιγραφή">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
         '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + (M ? ' · <b>' + money(o.total) + '</b>' : '') + ' · ' + pieces(o) + ' τεμ.</div>' +
         (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') +
         (o.decision && o.short > 0 ? '<div class="xcomment">½ ' + esc(o.decisionLabel || '') + ' · λείπουν ' + o.short + ' τεμ.' + (B.canDecide ? ' · <a href="' + shortUrl(o) + '">ενημέρωση πελάτη / αλλαγή</a>' : '') + '</div>' : '') + '</div>' +

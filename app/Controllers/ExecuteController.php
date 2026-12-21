@@ -91,7 +91,7 @@ final class ExecuteController
             (new \App\Services\Fifo())->run();   // τρέχουσα δέσμευση για την οθόνη
         }
         $b = $db->one('SELECT b.*, u.name AS user_name FROM batches b LEFT JOIN users u ON u.tenant_id = {T} AND u.id = b.user_id WHERE b.tenant_id = {T} AND b.id = ?', [(int) $id]) ?? abort(404);
-        $orders = $db->all('SELECT * FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote', [$b['id']]);
+        $orders = $db->all('SELECT * FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote, findoc', [$b['id']]);
         $lines = [];
         foreach ($db->all('SELECT l.* FROM order_lines l JOIN orders o ON o.tenant_id = {T} AND o.findoc = l.findoc WHERE l.tenant_id = {T} AND o.batch_id = ? ORDER BY l.bin, l.item_code', [$b['id']]) as $l) {
             $lines[$l['findoc']][] = $l;

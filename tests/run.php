@@ -628,10 +628,17 @@ try {
     \App\Core\Settings::set('app.picklist', ['columns' => ['stop', 'item', 'qty', 'totes', 'stores'], 'v2_added' => true, 'image_added' => true]);
     $upg = \App\Services\PickList::config()['columns'];
     \App\Core\Settings::set('app.picklist', null);
-    check('Picking list: παραγγελίες ανά είδος με κόμμα και α/α εκτέλεσης (σειρά τελάρου), και σε ήδη αποθηκευμένες ρυθμίσεις',
+    check('Picking list: παραγγελίες ανά είδος με κόμμα και αύξων αριθμός εκτέλεσης (1, 2, 3…, και με κοινό τελάρο), και σε ήδη αποθηκευμένες ρυθμίσεις',
         str_contains($html2, '>Παραγγελίες<') && str_contains($html2, '>Α/Α εκτ.<') && $fcs && str_contains($html2, 'class="ords"') && str_contains($html2, e((string) $fcs[0]))
         && array_column($refs, 'fincode') === ['C', 'B', 'A'] && array_column($refs, 'seq') === [1, 2, 3]
+        && ($sm = \App\Services\PickList::seqMap([['fincode' => 'X', 'findoc' => 9, 'tote' => 1], ['fincode' => 'Y', 'findoc' => 3, 'tote' => 1], ['fincode' => 'Z', 'findoc' => 1, 'tote' => 2]])) === ['Y' => 1, 'X' => 2, 'Z' => 3]
+        && array_column(\App\Services\PickList::orderRefs([['fincode' => 'X', 'tote' => 1], ['fincode' => 'Y', 'tote' => 1]], $sm), 'seq') === [1, 2]
         && $upg === ['stop', 'item', 'qty', 'totes', 'orders', 'seq', 'stores'] && $oldCfg['v3_added'] === true, json_encode($upg));
+    $exB = (new \App\Controllers\ExecuteController())->batch((string) $bl['id']);
+    preg_match('/window\.BATCH = (\{.*?\});<\/script>/s', $exB, $bm);
+    $bj = json_decode($bm[1] ?? '{}', true) ?: [];
+    check('Εκτέλεση: αύξων αριθμός 1…N με τη σειρά τελάρου, ίδιος με το picking list', isset($bj['sharedTote']) && array_column($bj['orders'] ?? [], 'seq') === range(1, count($bj['orders'] ?? [1]))
+        && array_column($bj['orders'], 'seq', 'fincode') == \App\Services\PickList::seqMap($d->all('SELECT tote, findoc, fincode FROM orders WHERE tenant_id = {T} AND batch_id = ?', [$bl['id']])));
     (new Batches())->release($bl['id']);
 
     echo "▶ Διαγραφή / επαναφορά picking\n";

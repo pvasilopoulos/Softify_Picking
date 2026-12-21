@@ -7,13 +7,16 @@ $cfg = Carriers::config();
 $M = \App\Services\ItemFields::money();
 $data = [];
 $pieces = 0.0;
+// Αύξων αριθμός (1, 2, 3…) με τη σειρά τελάρου· ίδιος με το picking list
+$seqMap = \App\Services\PickList::seqMap($orders);
+$sharedTote = count(array_unique(array_map(static fn($o) => (int) $o['tote'], $orders))) < count($orders);
 foreach ($orders as $o) {
     $ls = $lines[$o['findoc']] ?? [];
     $v = $vouchers[$o['findoc']] ?? null;
     $cc = Carriers::forOrder($o);
     $shortQ = array_sum(array_map(static fn($l) => (float) $l['qty_short'], $ls));
     $data[] = [
-        'findoc' => (int) $o['findoc'], 'fincode' => $o['fincode'], 'tote' => (int) $o['tote'], 'status' => $o['status'], 'packed' => !empty($o['packed_at']), 'picked' => array_sum(array_map(static fn($l) => (float) $l['qty_picked'], $ls)),
+        'findoc' => (int) $o['findoc'], 'fincode' => $o['fincode'], 'tote' => (int) $o['tote'], 'seq' => $seqMap[(string) $o['fincode']] ?? 0, 'status' => $o['status'], 'packed' => !empty($o['packed_at']), 'picked' => array_sum(array_map(static fn($l) => (float) $l['qty_picked'], $ls)),
         'doc' => $o['erp_doc'], 'hasErpId' => !empty($o['erp_findoc']), 'date' => dt($o['trndate']),
         'customer' => $o['customer_name'], 'zip' => $o['ship_zip'], 'cityName' => $o['ship_city'], 'city' => trim($o['ship_zip'] . ' ' . $o['ship_city']),
         'address' => $o['ship_address'], 'phone' => $o['phone'], 'email' => $o['email'],
@@ -37,7 +40,7 @@ foreach ($orders as $o) {
 }
 $printAfter = (string) App::config('app.print_after', 'label');
 $js = [
-    'orders' => $data, 'requireCheck' => Execute::requireCheck(), 'convertMode' => Execute::convertMode(), 'strict' => Execute::reserveMode() === 'strict',
+    'orders' => $data, 'sharedTote' => $sharedTote, 'requireCheck' => Execute::requireCheck(), 'convertMode' => Execute::convertMode(), 'strict' => Execute::reserveMode() === 'strict',
     'auto' => ['voucher' => (bool) App::config('app.voucher_on_execute', true), 'label' => in_array($printAfter, ['label', 'both'], true),
         'slip' => in_array($printAfter, ['slip', 'both'], true), 'doc' => (bool) App::config('app.print_doc', false)],
     'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open', 'batchId' => (int) $b['id'], 'canDecide' => can('stock.issues'), 'canEdit' => \App\Core\Modules::on('orderedit') && can('orderedit.use'),
