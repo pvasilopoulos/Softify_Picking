@@ -99,6 +99,16 @@ HTML;
     $cmd = escapeshellarg($browser) . ' --headless=new --disable-gpu --no-first-run --no-pdf-header-footer --run-all-compositor-stages-before-draw'
         . ' --virtual-time-budget=4000 --user-data-dir=' . escapeshellarg($profile) . ' --print-to-pdf=' . escapeshellarg($pdf) . ' ' . escapeshellarg($url);
     exec($cmd . ' 2>&1', $o, $rc);
+    // Ο Edge μπορεί να γράψει το PDF λίγο αφού επιστρέψει: αναμονή έως 90″ μέχρι να σταθεροποιηθεί το μέγεθος
+    for ($t = 0, $last = -1; $t < 180; $t++) {
+        clearstatcache();
+        $sz = is_file($pdf) ? filesize($pdf) : -1;
+        if ($sz > 0 && $sz === $last) {
+            break;
+        }
+        $last = $sz;
+        usleep(500000);
+    }
     clearstatcache();
     echo is_file($pdf) ? '  PDF: dist/docs/' . $file . '.pdf (' . round(filesize($pdf) / 1024) . " KB)\n" : "  Αποτυχία PDF ($rc): " . implode(' ', array_slice($o, -3)) . "\n";
     if (is_file($pdf)) {   // αντίγραφο στο docs/pdf: μπαίνει στο git και στο πακέτο, ανοίγει από Ρυθμίσεις → Τεκμηρίωση
