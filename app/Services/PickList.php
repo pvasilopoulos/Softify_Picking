@@ -24,6 +24,8 @@ final class PickList
         'model'   => ['Κωδικός μοντέλου', false],
         'qty'     => ['Ποσότητα', true],
         'totes'   => ['Βάλε στο τελάρο', true],
+        'orders'  => ['Παραγγελίες του είδους (κωδικοί, με κόμμα)', true],
+        'seq'     => ['Α/Α στην εκτέλεση (με κόμμα, ίδια σειρά)', true],
         'stores'  => ['Άλλοι χώροι · ⚠ οριακό απόθεμα', true],
         'linebc'  => ['Barcode γραμμής για scan', false],
     ];
@@ -85,6 +87,21 @@ final class PickList
         return $out;
     }
 
+    /**
+     * Παραγγελίες ενός είδους με τον α/α τους στην εκτέλεση (= αριθμός τελάρου, όπως στην ουρά της Εκτέλεσης),
+     * μία φορά η καθεμία, με τη σειρά της εκτέλεσης. @return list<array{fincode:string, seq:int}>
+     */
+    public static function orderRefs(array $targets): array
+    {
+        $m = [];
+        foreach ($targets as $t) {
+            $k = (string) $t['fincode'];
+            $m[$k] = ['fincode' => $k, 'seq' => (int) $t['tote']];
+        }
+        usort($m, static fn($a, $b) => [$a['seq'], $a['fincode']] <=> [$b['seq'], $b['fincode']]);
+        return $m;
+    }
+
     /** Μόνο ό,τι δεν έχει μαζευτεί ακόμη: ποσότητες = υπόλοιπο, τελάρα με υπόλοιπο. */
     public static function pending(array $stops): array
     {
@@ -144,6 +161,14 @@ final class PickList
         if (isset($c['columns']) && empty($c['v2_added'])) {
             $c['columns'] = array_values(array_unique(array_merge(['stop'], (array) $c['columns'], ['stores'])));
         }
+        // Παραγγελίες ανά είδος και α/α εκτέλεσης: προστίθενται μία φορά, μετά το «Βάλε στο τελάρο»
+        if (isset($c['columns']) && empty($c['v3_added'])) {
+            $cols = array_values(array_diff((array) $c['columns'], ['orders', 'seq']));
+            $at = array_search('totes', $cols, true);
+            $at = $at === false ? array_search('qty', $cols, true) : $at;
+            array_splice($cols, $at === false ? count($cols) : $at + 1, 0, ['orders', 'seq']);
+            $c['columns'] = $cols;
+        }
         if (!isset($c['group']) && ($g = App::config('app.picklist_group'))) {
             $c['group'] = $g;
         }
@@ -171,7 +196,7 @@ final class PickList
             'zone_break' => (bool) ($c['zone_break'] ?? false), 'nobin_section' => (bool) ($c['nobin_section'] ?? $d['nobin_section']), 'split' => (bool) ($c['split'] ?? false),
             'qr' => (bool) ($c['qr'] ?? $d['qr']), 'tote_colors' => (bool) ($c['tote_colors'] ?? $d['tote_colors']),
             'page_numbers' => (bool) ($c['page_numbers'] ?? $d['page_numbers']), 'autoprint' => (bool) ($c['autoprint'] ?? false),
-            'image_added' => true, 'v2_added' => true,
+            'image_added' => true, 'v2_added' => true, 'v3_added' => true,
         ];
     }
 

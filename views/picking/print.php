@@ -61,7 +61,7 @@ $storesHtml = static function (array $st) use ($extras): string {
 };
 $label = static fn(string $c) => match ($c) {
     'stop' => '#', 'check' => '☐', 'image' => '', 'item' => $cfg['group'] === 'model' ? 'Χρώμα · μέγεθος' : 'Είδος', 'bin' => 'Θέση', 'barcode' => 'Barcode', 'code' => 'Κωδικός',
-    'model' => 'Μοντέλο', 'qty' => 'Ποσ.', 'totes' => 'Βάλε στο τελάρο', 'stores' => 'Άλλοι χώροι', 'linebc' => 'Scan', default => '',
+    'model' => 'Μοντέλο', 'qty' => 'Ποσ.', 'totes' => 'Βάλε στο τελάρο', 'orders' => 'Παραγγελίες', 'seq' => 'Α/Α εκτ.', 'stores' => 'Άλλοι χώροι', 'linebc' => 'Scan', default => '',
 };
 $carrier = static fn(array $o) => \App\Carriers\Carriers::forOrder($o) !== null ? \App\Carriers\Carriers::name(\App\Carriers\Carriers::forOrder($o)) : (string) $o['courier_name'];
 $printed = date('d/m/Y H:i');
@@ -93,6 +93,9 @@ $printed = date('d/m/Y H:i');
   td.ck{font-size:1.3em;width:16px}
   td.no{width:22px;font-weight:700;color:#555;text-align:right}
   td.bn{white-space:nowrap}
+  td.ords{font-family:monospace;font-size:.92em;max-width:220px;word-break:break-word}
+  td.seqs{white-space:normal;max-width:90px}
+  .th-ord{font-family:monospace;font-size:.95em;margin-top:2px}
   .bin1{font:700 1.3em/1.1 ui-monospace,Consolas,monospace;letter-spacing:.02em}
   .bin2{display:block;font-size:.82em;color:#555;white-space:normal;max-width:34mm}
   .nobin{color:#999}
@@ -169,6 +172,7 @@ $printed = date('d/m/Y H:i');
           <div class="th-n"><?= $col('check') ? '☐ ' : '' ?><?= e($st['name']) ?></div>
           <div class="muted"><?= e($var) ?><?= $col('code') ? ' · ' . e($st['code']) : '' ?><?= $col('barcode') && $st['barcode'] ? ' · ' . e($st['barcode']) : '' ?></div>
           <?php if ($col('totes')): ?><div class="th-tot"><?php foreach ($byTote($st['targets']) as $tn => $tqn): ?><?= $tote($tn, $tqn) ?><?php endforeach; ?></div><?php endif; ?>
+          <?php if ($col('orders') || $col('seq')): $or = \App\Services\PickList::orderRefs($st['targets']); ?><div class="th-ord"><?php if ($col('orders')): ?><?= e(implode(', ', array_column($or, 'fincode'))) ?><?php endif; ?><?php if ($col('seq')): ?><?= $col('orders') ? ' · ' : '' ?>α/α <b><?= e(implode(', ', array_column($or, 'seq'))) ?></b><?php endif; ?></div><?php endif; ?>
           <?php if ($col('stores') && ($sh = $storesHtml($st)) !== ''): ?><div><?= $sh ?></div><?php endif; ?>
           <?php if ($col('linebc') && ($st['barcode'] || $st['code'])): ?><div class="lbc"><?= Barcode::svg((string) ($st['barcode'] ?: $st['code']), 30) ?></div><?php endif; ?>
         </div>
@@ -202,6 +206,8 @@ $printed = date('d/m/Y H:i');
             case 'model': ?><td style="font-family:monospace"><?= e($st['model']) ?></td><?php break;
             case 'qty': ?><td class="r qt"><b><?= qty($st['qty']) ?></b></td><?php break;
             case 'totes': ?><td><?php foreach ($byTote($st['targets']) as $tn => $tqn): ?><?= $tote($tn, $tqn) ?><?php endforeach; ?></td><?php break;
+            case 'orders': ?><td class="ords"><?= e(implode(', ', array_column(\App\Services\PickList::orderRefs($st['targets']), 'fincode'))) ?></td><?php break;
+            case 'seq': ?><td class="seqs"><b><?= e(implode(', ', array_column(\App\Services\PickList::orderRefs($st['targets']), 'seq'))) ?></b></td><?php break;
             case 'stores': ?><td><?= $storesHtml($st) ?></td><?php break;
             case 'linebc': ?><td class="lbc"><?= $st['barcode'] || $st['code'] ? Barcode::svg((string) ($st['barcode'] ?: $st['code']), 34) : '' ?></td><?php break;
           endswitch; ?>
