@@ -82,23 +82,47 @@ final class Sso
         return ['oid' => (string) $p['oid'], 'upn' => $upn, 'email' => mb_strtolower(trim((string) ($p['email'] ?? $upn))), 'name' => trim((string) ($p['name'] ?? '')) ?: $upn];
     }
 
-    /** Ομάδες του χρήστη στο Entra (και εμφωλευμένες). null = δεν ήταν δυνατό να διαβαστούν. */
+    /** Η απάντηση του Microsoft όταν η τελευταία groups() επέστρεψε null (για το μήνυμα και το audit). */
+    public static ?string $groupsError = null;
+
+    /**
+     * Ομάδες του χρήστη στο Entra (και εμφωλευμένες). null = δεν ήταν δυνατό να διαβαστούν (η αιτία στο $groupsError).
+     * Πρώτα με OData cast (μόνο ομάδες)· αν απορριφθεί, χωρίς cast με φιλτράρισμα του τύπου στην εφαρμογή.
+     */
     public static function groups(string $oid): ?array
     {
+        self::$groupsError = null;
+        $base = '/users/' . rawurlencode($oid) . '/transitiveMemberOf';
         try {
-            $ids = [];
-            $next = '/users/' . rawurlencode($oid) . '/transitiveMemberOf/microsoft.graph.group?$select=id&$top=999';
-            for ($i = 0; $next && $i < 10; $i++) {
-                $r = Graph::call('GET', $next);
-                foreach ((array) ($r['value'] ?? []) as $g) {
-                    $ids[] = mb_strtolower((string) $g['id']);
-                }
-                $next = $r['@odata.nextLink'] ?? null;
+            return self::page($base . '/microsoft.graph.group?$select=id&$top=999', false);
+        } catch (GraphException $e) {
+            if ($e->getCode() !== 400 && $e->getCode() !== 404) {
+                self::$groupsError = $e->getMessage();
+                return null;
             }
-            return $ids;
-        } catch (GraphException) {
+        }
+        try {
+            return self::page($base . '?$select=id&$top=999', true);
+        } catch (GraphException $e) {
+            self::$groupsError = $e->getMessage();
             return null;
         }
+    }
+
+    /** Όλες οι σελίδες ενός αποτελέσματος (έως 10). */
+    private static function page(string $next, bool $onlyGroups): array
+    {
+        $ids = [];
+        for ($i = 0; $next && $i < 10; $i++) {
+            $r = Graph::call('GET', $next);
+            foreach ((array) ($r['value'] ?? []) as $g) {
+                if (!$onlyGroups || ($g['@odata.type'] ?? '') === '#microsoft.graph.group') {
+                    $ids[] = mb_strtolower((string) $g['id']);
+                }
+            }
+            $next = $r['@odata.nextLink'] ?? null;
+        }
+        return $ids;
     }
 
     /** Ρόλος από τις ομάδες (η πρώτη αντιστοίχιση που ταιριάζει) ή ο προεπιλεγμένος· null = καμία πρόσβαση. */
@@ -175,11 +199,11 @@ final class Sso
     private static function noRole(array $cl, ?array $groups): string
     {
         $c = Graph::config();
-        Audit::log('m365.denied', null, ['upn' => $cl['upn'], 'groups' => $groups === null ? null : array_slice($groups, 0, 50)],
+        Audit::log('m365.denied', null, ['upn' => $cl['upn'], 'groups' => $groups === null ? null : array_slice($groups, 0, 50), 'error' => $groups === null ? self::$groupsError : null],
             'Σύνδεση με Microsoft χωρίς ρόλο: ' . $cl['upn'] . ($groups === null ? ' (οι ομάδες δεν διαβάστηκαν)' : ' · ομάδες: ' . count($groups)), 'security', 'security');
         $link = ' Αν έχετε ήδη χρήστη στην εφαρμογή, ο διαχειριστής μπορεί να γράψει το ' . $cl['upn'] . ' στο «Λογαριασμός Microsoft» του χρήστη σας.';
         if ($groups === null) {
-            return 'Δεν ήταν δυνατό να διαβαστούν οι ομάδες του λογαριασμού ' . $cl['upn'] . ' στο Entra: χρειάζεται το δικαίωμα GroupMember.Read.All (Application) με «Grant admin consent». Αν το δώσατε μόλις, δοκιμάστε ξανά: η «Δοκιμή σύνδεσης» στις Ρυθμίσεις δείχνει ποια δικαιώματα βλέπει η εφαρμογή.' . $link;
+            return 'Δεν ήταν δυνατό να διαβαστούν οι ομάδες του λογαριασμού ' . $cl['upn'] . ' στο Entra. Απάντηση Microsoft: ' . (self::$groupsError ?? 'άγνωστη') . ' · Χρειάζεται το δικαίωμα GroupMember.Read.All (Application) με «Grant admin consent»· η «Δοκιμή σύνδεσης» στις Ρυθμίσεις δείχνει ποια δικαιώματα βλέπει η εφαρμογή.' . $link;
         }
         if (!$c['sso_groups'] && $c['sso_default'] === '') {
             return 'Δεν έχουν οριστεί ομάδες Entra με πρόσβαση (Ρυθμίσεις → Microsoft 365 → Ομάδες Entra → ρόλοι).' . $link;

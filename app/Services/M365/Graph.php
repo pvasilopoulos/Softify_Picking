@@ -269,7 +269,10 @@ final class Graph
         if ($status === 403 && $code === '') {
             return 'Microsoft Graph: δεν επιτρέπεται (403). Ελέγξτε τα δικαιώματα της εφαρμογής και τη συγκατάθεση διαχειριστή.';
         }
-        return $known[$code] ?? ('Microsoft Graph: ' . ($code !== '' ? "$code · " : '') . mb_substr($msg !== '' ? $msg : "HTTP $status", 0, 200));
+        if (isset($known[$code])) {
+            return $known[$code] . ' [' . $code . ' · HTTP ' . $status . ']';
+        }
+        return 'Microsoft Graph: ' . ($code !== '' ? "$code · " : '') . mb_substr($msg !== '' ? $msg : "HTTP $status", 0, 200) . ($msg !== '' ? " (HTTP $status)" : '');
     }
 
     /**
@@ -305,6 +308,12 @@ final class Graph
                 }
                 return count($c['sso_groups']) . ' ομάδες Entra → ρόλοι · redirect URI ' . self::redirectUri();
             });
+            // Η ίδια ανάγνωση ομάδων με τη σύνδεση: για τον συνδεδεμένο χρήστη ή για τον πρώτο χρήστη με λογαριασμό Microsoft
+            $oid = (string) (user()['ms_oid'] ?? '') ?: (string) (\App\Core\App::db()->value('SELECT ms_oid FROM users WHERE tenant_id = {T} AND ms_oid IS NOT NULL ORDER BY id LIMIT 1') ?? '');
+            if ($oid !== '') {
+                $g = Sso::groups($oid);
+                $out[] = ['Ομάδες χρήστη', $g !== null, $g !== null ? count($g) . ' ομάδες στο Entra' : (string) Sso::$groupsError];
+            }
         }
         if ($c['mail']) {
             $try('Email (Outlook)', static fn() => self::mailbox($c['mail_from']));

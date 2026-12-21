@@ -147,6 +147,17 @@ foreach ($calls as $c) {
 check('M365 SSO: άγνωστο state απορρίπτεται· ο κωδικός ανταλλάσσεται με code_verifier', $badState && $ex['oid'] === 'oid-maria' && ($xb['grant_type'] ?? '') === 'authorization_code'
     && ($xb['code'] ?? '') === 'the-code' && ($xb['code_verifier'] ?? '') === $pend['verifier']);
 
+// Ομάδες: με cast, και αν απορριφθεί χωρίς cast (μόνο τα #microsoft.graph.group)· η απάντηση του Microsoft κρατιέται
+$graph['GET /users/oid-g1/transitiveMemberOf/microsoft.graph.group'] = [200, ['value' => [['id' => 'AAAA-1'], ['id' => 'bbbb-2']]]];
+$graph['GET /users/oid-g2/transitiveMemberOf/microsoft.graph.group'] = [400, ['error' => ['code' => 'Request_UnsupportedQuery', 'message' => 'Unsupported query.']]];
+$graph['GET /users/oid-g2/transitiveMemberOf'] = [200, ['value' => [['@odata.type' => '#microsoft.graph.group', 'id' => 'cccc-3'], ['@odata.type' => '#microsoft.graph.directoryRole', 'id' => 'role-1']]]];
+$graph['GET /users/oid-g3/transitiveMemberOf/microsoft.graph.group'] = [403, ['error' => ['code' => 'Authorization_RequestDenied', 'message' => 'Insufficient privileges to complete the operation.']]];
+$g1 = Sso::groups('oid-g1');
+$g2 = Sso::groups('oid-g2');
+$g3 = Sso::groups('oid-g3');
+check('M365 SSO: ομάδες με cast ή χωρίς (μόνο ομάδες)· σε άρνηση null με την ακριβή απάντηση του Microsoft',
+    $g1 === ['aaaa-1', 'bbbb-2'] && $g2 === ['cccc-3'] && $g3 === null && str_contains((string) Sso::$groupsError, 'Authorization_RequestDenied') && str_contains((string) Sso::$groupsError, '403'),
+    json_encode([$g1, $g2, $g3, Sso::$groupsError]));
 // ---------- Χρήστες: σύνδεση λογαριασμού, δημιουργία, ρόλοι ----------
 Graph::update(['sso' => true, 'sso_create' => false, 'sso_groups' => [$GA => 'admin', $GP => $pickRole], 'sso_default' => '']);
 $md->insert('users', ['username' => 'maria', 'name' => 'Maria', 'role' => 'admin', 'active' => 1, 'created_at' => now(), 'password_hash' => password_hash('pw-maria-1', PASSWORD_DEFAULT)]);
