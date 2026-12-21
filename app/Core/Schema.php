@@ -319,6 +319,35 @@ final class Schema
                 'CREATE INDEX ix_receipt_lines ON receipt_lines (tenant_id, receipt_id)',
                 [self::class, 'receivePerms'],
             ],
+            33 => [
+                // Παρακολούθηση αποστολών: τελευταία κατάσταση από τον μεταφορέα ανά voucher
+                'ALTER TABLE vouchers ADD COLUMN track_status VARCHAR(12) NULL',
+                'ALTER TABLE vouchers ADD COLUMN track_text VARCHAR(255) NULL',
+                'ALTER TABLE vouchers ADD COLUMN track_at DATETIME NULL',
+                'ALTER TABLE vouchers ADD COLUMN tracked_at DATETIME NULL',
+                'ALTER TABLE vouchers ADD COLUMN track_error VARCHAR(255) NULL',
+                'ALTER TABLE vouchers ADD COLUMN delivered_at DATETIME NULL',
+                'ALTER TABLE vouchers ADD COLUMN track_note VARCHAR(255) NULL',
+                'ALTER TABLE vouchers ADD COLUMN track_ack DATETIME NULL',
+                // Συμφωνία αντικαταβολών: τι απέδωσε ο μεταφορέας για κάθε voucher
+                'ALTER TABLE vouchers ADD COLUMN cod_paid DECIMAL(12,2) NULL',
+                'ALTER TABLE vouchers ADD COLUMN cod_paid_on DATE NULL',
+                'ALTER TABLE vouchers ADD COLUMN cod_import INTEGER NULL',
+                'CREATE INDEX ix_vouchers_track ON vouchers (tenant_id, status, track_status)',
+                'CREATE INDEX ix_vouchers_number ON vouchers (tenant_id, number)',
+                "CREATE TABLE cod_imports (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, carrier VARCHAR(20) NULL, filename VARCHAR(200) NULL, paid_on DATE NULL, n_lines INTEGER NOT NULL DEFAULT 0,
+                    n_ok INTEGER NOT NULL DEFAULT 0, total DECIMAL(12,2) NOT NULL DEFAULT 0, diff DECIMAL(12,2) NOT NULL DEFAULT 0, note VARCHAR(255) NULL,
+                    created_by INTEGER NULL, created_at DATETIME NOT NULL)",
+                'CREATE INDEX ix_cod_imports ON cod_imports (tenant_id, created_at)',
+                "CREATE TABLE cod_lines (
+                    id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, import_id INTEGER NOT NULL, row_no INTEGER NOT NULL DEFAULT 0, number VARCHAR(60) NOT NULL,
+                    amount DECIMAL(12,2) NOT NULL DEFAULT 0, paid_on DATE NULL, voucher_id INTEGER NULL, findoc BIGINT NULL, expected DECIMAL(12,2) NULL,
+                    result VARCHAR(10) NOT NULL DEFAULT 'unknown', note VARCHAR(255) NULL)",
+                'CREATE INDEX ix_cod_lines ON cod_lines (tenant_id, import_id)',
+                'CREATE INDEX ix_cod_lines_voucher ON cod_lines (tenant_id, voucher_id)',
+                [self::class, 'shippingPerms'],
+            ],
         ];
     }
 
@@ -331,6 +360,21 @@ final class Schema
                 continue;
             }
             $add = in_array('batches.view_all', $p, true) ? ['receive.run', 'receive.send'] : (in_array('picking.run', $p, true) ? ['receive.run'] : []);
+            if ($add && array_diff($add, $p)) {
+                $db->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = ? AND code = ?')->execute([json_encode(array_values(array_unique(array_merge($p, $add)))), $r['tenant_id'], $r['code']]);
+            }
+        }
+    }
+
+    /** Migration 33: παρακολούθηση αποστολών σε όσους εκτελούν· ετικέτες ραφιών στους υπεύθυνους. */
+    public static function shippingPerms(Db $db): void
+    {
+        foreach ($db->pdo->query('SELECT tenant_id, code, perms FROM roles')->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $p = (array) (json_decode((string) $r['perms'], true) ?: []);
+            if (in_array('*', $p, true)) {
+                continue;
+            }
+            $add = array_merge(in_array('execute.run', $p, true) || in_array('batches.view_all', $p, true) ? ['shipments.view'] : [], in_array('batches.view_all', $p, true) ? ['labels.print'] : []);
             if ($add && array_diff($add, $p)) {
                 $db->pdo->prepare('UPDATE roles SET perms = ? WHERE tenant_id = ? AND code = ?')->execute([json_encode(array_values(array_unique(array_merge($p, $add)))), $r['tenant_id'], $r['code']]);
             }

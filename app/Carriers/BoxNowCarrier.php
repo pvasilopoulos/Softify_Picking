@@ -11,9 +11,30 @@ use App\Core\Settings;
  * auth: POST /api/v1/auth-sessions · αποστολή: POST /api/v1/delivery-requests ·
  * ετικέτα: GET /api/v1/parcels/{id}/label.pdf · ακύρωση: POST /api/v1/parcels/{id}:cancel
  */
-final class BoxNowCarrier implements Carrier
+final class BoxNowCarrier implements Carrier, Tracks
 {
     public const PRODUCTION = 'https://api-production.boxnow.gr';
+
+    /** Γεγονότα δέματος (events[].type, όπως στη σελίδα παρακολούθησης) → [κατάσταση, περιγραφή]. */
+    private const EVENTS = [
+        'new' => ['created', 'Καταχωρήθηκε — αναμένεται παράδοση στη BOX NOW'],
+        'in-depot' => ['transit', 'Στην αποθήκη της BOX NOW'],
+        'accepted-to-locker' => ['transit', 'Παραλήφθηκε από locker — προς τον παραλήπτη'],
+        'final-destination' => ['locker', 'Στο locker — αναμένει παραλαβή'],
+        'delivered' => ['delivered', 'Παραδόθηκε'],
+        'expired' => ['returning', 'Έληξε ο χρόνος παραλαβής — επιστρέφει στον αποστολέα'],
+        'accepted-for-return' => ['returning', 'Επιστροφή — προς τον αποστολέα'],
+        'returned' => ['returned', 'Επεστράφη στον αποστολέα'],
+        'canceled' => ['cancelled', 'Ακυρώθηκε'],
+        'cancelled' => ['cancelled', 'Ακυρώθηκε'],
+        'missing' => ['failed', 'Δεν βρέθηκε κατά την παραλαβή'],
+        'lost' => ['failed', 'Χάθηκε'],
+    ];
+
+    /** Κατάσταση δέματος (state) — χρησιμοποιείται μόνο αν δεν υπάρχουν γεγονότα. */
+    private const STATES = ['new' => 'created', 'in-transit' => 'transit', 'in-depot' => 'transit', 'wait-for-load' => 'created', 'final-destination' => 'locker', 'in-final-destination' => 'locker',
+        'delivered' => 'delivered', 'expired-return' => 'returning', 'returned' => 'returned', 'canceled' => 'cancelled', 'cancelled' => 'cancelled', 'cancelled-return' => 'cancelled',
+        'lost' => 'failed', 'missing' => 'failed'];
 
     private string $base;
 
@@ -130,6 +151,42 @@ final class BoxNowCarrier implements Carrier
             throw new CarrierException('BOX NOW: δεν επιστράφηκε PDF ετικέτας' . self::err(['status' => $r['status'], 'data' => json_decode($r['body'], true)]));
         }
         return [$r['body']];
+    }
+
+    /** Παρακολούθηση: GET /api/v1/parcels?parcelId=… · η κατάσταση βγαίνει από το νεότερο γεγονός (όπως στη δημόσια σελίδα). */
+    public function track(array $voucher): array
+    {
+        $id = (string) $voucher['number'];
+        $r = $this->request('GET', '/api/v1/parcels?parcelId=' . rawurlencode($id));
+        if ($r['status'] !== 200 || !is_array($r['data'])) {
+            throw new CarrierException("BOX NOW: η παρακολούθηση του δέματος {$id} απέτυχε" . self::err($r));
+        }
+        $p = null;
+        foreach (TrackUtil::list($r['data']['data'] ?? []) as $row) {
+            if (is_array($row) && ($p === null || (string) ($row['id'] ?? '') === $id)) {
+                $p = $row;
+            }
+        }
+        if ($p === null) {
+            throw new CarrierException("BOX NOW: το δέμα {$id} δεν βρέθηκε.");
+        }
+        $events = [];
+        foreach (TrackUtil::list($p['events'] ?? []) as $e) {
+            if (is_array($e)) {
+                $type = strtolower(trim((string) ($e['type'] ?? '')));
+                $events[] = ['at' => TrackUtil::time($e['createTime'] ?? null), 'text' => self::EVENTS[$type][1] ?? $type, 'place' => (string) ($e['locationDisplayName'] ?? ''), 'type' => $type];
+            }
+        }
+        $res = TrackUtil::result('unknown', '', null, $events);
+        $last = $res['events'][0] ?? null;
+        $state = strtolower(trim((string) ($p['state'] ?? '')));
+        $status = self::EVENTS[$last['type'] ?? ''][0] ?? self::STATES[$state] ?? 'unknown';
+        $text = $last ? $last['text'] . (isset($last['place']) ? ' — ' . $last['place'] : '') : ($state !== '' ? $state : '');
+        $out = TrackUtil::result($status, $text, $res['at'] ?? TrackUtil::time($p['updateTime'] ?? null), $res['events'] ?? []);
+        foreach ($out['events'] ?? [] as $i => $e) {
+            unset($out['events'][$i]['type']);
+        }
+        return $out;
     }
 
     public function test(): string

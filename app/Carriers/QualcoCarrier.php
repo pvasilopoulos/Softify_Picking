@@ -10,7 +10,7 @@ use App\Core\App;
  * Κάθε σώμα έχει Context {UserAlias, CredentialValue, ApiKey}. Επιτυχία: Result = Success (ή PartialSuccess).
  * Shipment → ShipmentNumber · Voucher → base64 PDF · Shipment/Void → ακύρωση · Tracking → ιστορικό.
  */
-final class QualcoCarrier implements Carrier
+final class QualcoCarrier implements Carrier, Tracks
 {
     public const URLS = [
         'COURIERCENTER' => 'https://platform.courier.gr/ccservice/api',
@@ -120,6 +120,41 @@ final class QualcoCarrier implements Carrier
             $pdfs[] = $pdf;
         }
         return $pdfs;
+    }
+
+    /**
+     * Παρακολούθηση: POST Tracking {Identifier} → TrackingList[] {Type, ExecutedOn, Note, StationName, PODConsigneeName}.
+     * Type «POD» = παράδοση· οι υπόλοιπες κινήσεις αναγνωρίζονται από το κείμενο (Note).
+     */
+    public function track(array $voucher): array
+    {
+        $no = (string) $voucher['number'];
+        $d = $this->call('Tracking', ['Identifier' => $no]);
+        $list = $d['TrackingList'] ?? $d['Trackings'] ?? $d['Tracking'] ?? [];
+        $list = is_array($list) && (isset($list['Type']) || isset($list['ExecutedOn']) || isset($list['Note'])) ? [$list] : TrackUtil::list($list);
+        $events = [];
+        foreach ($list as $e) {
+            if (!is_array($e)) {
+                continue;
+            }
+            $type = strtoupper(trim((string) ($e['Type'] ?? '')));
+            $note = trim((string) ($e['Note'] ?? $e['Description'] ?? ''));
+            $who = trim((string) ($e['PODConsigneeName'] ?? ''));
+            $events[] = ['at' => TrackUtil::time($e['ExecutedOn'] ?? null), 'text' => ($note ?: $type) . ($type === 'POD' && $who !== '' ? " ({$who})" : ''),
+                'place' => (string) ($e['StationName'] ?? ''), 'type' => $type, 'note' => $note];
+        }
+        $r = TrackUtil::result('unknown', '', null, $events);
+        $last = $r['events'][0] ?? null;
+        if ($last === null) {
+            return TrackUtil::result('created', 'Δεν υπάρχουν κινήσεις ακόμη.', null);
+        }
+        $g = TrackUtil::guess($last['note']) ?? TrackUtil::guess($last['type']);
+        $status = $last['type'] === 'POD' ? (in_array($g, ['returned', 'returning'], true) ? 'returned' : 'delivered') : ($g ?? 'transit');
+        $out = TrackUtil::result($status, $last['text'], $r['at'] ?? null, $r['events'] ?? []);
+        foreach ($out['events'] ?? [] as $i => $e) {
+            unset($out['events'][$i]['type'], $out['events'][$i]['note']);
+        }
+        return $out;
     }
 
     public function test(): string

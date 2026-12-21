@@ -10,7 +10,7 @@ use App\Core\App;
  * Όλες οι κλήσεις: POST στο ίδιο URL, header ACSApiKey, σώμα {ACSAlias, ACSInputParameters}.
  * Σημαντικό: στο τέλος της ημέρας εκδίδεται λίστα παραλαβής (pickupList), αλλιώς τα barcodes δεν αναγνωρίζονται.
  */
-final class AcsCarrier implements Carrier
+final class AcsCarrier implements Carrier, Tracks
 {
     public const URL = 'https://webservices.acscourier.net/ACSRestServices/api/ACSAutoRest';
 
@@ -133,6 +133,57 @@ final class AcsCarrier implements Carrier
             throw new CarrierException('ACS: δεν επιστράφηκε PDF ετικέτας.');
         }
         return $pdfs;
+    }
+
+    /** Λόγοι μη παράδοσης (non_delivery_reason_code) που δεν είναι αποτυχία: καθ' οδόν, νέα ημερομηνία, παραλαβή από κατάστημα. */
+    private const REASON_STATUS = ['ΑΔ1' => 'locker', 'ΑΔ3' => 'transit', 'ΑΔ8' => 'delivered', 'ΔΠ1' => 'transit', 'ΠΑ1' => 'transit', 'ΠΑ2' => 'transit', 'ΠΑ4' => 'transit'];
+
+    /**
+     * Παρακολούθηση: ACS_Trackingsummary (σημαίες παράδοσης/επιστροφής) + ACS_TrackingDetails (κινήσεις).
+     * Πριν από τη λίστα παραλαβής η ACS δεν γνωρίζει ακόμη το voucher: επιστρέφεται «created».
+     */
+    public function track(array $voucher): array
+    {
+        $no = (string) $voucher['number'];
+        try {
+            $sum = $this->call('ACS_Trackingsummary', ['Language' => 'GR', 'Voucher_No' => $no]);
+        } catch (CarrierException $e) {
+            if (preg_match('/not found|no acs shipment|δεν βρέθ/iu', $e->getMessage())) {
+                return TrackUtil::result('created', 'Δεν έχει παραληφθεί ακόμη από την ACS.', null);
+            }
+            throw $e;
+        }
+        $row = TrackUtil::list($sum['ACSTableOutput']['Table_Data'] ?? [])[0] ?? null;
+        if (!is_array($row)) {
+            return TrackUtil::result('created', 'Δεν έχει παραληφθεί ακόμη από την ACS.', null);
+        }
+        $events = [];
+        try {
+            foreach (TrackUtil::list($this->call('ACS_TrackingDetails', ['Language' => 'GR', 'Voucher_No' => $no])['ACSTableOutput']['Table_Data'] ?? []) as $c) {
+                if (is_array($c)) {
+                    $notes = trim((string) ($c['checkpoint_notes'] ?? ''));
+                    $events[] = ['at' => TrackUtil::time($c['checkpoint_date_time'] ?? null), 'text' => trim((string) ($c['checkpoint_action'] ?? '')) . ($notes !== '' ? ' — ' . $notes : ''),
+                        'place' => (string) ($c['checkpoint_location'] ?? '')];
+                }
+            }
+        } catch (CarrierException) {
+            // οι κινήσεις είναι συμπληρωματικές· η κατάσταση βγαίνει από τη σύνοψη
+        }
+        $res = TrackUtil::result('unknown', '', null, $events);
+        $latest = (string) ($res['events'][0]['text'] ?? '');
+        // Οι κωδικοί έρχονται με ελληνικά γράμματα (ΑΠ1)· μερικές υλοποιήσεις τους δίνουν με λατινικά (AP1)
+        $reason = strtr(mb_strtoupper(trim((string) ($row['non_delivery_reason_code'] ?? ''))), ['A' => 'Α', 'D' => 'Δ', 'P' => 'Π', 'S' => 'Σ', 'L' => 'Λ', 'E' => 'Ε']);
+        $st = (int) ($row['shipment_status'] ?? 0);
+        $status = match (true) {
+            (int) ($row['returned_flag'] ?? 0) === 1 || $st === 7 => 'returned',
+            (int) ($row['delivery_flag'] ?? 0) === 1 => 'delivered',
+            $st === 6 => 'returning',
+            $reason !== '' => self::REASON_STATUS[$reason] ?? 'failed',
+            default => TrackUtil::guess($latest) ?? ($events || TrackUtil::time($row['pickup_date'] ?? null) ? 'transit' : 'created'),
+        };
+        $text = trim((string) ($row['delivery_info'] ?? '')) ?: $latest;
+        $at = $res['at'] ?? ($status === 'delivered' ? TrackUtil::time($row['delivery_date'] ?? null) : null);
+        return TrackUtil::result($status, $text, $at, $res['events'] ?? []);
     }
 
     public function test(): string

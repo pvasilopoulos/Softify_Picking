@@ -10,7 +10,7 @@ use App\Core\App;
  * POST /shipments → shipmentTrackingNumber + documents[].content (PDF base64). Δεν υπάρχει ακύρωση αποστολής στο API:
  * ένα voucher που δεν παραδόθηκε στη DHL απλώς δεν χρεώνεται· η ακύρωση εδώ σημαίνει μόνο ακύρωση του pickup, αν κλείστηκε.
  */
-final class DhlCarrier implements Carrier
+final class DhlCarrier implements Carrier, Tracks
 {
     public const PROD = 'https://express.api.dhl.com/mydhlapi';
     public const TEST = 'https://express.api.dhl.com/mydhlapi/test';
@@ -112,6 +112,42 @@ final class DhlCarrier implements Carrier
     public function labels(array $vouchers): array
     {
         throw new CarrierException('DHL Express: η ετικέτα δίνεται μόνο κατά την έκδοση και δεν βρέθηκε αποθηκευμένη· επανεκτυπώστε από το MyDHL+.');
+    }
+
+    /** Κωδικοί γεγονότων DHL (events[].typeCode). Όσοι λείπουν θεωρούνται «σε μεταφορά». */
+    private const EVENTS = [
+        'OK' => 'delivered', 'WC' => 'out', 'CC' => 'locker', 'RT' => 'returning',
+        'NH' => 'failed', 'BA' => 'failed', 'RD' => 'failed', 'CM' => 'failed', 'MD' => 'failed', 'CA' => 'failed', 'OH' => 'failed',
+    ];
+
+    /** Παρακολούθηση: GET /shipments/{αριθμός}/tracking → shipments[0].events[] {date, time, GMTOffset, typeCode, description, serviceArea[]}. */
+    public function track(array $voucher): array
+    {
+        $no = (string) $voucher['number'];
+        $r = $this->req('GET', '/shipments/' . rawurlencode($no) . '/tracking?trackingView=all-checkpoints&levelOfDetail=all');
+        $sh = $r['data']['shipments'][0] ?? null;
+        if ($r['status'] !== 200 || !is_array($sh)) {
+            throw new CarrierException("DHL Express: η παρακολούθηση του {$no} απέτυχε" . self::err($r));
+        }
+        $events = [];
+        foreach (TrackUtil::list($sh['events'] ?? []) as $e) {
+            if (!is_array($e)) {
+                continue;
+            }
+            $off = trim((string) ($e['GMTOffset'] ?? ''));
+            $when = trim(($e['date'] ?? '') . 'T' . ($e['time'] ?? '00:00:00'), 'T') . (preg_match('/^[+\-]\d{2}:?\d{2}$/', $off) ? $off : '');
+            $area = $e['serviceArea'][0]['description'] ?? '';
+            $events[] = ['at' => TrackUtil::time(($e['date'] ?? '') !== '' ? $when : null), 'text' => trim((string) ($e['description'] ?? '')) ?: (string) ($e['typeCode'] ?? ''),
+                'place' => (string) $area, 'code' => strtoupper(trim((string) ($e['typeCode'] ?? '')))];
+        }
+        $res = TrackUtil::result('unknown', '', null, $events);
+        $last = $res['events'][0] ?? null;
+        $status = $last === null ? 'created' : (self::EVENTS[$last['code']] ?? TrackUtil::guess($last['text']) ?? 'transit');
+        $out = TrackUtil::result($status, $last['text'] ?? 'Δεν υπάρχουν κινήσεις ακόμη.', $res['at'] ?? null, $res['events'] ?? []);
+        foreach ($out['events'] ?? [] as $i => $e) {
+            unset($out['events'][$i]['code']);
+        }
+        return $out;
     }
 
     public function test(): string

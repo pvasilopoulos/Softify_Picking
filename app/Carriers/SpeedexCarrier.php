@@ -10,7 +10,7 @@ use App\Core\Settings;
  * CreateSession → sessionId (σε 1401 νέα συνεδρία) · CreateBOL → voucher_code · GetBOLPdf → PDF base64 · CancelBOL.
  * returnCode 1 = OK, 100 = λάθος στοιχεία, 1401 = η συνεδρία έληξε.
  */
-final class SpeedexCarrier implements Carrier
+final class SpeedexCarrier implements Carrier, Tracks
 {
     public const NS = 'https://spdxws.gr/';
     public const PROD = 'https://spdxws.gr/accesspoint.asmx';
@@ -121,6 +121,34 @@ final class SpeedexCarrier implements Carrier
             throw new CarrierException('Speedex: δεν επιστράφηκε PDF ετικέτας.');
         }
         return $pdfs;
+    }
+
+    /**
+     * Παρακολούθηση: GetTraceByVoucher (sessionID, VoucherID) → checkpoints/Checkpoint {Branch, CheckpointDate, StatusCode, StatusDesc, StatusDescENU}.
+     * Η Speedex δεν δημοσιεύει λίστα κωδικών: η κατάσταση βγαίνει από την περιγραφή (ελληνική, αλλιώς αγγλική).
+     */
+    public function track(array $voucher): array
+    {
+        $no = (string) $voucher['number'];
+        $x = $this->call('GetTraceByVoucher', ['VoucherID' => $no]);
+        if ((int) $x->returnCode !== 1) {
+            throw self::fail("η παρακολούθηση του {$no} απέτυχε", $x);
+        }
+        $events = [];
+        foreach ($x->checkpoints->Checkpoint ?? [] as $cp) {
+            $gr = trim((string) $cp->StatusDesc);
+            $en = trim((string) $cp->StatusDescENU);
+            $notes = trim((string) $cp->SpeedexComments1);
+            $events[] = ['at' => TrackUtil::time((string) $cp->CheckpointDate), 'text' => ($gr ?: $en) . ($notes !== '' ? ' — ' . $notes : ''), 'place' => trim((string) $cp->Branch), 'gr' => $gr, 'en' => $en];
+        }
+        $r = TrackUtil::result('unknown', '', null, $events);
+        $last = $r['events'][0] ?? null;
+        $status = $last ? (TrackUtil::guess($last['gr']) ?? TrackUtil::guess($last['en']) ?? 'transit') : 'created';
+        $out = TrackUtil::result($status, $last ? ($last['gr'] ?: $last['en']) : 'Δεν υπάρχουν κινήσεις ακόμη.', $r['at'] ?? null, $r['events'] ?? []);
+        foreach ($out['events'] ?? [] as $i => $e) {
+            unset($out['events'][$i]['gr'], $out['events'][$i]['en']);
+        }
+        return $out;
     }
 
     public function test(): string

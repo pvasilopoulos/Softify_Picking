@@ -30,6 +30,11 @@ final class Perms
             'receive.send'   => 'Παραλαβή εμπορευμάτων: καταχώριση του παραστατικού στο SoftOne',
         ]],
         'execute'   => ['Εκτέλεση', ['execute.run' => 'Εκτέλεση, παραστατικά, vouchers, εκτυπώσεις']],
+        'shipping'  => ['Αποστολές', [
+            'shipments.view' => 'Παρακολούθηση αποστολών (κατάσταση από τον μεταφορέα, προβληματικές)',
+            'cod.manage'     => 'Συμφωνία αντικαταβολών (αρχείο απόδοσης μεταφορέα)',
+            'labels.print'   => 'Ετικέτες ραφιών και barcode ειδών',
+        ]],
         'ai'        => ['AI', [
             'ai.assistant' => 'AI · Βοηθός «Ρώτα το Softify»',
             'ai.flags'     => 'AI · Ετικέτες από τις σημειώσεις παραγγελιών',
@@ -61,9 +66,9 @@ final class Perms
     /** Προεπιλεγμένοι ρόλοι (δημιουργούνται στην πρώτη εκκίνηση· εκτός του admin, επεξεργάσιμοι). */
     public const DEFAULT_ROLES = [
         'admin'      => ['Διαχειριστής', ['*']],
-        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'counts.run', 'counts.manage', 'team.view', 'execute.run', 'soft1.monitor', 'sessions.manage', 'audit.view', 'ai.assistant', 'ai.flags', 'ai.address', 'ai.batch', 'ai.shortage', 'ai.stock', 'ai.daily', 'ai.outbox']],
+        'supervisor' => ['Υπεύθυνος', ['dashboard.view', 'orders.view', 'prices.view', 'orders.sync', 'batches.create', 'batches.view_all', 'batches.delete', 'batches.restore', 'picking.run', 'stock.issues', 'counts.run', 'counts.manage', 'team.view', 'execute.run', 'shipments.view', 'labels.print', 'soft1.monitor', 'sessions.manage', 'audit.view', 'ai.assistant', 'ai.flags', 'ai.address', 'ai.batch', 'ai.shortage', 'ai.stock', 'ai.daily', 'ai.outbox']],
         'picker'     => ['Picker', ['orders.view', 'prices.view', 'batches.create', 'picking.run', 'counts.run']],
-        'packer'     => ['Packer / εκτέλεση', ['orders.view', 'prices.view', 'picking.run', 'execute.run']],
+        'packer'     => ['Packer / εκτέλεση', ['orders.view', 'prices.view', 'picking.run', 'execute.run', 'shipments.view']],
     ];
 
     /** @return array<string, string> δικαίωμα → ετικέτα */

@@ -36,6 +36,12 @@ foreach ($ids as $id) {
     }
     // Καθημερινή αναφορά PDF στο email (όταν περάσει η ώρα αποστολής· μία φορά την ημέρα)
     \App\Services\Report::tick();
+    // Παρακολούθηση αποστολών: ενημέρωση κατάστασης από τους μεταφορείς (όσα δεν ελέγχθηκαν πρόσφατα)
+    try {
+        \App\Services\Tracking::tick();
+    } catch (\Throwable $e) {
+        fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Παρακολούθηση αποστολών: ' . $e->getMessage() . "\n");
+    }
     // Εταιρεία χωρίς ρυθμισμένο SoftOne: τίποτα για συγχρονισμό από το cron
     if ($by === 'cron' && $tenant === null && $id !== 1 && !Settings::get('soft1.url')) {
         continue;

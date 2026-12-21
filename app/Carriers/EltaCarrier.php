@@ -4,11 +4,11 @@ declare(strict_types=1);
 namespace App\Carriers;
 
 /**
- * ΕΛΤΑ Courier — web services CREATEAWB / PELB64VG (SOAP, POST στη ρίζα, namespace «/ΥΠΗΡΕΣΙΑ», μέθοδος READ).
+ * ΕΛΤΑ Courier — web services CREATEAWB / PELB64VG / PELTT01 (SOAP, POST στη ρίζα, namespace «/ΥΠΗΡΕΣΙΑ», μέθοδος READ).
  * Όλα τα πεδία είναι πεζά και στέλνονται όλα, με τη σειρά του WSDL. st_flag 0 = OK.
  * Δεν υπάρχει υπηρεσία ακύρωσης: η ακύρωση γίνεται από το κατάστημα ΕΛΤΑ Courier.
  */
-final class EltaCarrier implements Carrier
+final class EltaCarrier implements Carrier, Tracks
 {
     public const PROD = 'https://wsprod.elta-courier.gr';
     public const TEST = 'https://wsstage.elta-courier.gr';
@@ -109,6 +109,36 @@ final class EltaCarrier implements Carrier
             $pdfs[] = $b;
         }
         return $pdfs;
+    }
+
+    /**
+     * Παρακολούθηση: υπηρεσία PELTT01 (READ). web_status: κινήσεις (νεότερη πρώτη) με web_date YYYYMMDD / web_time HHMM·
+     * pod_date / pod_name συμπληρώνονται μόνο όταν παραδοθεί. Η ΕΛΤΑ δεν δίνει κωδικούς κατάστασης, μόνο κείμενο.
+     */
+    public function track(array $voucher): array
+    {
+        $vg = (string) $voucher['number'];
+        $x = $this->read('PELTT01', ['wpel_code' => $this->apost, 'wpel_user' => trim((string) $this->c['user_code']), 'wpel_pass' => (string) $this->c['user_pass'],
+            'wpel_vg' => $vg, 'wpel_ref' => '', 'wpel_flag' => '1']);
+        if ((int) $x->st_flag !== 0) {
+            throw new CarrierException("ΕΛΤΑ Courier: η παρακολούθηση του {$vg} απέτυχε (" . self::err($x) . ').');
+        }
+        $events = [];
+        foreach ($x->web_status ?? [] as $w) {
+            $events[] = ['at' => TrackUtil::time(trim((string) $w->web_date) . ' ' . trim((string) $w->web_time)), 'text' => trim((string) $w->web_status_title), 'place' => trim((string) $w->web_station)];
+        }
+        $res = TrackUtil::result('unknown', '', null, $events);
+        $latest = (string) ($res['events'][0]['text'] ?? '');
+        $pod = TrackUtil::time(trim((string) $x->pod_date) . ' ' . trim((string) $x->pod_time));
+        if (trim((string) $x->pod_date) !== '' && !preg_match('/^0+$/', trim((string) $x->pod_date))) {
+            // Παράδοση· αν όμως η τελευταία κίνηση είναι επιστροφή, η «παράδοση» έγινε στον αποστολέα
+            $g = TrackUtil::guess($latest);
+            $status = in_array($g, ['returned', 'returning'], true) ? 'returned' : 'delivered';
+            $name = trim((string) $x->pod_name);
+            return TrackUtil::result($status, $latest ?: ('Παραδόθηκε' . ($name !== '' ? " σε {$name}" : '')), $pod ?? $res['at'], $res['events'] ?? []);
+        }
+        $status = TrackUtil::guess($latest) ?? ($events ? 'transit' : 'created');
+        return TrackUtil::result($status, $latest ?: 'Δεν υπάρχουν κινήσεις ακόμη.', $res['at'], $res['events'] ?? []);
     }
 
     public function test(): string

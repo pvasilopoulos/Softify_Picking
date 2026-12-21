@@ -10,7 +10,7 @@ use App\Core\App;
  * Η διεύθυνση API δίνεται από τη Skroutz μαζί με το κλειδί (staging: https://staging-api.skroutzdelivery.gr).
  * POST /api/v1/shipping_order · GET /api/v1/shipping_order/voucher/{tracking} · DELETE /api/v1/shipping_order/{order}
  */
-final class SkroutzCarrier implements Carrier
+final class SkroutzCarrier implements Carrier, Tracks
 {
     private string $base;
 
@@ -85,6 +85,40 @@ final class SkroutzCarrier implements Carrier
             }
         }
         return $pdfs;
+    }
+
+    /** status_description → [κατάσταση, περιγραφή]. */
+    private const STATUSES = [
+        'awaiting_pickup' => ['created', 'Αναμένει παραλαβή από τον courier'],
+        'picked_up' => ['transit', 'Παραλήφθηκε'],
+        'assigned_to_courier_for_delivery' => ['out', 'Σε διανομή'],
+        'assigned_to_courier_fro_delivery' => ['out', 'Σε διανομή'],
+        'at_locker' => ['locker', 'Στο Skroutz Point — αναμένει παραλαβή'],
+        'delivered' => ['delivered', 'Παραδόθηκε'],
+        'attempted_delivery' => ['failed', 'Ανεπιτυχής απόπειρα παράδοσης'],
+        'recipient_rejected' => ['failed', 'Ο παραλήπτης αρνήθηκε την παραλαβή'],
+        'lost_or_damaged' => ['failed', 'Χάθηκε ή καταστράφηκε'],
+        'returning_to_sender' => ['returning', 'Επιστρέφει στον αποστολέα'],
+        'returned_to_sender' => ['returned', 'Επεστράφη στον αποστολέα'],
+        'cancelled' => ['cancelled', 'Ακυρώθηκε'],
+        'canceled' => ['cancelled', 'Ακυρώθηκε'],
+    ];
+
+    /** Παρακολούθηση: GET /api/v1/shipment/track/{tracking_id} → τρέχουσα κατάσταση (χωρίς ιστορικό κινήσεων). */
+    public function track(array $voucher): array
+    {
+        $id = (string) $voucher['number'];
+        $r = $this->req('GET', '/api/v1/shipment/track/' . rawurlencode($id));
+        $d = $r['data'];
+        if ($r['status'] !== 200 || !is_array($d) || (array_key_exists('success', $d) && !$d['success'])) {
+            $m = is_array($d) ? trim((string) ($d['error_description'] ?? '')) : '';
+            throw new CarrierException("Skroutz Last Mile: η παρακολούθηση του {$id} απέτυχε" . ($m !== '' ? " (HTTP {$r['status']}: {$m})." : self::err($r)));
+        }
+        $raw = strtolower(trim((string) ($d['status_description'] ?? '')));
+        [$status, $label] = self::STATUSES[$raw] ?? [TrackUtil::guess(str_replace('_', ' ', $raw)) ?? 'unknown', $raw];
+        $notes = trim((string) ($d['courier_notes'] ?? ''));
+        $at = TrackUtil::time($status === 'delivered' ? ($d['delivered_at'] ?? $d['updated_at'] ?? null) : ($d['updated_at'] ?? null));
+        return TrackUtil::result($status, $label . ($notes !== '' ? ' — ' . $notes : ''), $at);
     }
 
     public function test(): string

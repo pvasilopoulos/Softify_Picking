@@ -17,6 +17,11 @@ try {
 } catch (\Throwable) {
 }
 $nIssues = can('stock.issues') ? (int) $db->value("SELECT COUNT(DISTINCT mtrl) FROM stock_issues WHERE tenant_id = {T} AND status = 'open'") + \App\Services\Shortage::attention() : 0;
+$nShip = 0;
+try {
+    $nShip = can('shipments.view') ? \App\Services\Tracking::problemCount() : 0;
+} catch (\Throwable) {
+}
 $nav = $nav ?? '';
 $problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND status IN ('failed','uncertain')");
 $items = [
@@ -31,6 +36,9 @@ $items = [
         ['replenish', '/stock/replenish', 'download', 'Αναπλήρωση', can('orders.view'), null],
         ['receive', '/receive', 'truck', 'Παραλαβή', can('receive.run'), $nRecv ?: null],
         ['counts', '/counts', 'check', 'Απογραφή', can('counts.run'), $nCounts ?: null],
+        ['shipments', '/shipments', 'truck', 'Αποστολές', can('shipments.view'), $nShip ?: null],
+        ['cod', '/cod', 'euro', 'Αντικαταβολές', can('cod.manage'), null],
+        ['labels', '/labels', 'tag', 'Ετικέτες', can('labels.print'), null],
         ['team', '/team', 'users', 'Παραγωγικότητα', can('team.view') || can('picking.run') || can('execute.run'), null],
     ]],
     ['Σύστημα', [

@@ -11,7 +11,7 @@ use App\Core\Settings;
  * token: POST /oauth/token · αποστολή: POST /ship/v1/shipments (η ετικέτα PDF επιστρέφεται μόνο εκεί) ·
  * ακύρωση: PUT /ship/v1/shipments/cancel. Η FedEx δέχεται μόνο λατινικούς χαρακτήρες: τα ελληνικά μεταγράφονται.
  */
-final class FedexCarrier implements Carrier
+final class FedexCarrier implements Carrier, Tracks
 {
     public const SERVICES = [
         'FEDEX_INTERNATIONAL_PRIORITY' => 'International Priority',
@@ -165,6 +165,46 @@ final class FedexCarrier implements Carrier
     public function labels(array $vouchers): array
     {
         throw new CarrierException('FedEx: η ετικέτα δίνεται μόνο κατά την έκδοση και δεν βρέθηκε αποθηκευμένη· επανεκτυπώστε από το FedEx Ship Manager.');
+    }
+
+    /** latestStatusDetail.derivedCode / code → κατάσταση. Όσοι λείπουν θεωρούνται «σε μεταφορά». */
+    private const CODES = [
+        'OC' => 'created', 'IN' => 'created', 'PU' => 'transit', 'IT' => 'transit', 'AR' => 'transit', 'DP' => 'transit', 'AF' => 'transit', 'OD' => 'out',
+        'DL' => 'delivered', 'DE' => 'failed', 'SE' => 'failed', 'CD' => 'failed', 'HL' => 'locker', 'RS' => 'returning', 'CA' => 'cancelled',
+    ];
+
+    /** Παρακολούθηση: POST /track/v1/trackingnumbers → output.completeTrackResults[0].trackResults[0] (latestStatusDetail, scanEvents[]). */
+    public function track(array $voucher): array
+    {
+        $no = (string) $voucher['number'];
+        $r = $this->req('POST', '/track/v1/trackingnumbers', ['includeDetailedScans' => true, 'trackingInfo' => [['trackingNumberInfo' => ['trackingNumber' => $no]]]]);
+        $tr = $r['data']['output']['completeTrackResults'][0]['trackResults'][0] ?? null;
+        if ($r['status'] !== 200 || !is_array($tr)) {
+            throw new CarrierException("FedEx: η παρακολούθηση του {$no} απέτυχε" . self::err($r));
+        }
+        if (is_array($tr['error'] ?? null)) {
+            throw new CarrierException("FedEx: η παρακολούθηση του {$no} απέτυχε (" . trim(($tr['error']['code'] ?? '') . ' ' . ($tr['error']['message'] ?? '')) . ').');
+        }
+        $events = [];
+        foreach (TrackUtil::list($tr['scanEvents'] ?? []) as $e) {
+            if (is_array($e)) {
+                $loc = $e['scanLocation'] ?? [];
+                $events[] = ['at' => TrackUtil::time($e['date'] ?? null), 'text' => trim((string) ($e['eventDescription'] ?? '')),
+                    'place' => implode(', ', array_filter([trim((string) ($loc['city'] ?? '')), trim((string) ($loc['countryCode'] ?? ''))]))];
+            }
+        }
+        $ls = $tr['latestStatusDetail'] ?? [];
+        $code = strtoupper(trim((string) ($ls['derivedCode'] ?? $ls['code'] ?? '')));
+        $text = trim((string) ($ls['description'] ?? $ls['statusByLocale'] ?? ''));
+        $res = TrackUtil::result('unknown', '', null, $events);
+        $status = self::CODES[$code] ?? TrackUtil::guess($text) ?? ($events ? 'transit' : 'unknown');
+        $at = $res['at'] ?? null;
+        foreach (TrackUtil::list($tr['dateAndTimes'] ?? []) as $dt) {
+            if ($at === null && is_array($dt) && ($dt['type'] ?? '') === 'ACTUAL_DELIVERY') {
+                $at = TrackUtil::time($dt['dateTime'] ?? null);
+            }
+        }
+        return TrackUtil::result($status, $text, $at, $res['events'] ?? []);
     }
 
     public function test(): string

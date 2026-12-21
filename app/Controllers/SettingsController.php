@@ -25,7 +25,7 @@ final class SettingsController
         return $out;
     }
 
-    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'printing', 'keys', 'items', 'reports', 'general'];
+    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'ship', 'printing', 'keys', 'items', 'reports', 'general'];
 
     public function index(): string
     {
@@ -370,6 +370,14 @@ final class SettingsController
         Settings::set('app.ws_detect', (bool) input('ws_detect'));
         Settings::set('app.ws_autocreate', (bool) input('ws_autocreate'));
         Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));
+        if (input('ship_form') !== null) {
+            Settings::set('tracking', ['enabled' => (bool) input('trk_enabled'), 'minutes' => max(30, min(1440, (int) input('trk_minutes', 120))),
+                'stuck_days' => max(1, min(30, (int) input('trk_stuck', 3))), 'days' => max(7, min(90, (int) input('trk_days', 30)))]);
+            Settings::set('cod', ['days' => max(1, min(90, (int) input('cod_days', 10)))]);
+            if (input('tv_title') !== null) {
+                Settings::set('tv', ['title' => mb_substr(trim((string) input('tv_title', '')), 0, 60), 'names' => (bool) input('tv_names')] + \App\Controllers\TvController::config());
+            }
+        }
         if (input('cutoff_form') !== null) {
             $co = [];
             foreach ((array) ($_POST['cutoff_time'] ?? []) as $code => $t) {
@@ -516,6 +524,14 @@ final class SettingsController
     }
 
     /** QZ Tray: δημιουργία πιστοποιητικού εφαρμογής (αποθηκεύονται και οι υπόλοιπες αλλαγές της φόρμας). */
+    /** Οθόνη αποθήκης: νέος μυστικός σύνδεσμος ή απενεργοποίηση. */
+    public function tv(): never
+    {
+        \App\Controllers\TvController::setToken(input('tv_do') === 'new');
+        flash('success', input('tv_do') === 'new' ? 'Δημιουργήθηκε νέος σύνδεσμος για την οθόνη αποθήκης.' : 'Η οθόνη αποθήκης απενεργοποιήθηκε.');
+        redirect('/settings?pane=ship#ship');
+    }
+
     public function qzCert(): never
     {
         try {

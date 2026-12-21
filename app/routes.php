@@ -98,6 +98,26 @@ $r->post('/execute/{findoc}/convert', [ExecuteController::class, 'convert'], 'ex
 $r->post('/execute/{findoc}/voucher', [ExecuteController::class, 'voucher'], 'execute.run');
 $r->post('/execute/{findoc}/carrier', [ExecuteController::class, 'carrier'], 'execute.run');
 $r->post('/execute/{findoc}/softone', [ExecuteController::class, 'softone'], 'execute.run');
+$r->get('/shipments', [App\Controllers\ShipmentsController::class, 'index'], 'shipments.view');
+$r->get('/shipments/export', [App\Controllers\ShipmentsController::class, 'export'], 'shipments.view');
+$r->post('/shipments/refresh', [App\Controllers\ShipmentsController::class, 'refreshAll'], 'shipments.view');
+$r->post('/shipments/{id}/track', [App\Controllers\ShipmentsController::class, 'track'], 'shipments.view');
+$r->post('/shipments/{id}/manual', [App\Controllers\ShipmentsController::class, 'manual'], 'shipments.view');
+$r->post('/shipments/{id}/ack', [App\Controllers\ShipmentsController::class, 'ack'], 'shipments.view');
+$r->get('/cod', [App\Controllers\CodController::class, 'index'], 'cod.manage');
+$r->get('/cod/export', [App\Controllers\CodController::class, 'export'], 'cod.manage');
+$r->post('/cod/upload', [App\Controllers\CodController::class, 'upload'], 'cod.manage');
+$r->get('/cod/map/{token}', [App\Controllers\CodController::class, 'map'], 'cod.manage');
+$r->post('/cod/import/{token}', [App\Controllers\CodController::class, 'import'], 'cod.manage');
+$r->get('/cod/imports/{id}', [App\Controllers\CodController::class, 'show'], 'cod.manage');
+$r->post('/cod/lines/{id}/fix', [App\Controllers\CodController::class, 'fix'], 'cod.manage');
+$r->get('/labels', [App\Controllers\LabelsController::class, 'index'], 'labels.print');
+$r->get('/labels/items', [App\Controllers\LabelsController::class, 'items'], 'labels.print');
+$r->get('/labels/receipt/{id}', [App\Controllers\LabelsController::class, 'receipt'], 'labels.print');
+$r->post('/labels/print', [App\Controllers\LabelsController::class, 'print'], 'labels.print');
+$r->post('/settings/tv', [App\Controllers\SettingsController::class, 'tv'], 'settings.manage');
+$r->get('/tv/{key}', [App\Controllers\TvController::class, 'show'], public: true);   // οθόνη αποθήκης: μυστικός σύνδεσμος, χωρίς χρήστη
+$r->get('/tv/{key}/data', [App\Controllers\TvController::class, 'data'], public: true);
 $r->get('/help/{doc}', [App\Controllers\HelpController::class, 'show']);   // κάθε συνδεδεμένος χρήστης
 $r->get('/print/qz/cert', [App\Controllers\PrintController::class, 'qzCert']);
 $r->post('/print/qz/sign', [App\Controllers\PrintController::class, 'qzSign']);

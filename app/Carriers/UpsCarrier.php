@@ -11,7 +11,7 @@ use App\Core\Settings;
  * token: POST /security/v1/oauth/token · αποστολή: POST /api/shipments/v2409/ship ·
  * ετικέτα PDF: POST /api/labels/v2409/recovery · ακύρωση: DELETE /api/shipments/v2409/void/cancel/{id}
  */
-final class UpsCarrier implements Carrier
+final class UpsCarrier implements Carrier, Tracks
 {
     private string $host;
 
@@ -124,6 +124,52 @@ final class UpsCarrier implements Carrier
             }
         }
         return $pdfs;
+    }
+
+    /** Τύπος κίνησης UPS (activity[].status.type) → κατάσταση. I (σε μεταφορά) / X (εξαίρεση) εξειδικεύονται από την περιγραφή. */
+    private const TYPES = ['D' => 'delivered', 'DO' => 'delivered', 'DD' => 'delivered', 'M' => 'created', 'MV' => 'created', 'P' => 'transit', 'I' => 'transit', 'X' => 'failed', 'RS' => 'returned', 'O' => 'out'];
+
+    /** Παρακολούθηση: Track API GET /api/track/v1/details/{inquiryNumber} → trackResponse.shipment[0].package[0] (currentStatus, activity[]). */
+    public function track(array $voucher): array
+    {
+        $no = (string) ($voucher['parcel_list'][0] ?? $voucher['number']);
+        $r = $this->req('GET', '/api/track/v1/details/' . rawurlencode($no) . '?locale=en_US&returnSignature=false&returnMilestones=false&returnPOD=false');
+        $sh = $r['data']['trackResponse']['shipment'][0] ?? null;
+        $pkg = $sh['package'][0] ?? null;
+        if ($r['status'] !== 200 || !is_array($pkg)) {
+            $w = $sh['warnings'][0] ?? null;
+            $m = is_array($w) ? ': ' . trim(($w['code'] ?? '') . ' ' . ($w['message'] ?? '')) . '.' : self::err($r);
+            throw new CarrierException("UPS: η παρακολούθηση του {$no} απέτυχε" . ($r['status'] === 200 ? $m : self::err($r)));
+        }
+        $events = [];
+        foreach (TrackUtil::list($pkg['activity'] ?? []) as $a) {
+            if (!is_array($a)) {
+                continue;
+            }
+            // Προτιμάται η ώρα GMT (μετατρέπεται σε ώρα Ελλάδας)· αλλιώς η τοπική ώρα του σημείου σάρωσης
+            $gd = preg_replace('/\D/', '', (string) ($a['gmtDate'] ?? ''));
+            $gt = preg_replace('/\D/', '', (string) ($a['gmtTime'] ?? ''));
+            $at = strlen($gd) === 8 && $gt !== '' ? TrackUtil::time($gd . ' ' . $gt, 'UTC') : TrackUtil::time(($a['date'] ?? '') . ' ' . ($a['time'] ?? ''));
+            $addr = $a['location']['address'] ?? [];
+            $place = implode(', ', array_filter([trim((string) ($addr['city'] ?? '')), trim((string) ($addr['countryCode'] ?? $addr['country'] ?? ''))]));
+            $events[] = ['at' => $at, 'text' => trim((string) ($a['status']['description'] ?? '')), 'place' => $place, 'type' => strtoupper(trim((string) ($a['status']['type'] ?? '')))];
+        }
+        $res = TrackUtil::result('unknown', '', null, $events);
+        $last = $res['events'][0] ?? null;
+        $cur = trim((string) ($pkg['currentStatus']['description'] ?? ''));
+        $text = $cur ?: ($last['text'] ?? '');
+        $type = $last['type'] ?? '';
+        $g = TrackUtil::guess($text);
+        $status = match (true) {
+            $last === null => $g ?? 'created',
+            in_array($type, ['I', 'X', 'P'], true) && $g !== null && $g !== 'created' => $g,
+            default => self::TYPES[$type] ?? $g ?? 'unknown',
+        };
+        $out = TrackUtil::result($status, $text, $res['at'] ?? null, $res['events'] ?? []);
+        foreach ($out['events'] ?? [] as $i => $e) {
+            unset($out['events'][$i]['type']);
+        }
+        return $out;
     }
 
     public function test(): string

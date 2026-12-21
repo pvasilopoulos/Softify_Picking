@@ -1794,6 +1794,8 @@ try {
     $hv = partial('settings/_help');
     check('Τεκμηρίωση: εγχειρίδιο και δυνατότητες σε PDF, χωρίς άγνωστα ονόματα', str_starts_with((string) file_get_contents((string) $HC::path('manual')), '%PDF') && $HC::path('features') !== null && $HC::path('../config/config') === null && $HC::path('x') === null
         && substr_count($hv, 'data-help-view=') === 2 && str_contains($hv, 'href="/help/manual?dl=1"'));
+    require __DIR__ . '/carriers_track.php';
+    require __DIR__ . '/shipping.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

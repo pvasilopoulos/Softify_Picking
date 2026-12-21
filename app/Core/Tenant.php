@@ -12,7 +12,7 @@ final class Tenant
 {
     /** Πίνακες με δεδομένα πελάτη (όλοι εκτός από tenants). */
     public const SCOPED = ['settings', 'users', 'orders', 'order_lines', 'stock', 'batches', 'outbox', 'events', 'soft1_log',
-        'pick_events', 'vouchers', 'workstations', 'roles', 'terminals', 'user_sessions', 'stock_issues', 'stock_counts', 'short_decisions', 'transfers', 'ai_log', 'ai_notes', 'ai_runs', 'count_tasks', 'receipts', 'receipt_lines'];
+        'pick_events', 'vouchers', 'workstations', 'roles', 'terminals', 'user_sessions', 'stock_issues', 'stock_counts', 'short_decisions', 'transfers', 'ai_log', 'ai_notes', 'ai_runs', 'count_tasks', 'receipts', 'receipt_lines', 'cod_imports', 'cod_lines'];
 
     /** Κωδικός εταιρείας: γράμματα/αριθμοί/παύλα. */
     public const CODE_RE = '/^[A-Za-z0-9][A-Za-z0-9_-]{1,29}$/';

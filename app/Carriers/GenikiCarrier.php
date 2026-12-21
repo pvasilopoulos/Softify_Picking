@@ -11,7 +11,7 @@ use App\Core\Settings;
  * CreateJob → JobId + Voucher · GetVouchersPdf (HTTP GET, σκέτο PDF) · CancelJob · ClosePendingJobs στο τέλος της ημέρας.
  * Αντικαταβολή: υπηρεσία «ΑΜ» (ελληνικά γράμματα).
  */
-final class GenikiCarrier implements Carrier
+final class GenikiCarrier implements Carrier, Tracks
 {
     public const NS = 'http://voucher.taxydromiki.gr/JobServicesV2.asmx';
     public const PROD = 'https://voucher.taxydromiki.gr/JobServicesV2.asmx';
@@ -144,6 +144,44 @@ final class GenikiCarrier implements Carrier
             throw new CarrierException('Γενική Ταχυδρομική: το κλείσιμο ημέρας απέτυχε (' . self::codeMsg($code) . ').');
         }
         return 'Οι αποστολές της ημέρας στη Γενική Ταχυδρομική έκλεισαν.';
+    }
+
+    /** Κωδικοί σημείων ελέγχου (Checkpoint/StatusCode) που αναγνωρίζονται με βεβαιότητα. C_EA_*: πρόβλημα παράδοσης. */
+    private const CHECKPOINTS = ['C_W2' => 'delivered', 'C_P1' => 'delivered', 'C_S2' => 'delivered', 'C_NW' => 'created', 'C_SC' => 'created', 'C_KK' => 'created',
+        'C_W3' => 'transit', 'C_A1' => 'transit', 'C_K8' => 'transit'];
+
+    /** Παρακολούθηση: TrackAndTrace (authKey, voucherNo, language) → Checkpoints, Status, DeliveryDate, Consignee. */
+    public function track(array $voucher): array
+    {
+        $no = (string) $voucher['number'];
+        $res = $this->call('TrackAndTrace', ['voucherNo' => $no, 'language' => 'el'], 'authKey');
+        $code = (int) $res->Result;
+        if ($code !== 0) {
+            throw new CarrierException("Γενική Ταχυδρομική: η παρακολούθηση του {$no} απέτυχε (" . self::codeMsg($code) . ').');
+        }
+        $events = [];
+        foreach ($res->Checkpoints->Checkpoint ?? [] as $cp) {
+            $events[] = ['at' => TrackUtil::time((string) $cp->StatusDate), 'text' => trim((string) $cp->Status), 'place' => trim((string) $cp->Shop), 'code' => strtoupper(trim((string) $cp->StatusCode))];
+        }
+        $r = TrackUtil::result('unknown', '', null, $events);
+        $last = $r['events'][0] ?? ['text' => '', 'code' => ''];
+        $top = trim((string) $res->Status);
+        $delivered = TrackUtil::time((string) $res->DeliveryDate);
+        $status = match (true) {
+            in_array(TrackUtil::guess($top), ['returned', 'cancelled'], true) => TrackUtil::guess($top),
+            $delivered !== null || str_contains(TrackUtil::norm($top), 'ΠΑΡΑΔΟΜΕΝ') => 'delivered',
+            str_starts_with((string) $last['code'], 'C_EA_') => 'failed',
+            default => TrackUtil::guess($last['text']) ?? self::CHECKPOINTS[$last['code']] ?? TrackUtil::guess($top) ?? ($events ? 'transit' : 'created'),
+        };
+        $text = $top !== '' ? $top . ($last['text'] !== '' && $last['text'] !== $top ? ' — ' . $last['text'] : '') : $last['text'];
+        if ($status === 'delivered' && ($who = trim((string) $res->Consignee)) !== '' && !str_contains($text, $who)) {
+            $text .= " ({$who})";
+        }
+        $out = TrackUtil::result($status, $text, $r['at'] ?? $delivered, $r['events'] ?? []);
+        foreach ($out['events'] ?? [] as $i => $e) {
+            unset($out['events'][$i]['code']);
+        }
+        return $out;
     }
 
     public function test(): string
