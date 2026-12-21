@@ -94,19 +94,53 @@ final class Sso
         self::$groupsError = null;
         $base = '/users/' . rawurlencode($oid) . '/transitiveMemberOf';
         try {
-            return self::page($base . '/microsoft.graph.group?$select=id&$top=999', false);
+            try {
+                return self::page($base . '/microsoft.graph.group?$select=id&$top=999', false);
+            } catch (GraphException $e) {
+                if ($e->getCode() !== 400 && $e->getCode() !== 404) {
+                    throw $e;
+                }
+                return self::page($base . '?$select=id&$top=999', true);
+            }
         } catch (GraphException $e) {
-            if ($e->getCode() !== 400 && $e->getCode() !== 404) {
-                self::$groupsError = $e->getMessage();
+            $first = $e;
+        }
+        // Η ανάγνωση από τον χρήστη θέλει και User.Read.All· με μόνο GroupMember.Read.All ελέγχονται οι δηλωμένες ομάδες μία-μία
+        $mapped = array_keys(Graph::config()['sso_groups']);
+        if ($first->getCode() === 403 && $mapped) {
+            try {
+                return self::memberOf($oid, $mapped);
+            } catch (GraphException $e) {
+                self::$groupsError = $first->getMessage() . ' · ' . $e->getMessage();
                 return null;
             }
         }
-        try {
-            return self::page($base . '?$select=id&$top=999', true);
-        } catch (GraphException $e) {
-            self::$groupsError = $e->getMessage();
-            return null;
+        self::$groupsError = $first->getMessage();
+        return null;
+    }
+
+    /**
+     * Σε ποιες από τις δηλωμένες ομάδες ανήκει (και εμφωλευμένα) ο χρήστης, ελέγχοντας από την πλευρά της ομάδας.
+     * Αρκεί το GroupMember.Read.All. Ομάδα που δεν υπάρχει πια (404) αγνοείται.
+     */
+    public static function memberOf(string $oid, array $groupIds): array
+    {
+        $in = [];
+        $filter = rawurlencode("id eq '" . str_replace("'", "''", $oid) . "'");
+        foreach ($groupIds as $gid) {
+            try {
+                $r = Graph::call('GET', '/groups/' . rawurlencode((string) $gid) . '/transitiveMembers/microsoft.graph.user?$filter=' . $filter . '&$count=true&$select=id', null, ['ConsistencyLevel: eventual']);
+            } catch (GraphException $e) {
+                if ($e->getCode() === 404) {
+                    continue;
+                }
+                throw $e;
+            }
+            if (!empty($r['value'])) {
+                $in[] = mb_strtolower((string) $gid);
+            }
         }
+        return $in;
     }
 
     /** Όλες οι σελίδες ενός αποτελέσματος (έως 10). */
@@ -203,7 +237,7 @@ final class Sso
             'Σύνδεση με Microsoft χωρίς ρόλο: ' . $cl['upn'] . ($groups === null ? ' (οι ομάδες δεν διαβάστηκαν)' : ' · ομάδες: ' . count($groups)), 'security', 'security');
         $link = ' Αν έχετε ήδη χρήστη στην εφαρμογή, ο διαχειριστής μπορεί να γράψει το ' . $cl['upn'] . ' στο «Λογαριασμός Microsoft» του χρήστη σας.';
         if ($groups === null) {
-            return 'Δεν ήταν δυνατό να διαβαστούν οι ομάδες του λογαριασμού ' . $cl['upn'] . ' στο Entra. Απάντηση Microsoft: ' . (self::$groupsError ?? 'άγνωστη') . ' · Χρειάζεται το δικαίωμα GroupMember.Read.All (Application) με «Grant admin consent»· η «Δοκιμή σύνδεσης» στις Ρυθμίσεις δείχνει ποια δικαιώματα βλέπει η εφαρμογή.' . $link;
+            return 'Δεν ήταν δυνατό να διαβαστούν οι ομάδες του λογαριασμού ' . $cl['upn'] . ' στο Entra. Απάντηση Microsoft: ' . (self::$groupsError ?? 'άγνωστη') . ' · Χρειάζονται τα δικαιώματα User.Read.All και GroupMember.Read.All (Application) με «Grant admin consent»· η «Δοκιμή σύνδεσης» στις Ρυθμίσεις δείχνει ποια δικαιώματα βλέπει η εφαρμογή.' . $link;
         }
         if (!$c['sso_groups'] && $c['sso_default'] === '') {
             return 'Δεν έχουν οριστεί ομάδες Entra με πρόσβαση (Ρυθμίσεις → Microsoft 365 → Ομάδες Entra → ρόλοι).' . $link;

@@ -158,6 +158,24 @@ $g3 = Sso::groups('oid-g3');
 check('M365 SSO: ομάδες με cast ή χωρίς (μόνο ομάδες)· σε άρνηση null με την ακριβή απάντηση του Microsoft',
     $g1 === ['aaaa-1', 'bbbb-2'] && $g2 === ['cccc-3'] && $g3 === null && str_contains((string) Sso::$groupsError, 'Authorization_RequestDenied') && str_contains((string) Sso::$groupsError, '403'),
     json_encode([$g1, $g2, $g3, Sso::$groupsError]));
+// Χωρίς User.Read.All (403 από τον χρήστη): έλεγχος από την πλευρά των δηλωμένων ομάδων, με μόνο GroupMember.Read.All
+$hdrs = [];
+$graph['GET /users/oid-g4/transitiveMemberOf/microsoft.graph.group'] = [403, ['error' => ['code' => 'Authorization_RequestDenied', 'message' => 'Insufficient privileges']]];
+$graph['GET /groups/0a0a0a0a-0000-0000-0000-00000000000a/transitiveMembers/microsoft.graph.user'] = static function ($url) use (&$hdrs) {
+    return [200, ['value' => str_contains(rawurldecode($url), "id eq 'oid-g4'") ? [['id' => 'oid-g4']] : []]];
+};
+$graph['GET /groups/0b0b0b0b-0000-0000-0000-00000000000b/transitiveMembers/microsoft.graph.user'] = [200, ['value' => []]];
+$graph['GET /groups/0c0c0c0c-0000-0000-0000-00000000000c/transitiveMembers/microsoft.graph.user'] = [404, ['error' => ['code' => 'Request_ResourceNotFound', 'message' => 'gone']]];
+Graph::update(['sso_groups' => [$GA => 'admin', $GP => $pickRole, '0c0c0c0c-0000-0000-0000-00000000000c' => 'admin']]);
+$calls = [];
+$g4 = Sso::groups('oid-g4');
+$cl4 = array_values(array_filter($calls, static fn($c) => str_contains($c[1], '/groups/0a0a')));
+$g5 = Sso::groups('oid-g3');
+Graph::update(['sso_groups' => []]);
+$g6 = Sso::groups('oid-g4');
+check('M365 SSO: με μόνο GroupMember.Read.All ελέγχονται οι δηλωμένες ομάδες μία-μία (ConsistencyLevel)· χωρίς δηλωμένες, null με αιτία',
+    $g4 === [$GA] && in_array('ConsistencyLevel: eventual', $cl4[0][2] ?? [], true) && str_contains(rawurldecode((string) ($cl4[0][1] ?? '')), '$count=true')
+    && $g5 === [] && $g6 === null && str_contains((string) Sso::$groupsError, 'Authorization_RequestDenied'), json_encode([$g4, $g5, $g6, Sso::$groupsError]));
 // ---------- Χρήστες: σύνδεση λογαριασμού, δημιουργία, ρόλοι ----------
 Graph::update(['sso' => true, 'sso_create' => false, 'sso_groups' => [$GA => 'admin', $GP => $pickRole], 'sso_default' => '']);
 $md->insert('users', ['username' => 'maria', 'name' => 'Maria', 'role' => 'admin', 'active' => 1, 'created_at' => now(), 'password_hash' => password_hash('pw-maria-1', PASSWORD_DEFAULT)]);
