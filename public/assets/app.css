@@ -4268,3 +4268,32 @@ span.cod-cn,span.cod-ca,span.cod-cd{padding:1px 6px;border-radius:6px;font-weigh
 .lb-f textarea.input{height:auto;min-height:150px;padding-top:10px;resize:vertical;line-height:1.5}
 .lb-f .search{width:100%}
 .sh-tbl td:nth-child(2){min-width:190px}
+
+/* ---------- Microsoft 365 ---------- */
+.auth-or{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--muted);font-size:12px}
+.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.ms-btn{width:100%;justify-content:center;gap:10px;background:var(--surface);border:1px solid var(--line-2,var(--line));font-weight:600}
+.ms-btn:hover{background:var(--surface-2)}
+#pane-m365 .m365-guide{margin:0 18px 14px;padding:10px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-2);font-size:13px}
+#pane-m365 .m365-guide summary{cursor:pointer;font-weight:600}
+#pane-m365 .m365-guide ol{margin:10px 0 2px;padding-left:20px;line-height:1.6}
+#pane-m365 .m365-guide li{margin-bottom:6px}
+#pane-m365 .m365-guide code,#pane-m365 .f-hint code{font:12px var(--mono,ui-monospace,monospace);background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 5px;word-break:break-all}
+#pane-m365 .m365-perms{margin-top:6px;background:var(--surface)}
+#pane-m365 .m365-perms td:first-child{white-space:nowrap;color:var(--text-2);width:1%}
+#pane-m365 .m365-inline{display:inline-flex;align-items:center;gap:6px;margin-left:10px;color:var(--text-2);cursor:pointer}
+#pane-m365 .m365-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 18px 14px}
+#pane-m365 .m365-out{margin:0 18px 16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);display:grid;gap:6px;font-size:13px}
+#pane-m365 .m365-res{display:flex;gap:10px;align-items:baseline}
+#pane-m365 .m365-res b{flex:none;min-width:150px}
+#pane-m365 .m365-res.ok b{color:var(--ok)}#pane-m365 .m365-res.bad b{color:var(--bad)}
+#pane-m365 .m365-res span{color:var(--text-2);word-break:break-word}
+#pane-m365 .m365-checks{display:flex;flex-wrap:wrap;gap:8px 18px;padding:0 18px 14px;font-size:13px}
+#pane-m365 .m365-checks label{display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+#pane-m365 .m365-checks input{accent-color:var(--brand-2);width:16px;height:16px}
+#pane-m365 .m365-groups{padding:0 18px 16px;display:grid;gap:8px}
+#pane-m365 .m365-gh{display:grid;gap:2px}#pane-m365 .m365-gh small{color:var(--muted);font-size:12px}
+#pane-m365 .m365-g{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:8px}
+#pane-m365 .m365-groups>.btn{justify-self:start}
+#pane-m365 .tbl-wrap{margin:0 18px 16px}
+@media (max-width:640px){#pane-m365 .m365-g{grid-template-columns:1fr}#pane-m365 .m365-res{flex-direction:column;gap:2px}#pane-m365 .m365-res b{min-width:0}}

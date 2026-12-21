@@ -1796,6 +1796,7 @@ try {
         && substr_count($hv, 'data-help-view=') === 2 && str_contains($hv, 'href="/help/manual?dl=1"'));
     require __DIR__ . '/carriers_track.php';
     require __DIR__ . '/shipping.php';
+    require __DIR__ . '/m365.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

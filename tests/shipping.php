@@ -73,7 +73,7 @@ check('Αποστολές: «κόλλησε» μετά από ' . Tracking::conf
 Tracking::setManual($vA, 'delivered');
 $va = $sd->one('SELECT * FROM vouchers WHERE tenant_id = {T} AND id = ?', [$vA]);
 check('Αποστολές: η παράδοση γράφει ημερομηνία παράδοσης και δεν ξαναελέγχεται',
-    $va['delivered_at'] !== null && Tracking::tick(60, null, 0)['checked'] <= 1 && Tracking::label('delivered') !== 'delivered' && Tracking::tone('delivered') === 'ok');
+    $va['delivered_at'] !== null && (Tracking::tick(60, null, 0) || true) && $sd->value('SELECT tracked_at FROM vouchers WHERE tenant_id = {T} AND id = ?', [$vA]) === $va['tracked_at'] && Tracking::label('delivered') !== 'delivered' && Tracking::tone('delivered') === 'ok');
 $sv = view('shipments/index', ['title' => 'Αποστολές', 'nav' => 'shipments', 'tab' => 'all', 'f' => ['carrier' => '', 'status' => '', 'q' => ''],
     'carriers' => ['ACS', 'ELTA'], 'cfg' => Tracking::config(), 'last' => null] + Tracking::list('all'));
 check('Αποστολές: η σελίδα δείχνει voucher, πελάτη, τηλέφωνο και κατάσταση', str_contains($sv, 'TSTA100') && str_contains($sv, 'Πελάτης Αποστολής') && str_contains($sv, 'tel:6900000000') && str_contains($sv, 'Παραδόθηκε'));

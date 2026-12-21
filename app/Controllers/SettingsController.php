@@ -25,7 +25,7 @@ final class SettingsController
         return $out;
     }
 
-    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'ship', 'printing', 'keys', 'items', 'reports', 'general'];
+    private const PANES = ['soft1', 'payloads', 'docs', 'stock', 'exec', 'carriers', 'ship', 'm365', 'printing', 'keys', 'items', 'reports', 'general'];
 
     public function index(): string
     {
@@ -429,6 +429,9 @@ final class SettingsController
         event('settings_save');
         if ($berr = \App\Core\Brand::save($_POST, $_FILES['brand_logo'] ?? null)) {
             flash('error', $berr);
+        }
+        if (input('m365_form') !== null && ($mw = \App\Controllers\M365Controller::saveFrom($_POST))) {
+            flash('warning', $mw);
         }
         flash('success', 'Οι ρυθμίσεις αποθηκεύτηκαν.');
         self::saveReports();

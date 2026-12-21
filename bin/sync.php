@@ -42,6 +42,16 @@ foreach ($ids as $id) {
     } catch (\Throwable $e) {
         fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Παρακολούθηση αποστολών: ' . $e->getMessage() . "\n");
     }
+    // Microsoft 365: χρήστες, αρχεία SharePoint, αντικαταβολές από φάκελο/email, ημερολόγιο, ειδοποιήσεις Teams
+    try {
+        foreach (\App\Services\M365\Sync::tick() as $part => $res) {
+            if (str_starts_with($res, 'σφάλμα')) {
+                fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Microsoft 365 · ' . $part . ': ' . $res . "\n");
+            }
+        }
+    } catch (\Throwable $e) {
+        fwrite(STDERR, '[' . date('Y-m-d H:i:s') . '] [' . $t['code'] . '] Microsoft 365: ' . $e->getMessage() . "\n");
+    }
     // Εταιρεία χωρίς ρυθμισμένο SoftOne: τίποτα για συγχρονισμό από το cron
     if ($by === 'cron' && $tenant === null && $id !== 1 && !Settings::get('soft1.url')) {
         continue;

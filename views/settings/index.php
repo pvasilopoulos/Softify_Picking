@@ -41,6 +41,7 @@ $panes = [
     ['exec', 'play', 'Εκτέλεση', 'Αυτοματισμοί · έλεγχος'],
     ['carriers', 'truck', 'Μεταφορείς', 'Voucher · API'],
     ['ship', 'tv', 'Αποστολές & οθόνη', 'Παρακολούθηση · αντικαταβολές · TV'],
+    ['m365', 'users', 'Microsoft 365', 'Σύνδεση · Outlook · Teams · SharePoint'],
     ['printing', 'printer', 'Εκτυπωτές', 'Σταθμοί εργασίας'],
     ['keys', 'key', 'Συντομεύσεις', 'Πλήκτρα · κανόνες'],
     ['items', 'eye', 'Εμφάνιση ειδών', 'Στοιχεία ειδών · ποσά'],
@@ -1015,6 +1016,7 @@ $navWarn = array_filter([
 </div>
 
 <?= partial('settings/_ship') ?>
+<?= partial('settings/_m365') ?>
 <?= partial('settings/_help') ?>
 
         <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span>

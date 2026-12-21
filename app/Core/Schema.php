@@ -348,6 +348,13 @@ final class Schema
                 'CREATE INDEX ix_cod_lines_voucher ON cod_lines (tenant_id, voucher_id)',
                 [self::class, 'shippingPerms'],
             ],
+            34 => [
+                // Microsoft 365: σύνδεση χρήστη με λογαριασμό Entra (object ID), UPN και email
+                'ALTER TABLE users ADD COLUMN ms_oid VARCHAR(64) NULL',
+                'ALTER TABLE users ADD COLUMN ms_upn VARCHAR(150) NULL',
+                'ALTER TABLE users ADD COLUMN email VARCHAR(150) NULL',
+                'CREATE INDEX ix_users_ms_oid ON users (tenant_id, ms_oid)',
+            ],
         ];
     }
 

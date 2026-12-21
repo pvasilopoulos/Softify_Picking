@@ -118,6 +118,11 @@ $r->post('/labels/print', [App\Controllers\LabelsController::class, 'print'], 'l
 $r->post('/settings/tv', [App\Controllers\SettingsController::class, 'tv'], 'settings.manage');
 $r->get('/tv/{key}', [App\Controllers\TvController::class, 'show'], public: true);   // οθόνη αποθήκης: μυστικός σύνδεσμος, χωρίς χρήστη
 $r->get('/tv/{key}/data', [App\Controllers\TvController::class, 'data'], public: true);
+$r->get('/auth/microsoft', [App\Controllers\M365Controller::class, 'start'], public: true);            // σύνδεση με λογαριασμό Microsoft
+$r->get('/auth/microsoft/callback', [App\Controllers\M365Controller::class, 'callback'], public: true);
+$r->post('/settings/m365/test', [App\Controllers\M365Controller::class, 'test'], 'settings.manage');
+$r->post('/settings/m365/teams-test', [App\Controllers\M365Controller::class, 'teamsTest'], 'settings.manage');
+$r->post('/settings/m365/sync', [App\Controllers\M365Controller::class, 'syncNow'], 'settings.manage');
 $r->get('/help/{doc}', [App\Controllers\HelpController::class, 'show']);   // κάθε συνδεδεμένος χρήστης
 $r->get('/print/qz/cert', [App\Controllers\PrintController::class, 'qzCert']);
 $r->post('/print/qz/sign', [App\Controllers\PrintController::class, 'qzSign']);

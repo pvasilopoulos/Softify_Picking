@@ -57,6 +57,9 @@ final class Mailer
 
     public static function ready(): ?string
     {
+        if (\App\Services\M365\Graph::config()['mail']) {
+            return \App\Services\M365\Outlook::problem();   // email μέσω Microsoft 365 αντί για SMTP
+        }
         $c = self::config();
         if ($c['host'] === '') {
             return 'Δεν έχει οριστεί SMTP server (Ρυθμίσεις → Αναφορές & email).';
@@ -96,6 +99,10 @@ final class Mailer
         }
         if (self::$outbox !== null) {
             self::$outbox[] = ['to' => $to, 'subject' => $subject, 'html' => $html, 'files' => $files];
+            return;
+        }
+        if (\App\Services\M365\Graph::config()['mail']) {
+            \App\Services\M365\Outlook::send($to, $subject, $html, $files);
             return;
         }
         $c = self::config();

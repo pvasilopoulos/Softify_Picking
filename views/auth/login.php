@@ -31,6 +31,10 @@
         <label class="field" style="display:flex;gap:8px;align-items:flex-start;font-weight:600"><input type="checkbox" name="opt[<?= e($k) ?>]" value="1" checked style="margin-top:3px"><span><?= e($label) ?></span></label>
       <?php endforeach; ?>
       <button class="btn primary lg" style="width:100%;margin-top:6px">Σύνδεση <?= icon('arrow-r', 17) ?></button>
+      <?php if (!empty($ms)): ?>
+        <div class="auth-or"><span>ή</span></div>
+        <a class="btn lg ms-btn" href="/auth/microsoft" data-ms-login><svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>Σύνδεση με Microsoft</a>
+      <?php endif; ?>
       <?php if (!$license['licensed']): ?><div class="muted" style="margin-top:14px;font-size:12px">Χωρίς άδεια χρήσης: έως <?= (int) $license['users'] ?> ταυτόχρονοι χρήστες.</div>
       <?php elseif ($license['customer']): ?><div class="muted" style="margin-top:14px;font-size:12px">Άδεια: <?= e($license['customer']) ?></div><?php endif; ?>
     </form>
@@ -47,4 +51,12 @@ document.querySelectorAll('input[name=mode]').forEach(function (r) {
     s.value = ''; s.focus();
   });
 });
+// Σύνδεση με Microsoft: ο κωδικός εταιρείας (αν υπάρχει πεδίο) πάει μαζί
+var msb = document.querySelector('[data-ms-login]');
+if (msb) {
+  msb.addEventListener('click', function (e) {
+    var co = document.querySelector('input[name=company]');
+    if (co) { e.preventDefault(); if (!co.value.trim()) { co.focus(); co.reportValidity && co.setCustomValidity('Γράψτε πρώτα τον κωδικό εταιρείας'); co.reportValidity && co.reportValidity(); co.setCustomValidity(''); return; } location.href = '/auth/microsoft?company=' + encodeURIComponent(co.value.trim()); }
+  });
+}
 </script>

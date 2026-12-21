@@ -82,6 +82,13 @@ final class Auth
             usleep(random_int(200000, 400000));   // επιβράδυνση brute force
             return ['ok' => false, 'code' => 'bad', 'error' => $mode === 'pin' ? 'Λάθος χρήστης ή PIN.' : 'Λάθος όνομα χρήστη ή κωδικός.'];
         }
+        if ($mode === 'password' && !empty($u['ms_oid'])) {
+            $m = \App\Services\M365\Graph::config();
+            if ($m['sso'] && $m['sso_only']) {
+                Audit::log('login.denied', (string) $u['id'], ['reason' => 'sso_only'], 'Σύνδεση με κωδικό ενώ απαιτείται λογαριασμός Microsoft', 'security', 'security', (int) $u['id']);
+                return ['ok' => false, 'code' => 'sso_only', 'error' => 'Συνδεθείτε με το κουμπί «Σύνδεση με Microsoft» (ή με PIN στο τερματικό).'];
+            }
+        }
         return self::open($u, $mode, $opt);
     }
 
@@ -157,7 +164,7 @@ final class Auth
         self::$user = null;
         self::$checked = true;
         $db->update('users', ['last_login_at' => now(), 'failed_logins' => 0, 'locked_until' => null], 'id = ?', [$uid]);
-        Audit::log('login', (string) $uid, ['mode' => $mode, 'session' => $sid, 'terminal' => $term['id'] ?? null, 'takeover' => (bool) $elsewhere], 'Σύνδεση (' . ($mode === 'pin' ? 'PIN' : ($mode === 'switch' ? 'αλλαγή εταιρείας' : 'κωδικός')) . ')', 'security', 'security', $uid);
+        Audit::log('login', (string) $uid, ['mode' => $mode, 'session' => $sid, 'terminal' => $term['id'] ?? null, 'takeover' => (bool) $elsewhere], 'Σύνδεση (' . ($mode === 'pin' ? 'PIN' : ($mode === 'switch' ? 'αλλαγή εταιρείας' : ($mode === 'microsoft' ? 'Microsoft' : 'κωδικός'))) . ')', 'security', 'security', $uid);
         return ['ok' => true];
     }
 

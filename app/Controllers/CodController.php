@@ -126,6 +126,7 @@ final class CodController
             flash('error', $e->getMessage());
             redirect('/cod/map/' . $token);
         }
+        \App\Services\M365\Files::archiveCod((string) $meta['name'], (string) file_get_contents($path));   // αντίγραφο στο SharePoint, αν είναι ενεργό
         @unlink($path);
         @unlink(self::dir() . "/tmp-$token.json");
         $s = $r['sum'];

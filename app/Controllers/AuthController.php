@@ -21,7 +21,7 @@ final class AuthController
         unset($_SESSION['login_opts']);
         return view('auth/login', ['title' => 'Σύνδεση', 'mode' => $_SESSION['login_mode'] ?? 'password', 'username' => $_SESSION['login_user'] ?? '',
             'options' => $opts, 'license' => License::info(),
-            'multi' => Tenant::count() > 1, 'company' => $_SESSION['login_company'] ?? (string) ($_COOKIE['mys_co'] ?? '')], 'blank');
+            'multi' => Tenant::count() > 1, 'ms' => M365Controller::loginButton(), 'company' => $_SESSION['login_company'] ?? (string) ($_COOKIE['mys_co'] ?? '')], 'blank');
     }
 
     public function login(): never
