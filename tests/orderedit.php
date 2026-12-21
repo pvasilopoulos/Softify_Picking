@@ -306,6 +306,69 @@ $hp = $C->edit((string) $o1);
 check('Σελίδα επεξεργασίας (packer): μεταφορέας κλειδωμένος, διεύθυνση «με έγκριση»', str_contains($hp, 'με έγκριση') && preg_match('/name="f\\[courier\\]"\\s+disabled/', $hp) === 1 && str_contains($hp, 'προβολή'));
 $oeUser('admin');
 
+// ---------- Τοπική ενημέρωση (ρύθμιση): και τοπικά αν αποτύχει το SoftOne · μόνο τοπικά
+$o4 = 870004;
+$od->insert('orders', ['findoc' => $o4, 'fincode' => 'OE-4', 'customer_name' => 'Ελένη Τ.', 'phone' => '6900000004', 'ship_address' => 'Πατησίων 4', 'ship_city' => 'Αθήνα',
+    'courier_code' => '7', 'courier_name' => 'ACS', 'comments' => 'Σχόλιο', 'status' => 'open', 'synced_at' => now(), 'seen_at' => now(), 'sync_hash' => 'h4']);
+$od->insert('order_lines', ['findoc' => $o4, 'mtrlines' => 1, 'linenum' => 1, 'mtrl' => 770021, 'erp_mtrl' => 7701, 'item_code' => 'OESKU-B', 'item_name' => 'Τσάντα', 'qty_ordered' => 1, 'qty_open' => 1, 'price' => 50, 'lineval' => 50]);
+$od->insert('order_lines', ['findoc' => $o4, 'mtrlines' => 2, 'linenum' => 2, 'mtrl' => 770011, 'erp_mtrl' => 7700, 'item_code' => 'OESKU-M', 'item_name' => 'Φόρεμα', 'qty_ordered' => 2, 'qty_open' => 2, 'price' => 30, 'lineval' => 60]);
+$setLocal = static function (string $m): void { $c = Fields::config(); $c['local'] = $m; Fields::save($c); };
+check('Τοπική ενημέρωση: προεπιλογή «μόνο όταν περάσει στο SoftOne»', Fields::localMode() === 'erp');
+$setLocal('fallback');
+$oeFake->fail = 'fail';
+$d = Edits::diff($ord($o4), Edits::lines($o4), $form($o4, ['phone' => '6911111114']));
+$r = Edits::submit($ord($o4), $d['items']);
+$rq = Edits::request($r['id']);
+check('«Και τοπικά»: το SoftOne απέτυχε → η εφαρμογή ενημερώθηκε, η αποστολή μένει «απέτυχε» για επίλυση',
+    !$r['ok'] && $r['local'] && $r['status'] === 'failed' && $ord($o4)['phone'] === '6911111114' && $rq['local_at'] !== null && $ord($o4)['sync_hash'] === 'h4', json_encode($r, JSON_UNESCAPED_UNICODE));
+// Ο συγχρονισμός ξαναγράφει την παλιά τιμή του SoftOne → η τοπική αλλαγή ξαναεφαρμόζεται
+$od->run('UPDATE orders SET phone = ? WHERE tenant_id = {T} AND findoc = ?', ['6900000004', $o4]);
+Edits::onSync($od, $o4);
+$kept = $ord($o4)['phone'];
+// Το SoftOne άλλαξε το πεδίο σε τρίτη τιμή → υπερισχύει το SoftOne
+$od->run('UPDATE orders SET phone = ? WHERE tenant_id = {T} AND findoc = ?', ['6933333334', $o4]);
+Edits::onSync($od, $o4);
+check('Συγχρονισμός: η τοπική αλλαγή κρατιέται, εκτός αν το SoftOne άλλαξε το πεδίο σε άλλη τιμή', $kept === '6911111114' && $ord($o4)['phone'] === '6933333334');
+$od->run('UPDATE orders SET phone = ? WHERE tenant_id = {T} AND findoc = ?', ['6911111114', $o4]);
+$oeFake->fail = null;
+$od->update('oe_requests', ['status' => 'approval'], 'id = ?', [$r['id']]);
+$rs = Edits::send($r['id']);
+check('Ξανά αποστολή: η ήδη τοπική τιμή δεν θεωρείται σύγκρουση· περνά στο SoftOne', $rs['ok'] && Edits::request($r['id'])['status'] === 'done', json_encode($rs, JSON_UNESCAPED_UNICODE));
+// Ακύρωση αλλαγής που ίσχυε τοπικά → επιστρέφουν οι τιμές του SoftOne στον επόμενο συγχρονισμό
+$oeFake->fail = 'fail';
+$d = Edits::diff($ord($o4), Edits::lines($o4), $form($o4, ['ship_city' => 'Πειραιάς']));
+$r2 = Edits::submit($ord($o4), $d['items']);
+$od->run('UPDATE orders SET sync_hash = ? WHERE tenant_id = {T} AND findoc = ?', ['h4', $o4]);
+Edits::cancel($r2['id']);
+check('Ακύρωση τοπικής αλλαγής: η παραγγελία ξαναδιαβάζεται από το SoftOne', $ord($o4)['sync_hash'] === null && Edits::request($r2['id'])['status'] === 'cancelled');
+$od->run("UPDATE orders SET ship_city = 'Αθήνα', sync_hash = 'h4' WHERE tenant_id = {T} AND findoc = ?", [$o4]);
+// Μόνο τοπικά: τίποτα στο SoftOne, ούτε στο outbox
+$oeFake->fail = null;
+$setLocal('local');
+$nCalls = count($oeFake->calls);
+$nOut = (int) $od->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND kind = 'orderedit'");
+$d = Edits::diff($ord($o4), Edits::lines($o4), $form($o4, ['comments' => 'Μόνο εδώ', 'q:2' => 0]));
+$r3 = Edits::submit($ord($o4), $d['items']);
+$gone = !$od->value('SELECT COUNT(*) FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrlines = 2', [$o4]);
+check('«Μόνο τοπικά»: αλλάζει η εφαρμογή (κεφαλίδα και γραμμές), χωρίς κλήση SoftOne',
+    $r3['ok'] && $r3['status'] === 'local' && $ord($o4)['comments'] === 'Μόνο εδώ' && $gone && count($oeFake->calls) === $nCalls
+    && (int) $od->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND kind = 'orderedit'") === $nOut, json_encode([$r3, $d['errors']], JSON_UNESCAPED_UNICODE));
+$od->insert('order_lines', ['findoc' => $o4, 'mtrlines' => 2, 'linenum' => 2, 'mtrl' => 770011, 'erp_mtrl' => 7700, 'item_code' => 'OESKU-M', 'item_name' => 'Φόρεμα', 'qty_ordered' => 2, 'qty_open' => 2, 'price' => 30, 'lineval' => 60]);
+$od->run("UPDATE orders SET comments = 'Σχόλιο' WHERE tenant_id = {T} AND findoc = ?", [$o4]);
+Edits::onSync($od, $o4);
+check('Συγχρονισμός μετά από «μόνο τοπικά»: ξαναεφαρμόζεται σχόλιο και διαγραφή γραμμής', $ord($o4)['comments'] === 'Μόνο εδώ'
+    && !$od->value('SELECT COUNT(*) FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrlines = 2', [$o4]));
+$_SERVER['REQUEST_URI'] = '/m/orderedit/setup';
+$_GET['tab'] = 'erp';
+$sh = $C->setup();
+check('Ρυθμίσεις: επιλογή «Ενημέρωση δεδομένων εφαρμογής»', str_contains($sh, 'name="local"') && str_contains($sh, 'value="local" selected'));
+unset($_GET['tab']);
+$setLocal('erp');
+$od->run('DELETE FROM oe_items WHERE tenant_id = {T} AND request_id IN (SELECT id FROM oe_requests WHERE tenant_id = {T} AND findoc = ?)', [$o4]);
+$od->run('DELETE FROM oe_requests WHERE tenant_id = {T} AND findoc = ?', [$o4]);
+$od->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc = ?', [$o4]);
+$od->run('DELETE FROM orders WHERE tenant_id = {T} AND findoc = ?', [$o4]);
+
 // ---------- Καθαρισμός
 $od->run('DELETE FROM oe_items WHERE tenant_id = {T} AND request_id IN (SELECT id FROM oe_requests WHERE tenant_id = {T} AND findoc IN (?, ?, ?))', [$o1, $o2, $o3]);
 $od->run('DELETE FROM oe_requests WHERE tenant_id = {T} AND findoc IN (?, ?, ?)', [$o1, $o2, $o3]);

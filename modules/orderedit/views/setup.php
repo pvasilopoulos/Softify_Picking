@@ -140,12 +140,14 @@ foreach ($fields as $k => $f) {
       <div class="oe-grid">
         <label class="oe-f"><span class="oe-l">Αντικείμενο παραγγελίας</span><input class="input mono" name="object" value="<?= e(Fields::object()) ?>" maxlength="30"><small class="muted">Συνήθως SALDOC.</small></label>
         <label class="oe-f"><span class="oe-l">Έγκριση</span><span class="oe-chk"><input type="checkbox" name="self_approve" value="1"<?= !empty($cfg['self_approve']) ? ' checked' : '' ?>> Επιτρέπεται να εγκρίνει κανείς δική του αλλαγή</span><small class="muted">Ο Διαχειριστής μπορεί πάντα.</small></label>
+        <label class="oe-f oe-f-wide"><span class="oe-l">Ενημέρωση δεδομένων εφαρμογής</span><select class="input" name="local" data-oe-local><?php $lm = Fields::localMode(); foreach (Fields::LOCAL as $k => [$lb, $hn]): ?><option value="<?= $k ?>"<?= $lm === $k ? ' selected' : '' ?> data-hint="<?= e($hn) ?>"><?= e($lb) ?></option><?php endforeach; ?></select><small class="muted" data-oe-local-hint><?= e(Fields::LOCAL[$lm][1]) ?></small></label>
       </div>
       <ul class="oe-list">
         <li>Τρόπος: <b><?= $custom ? 'custom υπηρεσία' : 'τυπικό setData (KEY = FINDOC)' ?></b><?= $custom ? ' — διαδρομή «Αλλαγή παραγγελίας» στις <a href="/settings?pane=soft1#soft1">Ρυθμίσεις → Σύνδεση SoftOne</a>' . ((((array) \App\Core\App::config('soft1.endpoints', []))['orderedit'] ?? '') === '' ? ' <span class="badge bad">δεν έχει οριστεί</span>' : '') : '' ?>.</li>
         <li>Στέλνονται <b>μόνο τα πεδία που άλλαξαν</b>. Σε αλλαγή γραμμών στέλνονται όλες οι γραμμές με το MTRLINES τους (όσες λείπουν διαγράφονται στο SoftOne).</li>
         <li>Κάθε αποστολή γράφεται πρώτα στην ουρά (οθόνη SoftOne → Κινήσεις). Αν το SoftOne δεν απαντήσει, μένει «προς έλεγχο» και δεν ξαναστέλνεται μόνη της.</li>
-        <li>Η εφαρμογή αλλάζει την τιμή μόνο αφού το SoftOne απαντήσει θετικά, και ξαναδιαβάζει την παραγγελία στον επόμενο συγχρονισμό.</li>
+        <li>Με «Και τοπικά» ή «Μόνο τοπικά» η εφαρμογή κρατά τη νέα τιμή και στους συγχρονισμούς, μέχρι το SoftOne να έχει την ίδια τιμή ή να αλλάξει το πεδίο σε κάτι άλλο (τότε υπερισχύει το SoftOne). Αν ακυρώσετε μια τέτοια αλλαγή, επανέρχονται οι τιμές του SoftOne.</li>
+        <li>Με την προεπιλογή, η εφαρμογή αλλάζει την τιμή μόνο αφού το SoftOne απαντήσει θετικά, και ξαναδιαβάζει την παραγγελία στον επόμενο συγχρονισμό.</li>
         <li>Το ακριβές JSON και κανόνες σύνθεσης: <a href="/settings?pane=payloads#payloads">Ρυθμίσεις → Payloads → Αλλαγή παραγγελίας</a>.</li>
       </ul>
     </section>
@@ -154,3 +156,4 @@ foreach ($fields as $k => $f) {
     <div class="oe-actions"><button class="btn primary"><?= icon('check', 15) ?> Αποθήκευση</button></div>
   </form>
 </div>
+<script>document.querySelector('[data-oe-local]')?.addEventListener('change', function (e) { var h = document.querySelector('[data-oe-local-hint]'); if (h) { h.textContent = e.target.selectedOptions[0].dataset.hint || ''; } });</script>

@@ -45,6 +45,8 @@ $hidden = static function (array $in, string $reason): string {
 </div>
 <div class="content oe">
   <?= partial('partials/flashes') ?>
+  <?php $who = \App\Services\ExecPresence::forOrder((int) $o['findoc'], (int) \App\Core\Auth::id()); ?>
+  <div class="xwho" data-oe-who data-findoc="<?= (int) $o['findoc'] ?>"<?= $who ? '' : ' hidden' ?>>👤 Την έχει ανοιχτή και <b><?= e(implode(', ', $who)) ?></b> σε άλλο τερματικό · συνεννοηθείτε ποιος θα την εκτελέσει</div>
 
   <?php if ($busy): ?><div class="oe-alert bad"><?= icon('alert', 16) ?> <span><?= e($busy) ?> <a href="/soft1#jobs">Οθόνη SoftOne</a></span></div><?php endif; ?>
   <?php if ($st === null): ?><div class="oe-alert"><?= icon('lock', 16) ?> <span>Η παραγγελία <?= $o['status'] === 'executed' ? 'έχει εκτελεστεί' : 'έκλεισε στο SoftOne' ?>· δεν αλλάζει πια από εδώ.</span></div><?php endif; ?>
@@ -203,6 +205,22 @@ $hidden = static function (array $in, string $reason): string {
   </section>
 </div>
 <script>
+// Πολλά τερματικά: ποιος άλλος έχει ανοιχτή την παραγγελία (εκτέλεση ή επεξεργασία) — παλμός κάθε 5″
+(function () {
+  var box = document.querySelector('[data-oe-who]'); if (!box || !window.fetch) return;
+  var url = '/orders/' + box.dataset.findoc + '/presence', csrf = (document.querySelector('meta[name=csrf]') || {}).content || '';
+  var send = function (body) { return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf, 'X-Requested-With': 'fetch', 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' }, body: body || '' }); };
+  var tick = function () {
+    if (document.hidden) return;
+    send().then(function (r) { return r.json(); }).then(function (r) {
+      var u = (r && r.users) || []; box.hidden = !u.length;
+      if (u.length) { box.querySelector('b').textContent = u.join(', '); }
+    }).catch(function () {});
+  };
+  tick(); setInterval(tick, 5000);
+  document.addEventListener('visibilitychange', tick);
+  window.addEventListener('pagehide', function () { if (navigator.sendBeacon) { var fd = new FormData(); fd.append('_csrf', csrf); fd.append('leave', '1'); navigator.sendBeacon(url, fd); } });
+})();
 // Αλλαγμένα πεδία: επισήμανση· κουμπί αφαίρεσης γραμμής
 document.querySelectorAll('.oe-form [data-oe-base]').forEach(function (el) {
   var f = function () { var w = el.closest('.oe-f') || el.closest('tr'); if (w) { w.classList.toggle('changed', String(el.value).trim() !== String(el.dataset.oeBase)); } };

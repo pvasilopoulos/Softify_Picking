@@ -56,7 +56,7 @@ final class Fields
     {
         if (self::$cfg === null) {
             $c = Settings::get('orderedit');
-            self::$cfg = (is_array($c) ? $c : []) + ['fields' => [], 'custom' => [], 'roles' => null, 'users' => [], 'object' => 'SALDOC', 'self_approve' => false];
+            self::$cfg = (is_array($c) ? $c : []) + ['fields' => [], 'custom' => [], 'roles' => null, 'users' => [], 'object' => 'SALDOC', 'self_approve' => false, 'local' => 'erp'];
         }
         return self::$cfg;
     }
@@ -81,6 +81,19 @@ final class Fields
             Settings::set('sync.extra_keys', array_values(array_unique($keys)));
         }
         self::reset();
+    }
+
+    /** Πότε αλλάζουν τα τοπικά δεδομένα της εφαρμογής. */
+    public const LOCAL = [
+        'erp' => ['Μόνο όταν περάσει στο SoftOne', 'Η εφαρμογή αλλάζει μόνο αφού το SoftOne δεχτεί την αλλαγή (προεπιλογή).'],
+        'fallback' => ['Και τοπικά, αν αποτύχει το SoftOne', 'Στέλνεται στο SoftOne· αν δεν περάσει, η εφαρμογή ενημερώνεται τοπικά και η αποστολή μένει για επίλυση.'],
+        'local' => ['Μόνο τοπικά (χωρίς SoftOne)', 'Δεν στέλνεται τίποτα στο SoftOne· αλλάζει μόνο η εφαρμογή.'],
+    ];
+
+    public static function localMode(): string
+    {
+        $m = (string) (self::config()['local'] ?? 'erp');
+        return isset(self::LOCAL[$m]) ? $m : 'erp';
     }
 
     /** Αντικείμενο SoftOne της παραγγελίας (SALDOC). */

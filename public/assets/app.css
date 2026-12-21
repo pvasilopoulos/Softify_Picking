@@ -4563,3 +4563,5 @@ div.tl-prev{padding:12px 14px;border:1px solid var(--line);border-left-width:4px
 /* Εκτέλεση με πολλούς pickers */
 .qchips .qwho{background:var(--warn-soft);color:var(--warn);font-style:normal}
 .xwho{margin:-4px 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px;font-weight:600}
+/* Αλλαγές παραγγελιών: τοπική ενημέρωση */
+.oe-grid .oe-f-wide{grid-column:1/-1}

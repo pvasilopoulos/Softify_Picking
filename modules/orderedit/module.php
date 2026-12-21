@@ -34,6 +34,7 @@ return [
         $r->post('/m/orderedit/{id}/cancel', [Controller::class, 'cancel'], 'orderedit.use');
         $r->get('/orders/{findoc}/edit', [Controller::class, 'edit'], 'orderedit.use');
         $r->post('/orders/{findoc}/edit', [Controller::class, 'save'], 'orderedit.use');
+        $r->post('/orders/{findoc}/presence', [Controller::class, 'presence'], 'orderedit.use');
     },
     // Συγκρούσεις: αλλαγές προς έγκριση των οποίων η αρχική τιμή άλλαξε στο μεταξύ (π.χ. από το SoftOne)
     'tick' => static fn() => \Modules\Orderedit\Edits::checkConflicts(),
@@ -55,6 +56,8 @@ return [
                 $db->pdo->exec('CREATE INDEX ix_oe_items_r ON oe_items (tenant_id, request_id)');
             },
         ],
+        // Αλλαγή που εφαρμόστηκε στην εφαρμογή χωρίς (ή πριν από) το SoftOne
+        2 => ['ALTER TABLE oe_requests ADD COLUMN local_at DATETIME NULL'],
     ],
     'tables' => ['oe_requests', 'oe_items'],
 ];

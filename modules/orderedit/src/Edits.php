@@ -22,7 +22,7 @@ final class Edits
     public const STATUS = [
         'approval' => ['warn', 'Προς έγκριση'], 'conflict' => ['bad', 'Σύγκρουση'], 'sending' => ['info', 'Αποστέλλεται'],
         'done' => ['ok', 'Στο SoftOne'], 'failed' => ['bad', 'Απέτυχε'], 'uncertain' => ['warn', 'Προς έλεγχο στο SoftOne'],
-        'rejected' => ['', 'Απορρίφθηκε'], 'cancelled' => ['', 'Ακυρώθηκε'],
+        'rejected' => ['', 'Απορρίφθηκε'], 'cancelled' => ['', 'Ακυρώθηκε'], 'local' => ['info', 'Μόνο τοπικά'],
     ];
     /** Αιτήματα που κρατούν «κλειδωμένα» τα πεδία τους */
     public const OPEN = ['approval', 'conflict', 'sending', 'failed', 'uncertain'];
@@ -244,7 +244,7 @@ final class Edits
             return ['id' => $id, 'status' => 'approval', 'ok' => true, 'error' => null];
         }
         $r = self::send($id);
-        return ['id' => $id, 'status' => $r['ok'] ? 'done' : ($r['status'] ?? 'failed'), 'ok' => $r['ok'], 'error' => $r['error'] ?? null];
+        return ['id' => $id, 'status' => $r['status'] ?? ($r['ok'] ? 'done' : 'failed'), 'ok' => $r['ok'], 'error' => $r['error'] ?? null, 'local' => !empty($r['local'])];
     }
 
     private static function labels(array $items): string
@@ -280,11 +280,9 @@ final class Edits
                 $out[] = 'Το πεδίο ' . $i['field'] . ' δεν υπάρχει πια';
                 continue;
             }
-            if ($f['line']) {
-                $l = $byMl[$i['mtrlines']] ?? null;
-                $cur = $l ? ($i['field'] === 'line_qty' ? (string) (0 + (float) $l['qty_open']) : (string) $l['mtrl']) : null;
-            } else {
-                $cur = Fields::value($f, $o);
+            $cur = self::current($f, $i, $o, $byMl);
+            if (!empty($req['local_at']) && $cur === (string) $i['new_value']) {
+                continue;   // ήδη εφαρμοσμένη τοπικά
             }
             if ($cur === null || $cur !== (string) $i['old_value']) {
                 [$label] = self::describe($i, $byMl);
@@ -292,6 +290,19 @@ final class Edits
             }
         }
         return $out;
+    }
+
+    /** Τρέχουσα τιμή ενός πεδίου του αιτήματος (γραμμή που σβήστηκε = ποσότητα 0). */
+    private static function current(array $f, array $i, array $o, array $byMl): ?string
+    {
+        if (!$f['line']) {
+            return Fields::value($f, $o);
+        }
+        $l = $byMl[$i['mtrlines']] ?? null;
+        if (!$l) {
+            return $i['field'] === 'line_qty' ? '0' : null;
+        }
+        return $i['field'] === 'line_qty' ? (string) (0 + (float) $l['qty_open']) : (string) $l['mtrl'];
     }
 
     /** Αποστολή αιτήματος στο SoftOne και, με επιτυχία, εφαρμογή στην εφαρμογή. @return array{ok:bool, error?:string, status?:string} */
@@ -310,6 +321,11 @@ final class Edits
             $db->update('oe_requests', ['status' => 'cancelled', 'error' => 'Η παραγγελία εκτελέστηκε ή έκλεισε'], 'id = ?', [$id]);
             return ['ok' => false, 'status' => 'cancelled', 'error' => 'Η παραγγελία εκτελέστηκε ή έκλεισε· η αλλαγή ακυρώθηκε.'];
         }
+        $mode = Fields::localMode();
+        if ($mode === 'local') {
+            self::applyLocal($req, $o, $lines, 'local');
+            return ['ok' => true, 'status' => 'local', 'local' => true];
+        }
         $payload = self::payload($o, $lines, $req);
         $object = Fields::object();
         $job = $db->insert('outbox', ['kind' => 'orderedit', 'findoc' => (int) $req['findoc'], 'payload' => json_encode(['object' => $object, 'data' => $payload, 'request' => $id], JSON_UNESCAPED_UNICODE),
@@ -322,7 +338,12 @@ final class Edits
             $db->update('outbox', ['status' => $st, 'last_error' => $e->getMessage()], 'id = ?', [$job]);
             $db->update('oe_requests', ['status' => $st, 'error' => $e->getMessage()], 'id = ?', [$id]);
             event('orderedit.failed', (string) $req['findoc'], ['request' => $id, 'error' => $e->getMessage(), 'uncertain' => $e->uncertain]);
-            return ['ok' => false, 'status' => $st, 'error' => $e->getMessage()];
+            // Ρύθμιση «και τοπικά»: η εφαρμογή ενημερώνεται παρά την αποτυχία· η αποστολή μένει για επίλυση
+            $local = $mode === 'fallback';
+            if ($local && empty($req['local_at'])) {
+                self::applyLocal($req, $o, $lines, null);
+            }
+            return ['ok' => false, 'status' => $st, 'error' => $e->getMessage(), 'local' => $local || !empty($req['local_at'])];
         }
         $db->update('outbox', ['status' => 'done', 'sent_at' => now(), 'response' => json_encode($r, JSON_UNESCAPED_UNICODE)], 'id = ?', [$job]);
         self::applyDone($req, $o, $lines);
@@ -344,8 +365,62 @@ final class Edits
             'batch_id' => $o['batch_id'] ? (int) $o['batch_id'] : null, 'by' => (int) ($req['user_id'] ?? 0)]);
     }
 
+    /**
+     * Εφαρμογή μόνο στην εφαρμογή (χωρίς επιβεβαίωση SoftOne): οι τιμές κρατιούνται και μετά τον συγχρονισμό (βλ. onSync).
+     * @param ?string $status νέα κατάσταση αιτήματος (null = μένει όπως είναι, π.χ. «απέτυχε»)
+     */
+    private static function applyLocal(array $req, array $o, array $lines, ?string $status): void
+    {
+        $db = App::db();
+        $linesChanged = $db->tx(static function (Db $db) use ($req, $o, $lines, $status): bool {
+            $db->update('oe_requests', ['local_at' => now()] + ($status ? ['status' => $status, 'sent_at' => now(), 'error' => null] : []), 'id = ?', [(int) $req['id']]);
+            return self::apply($db, $o, $lines, $req['items'], false);
+        });
+        if ($linesChanged) {
+            (new \App\Services\Fifo())->run();
+        }
+        event('orderedit.local', (string) $req['findoc'], ['request' => (int) $req['id'], 'fields' => self::labels(array_map(static fn($i) => ['field' => $i['field']], $req['items'])),
+            'batch_id' => $o['batch_id'] ? (int) $o['batch_id'] : null, 'by' => (int) ($req['user_id'] ?? 0)]);
+    }
+
+    /**
+     * Μετά τον συγχρονισμό μιας παραγγελίας: οι αλλαγές που ισχύουν μόνο τοπικά ξαναεφαρμόζονται,
+     * εκτός αν το SoftOne έχει πια τη νέα τιμή ή άλλαξε το πεδίο σε κάτι τρίτο (τότε υπερισχύει το SoftOne).
+     */
+    public static function onSync(Db $db, int $findoc): void
+    {
+        $ids = $db->column("SELECT id FROM oe_requests WHERE tenant_id = {T} AND findoc = ? AND local_at IS NOT NULL AND status IN ('local', 'failed', 'uncertain') ORDER BY id", [$findoc]);
+        foreach ($ids as $id) {
+            $req = self::request((int) $id);
+            $o = self::order($findoc);
+            if (!$req || !$o) {
+                continue;
+            }
+            $lines = self::lines($findoc);
+            $byMl = array_column($lines, null, 'mtrlines');
+            $again = [];
+            foreach ($req['items'] as $i) {
+                $f = Fields::get((string) $i['field']);
+                if ($f && self::current($f, $i, $o, $byMl) === (string) $i['old_value']) {
+                    $again[] = $i;
+                }
+            }
+            if ($again) {
+                self::apply($db, $o, $lines, $again, false);
+            }
+        }
+    }
+
+    /** Ακύρωση αλλαγής που είχε εφαρμοστεί τοπικά: ο επόμενος συγχρονισμός επαναφέρει τις τιμές του SoftOne. */
+    private static function unLocal(array $req): void
+    {
+        if (!empty($req['local_at'])) {
+            App::db()->run('UPDATE orders SET sync_hash = NULL WHERE tenant_id = {T} AND findoc = ?', [(int) $req['findoc']]);
+        }
+    }
+
     /** Τοπική εφαρμογή των τιμών. @return bool αν άλλαξαν γραμμές */
-    private static function apply(Db $db, array $o, array $lines, array $items): bool
+    private static function apply(Db $db, array $o, array $lines, array $items, bool $resync = true): bool
     {
         $findoc = (int) $o['findoc'];
         $set = [];
@@ -402,9 +477,13 @@ final class Edits
         if ($extraChanged) {
             $set['extra'] = json_encode($extra, JSON_UNESCAPED_UNICODE);
         }
-        // Ο επόμενος συγχρονισμός ξαναγράφει την παραγγελία από το SoftOne (επιβεβαίωση των τιμών)
-        $set['sync_hash'] = null;
-        $db->update('orders', $set, 'findoc = ?', [$findoc]);
+        // Ο επόμενος συγχρονισμός ξαναγράφει την παραγγελία από το SoftOne (επιβεβαίωση των τιμών)· όχι για τοπικές αλλαγές
+        if ($resync) {
+            $set['sync_hash'] = null;
+        }
+        if ($set) {
+            $db->update('orders', $set, 'findoc = ?', [$findoc]);
+        }
         return $linesChanged;
     }
 
@@ -547,6 +626,7 @@ final class Edits
         if ($req['outbox_id']) {
             $db->run("UPDATE outbox SET status = 'cancelled' WHERE tenant_id = {T} AND id = ? AND status IN ('failed', 'uncertain')", [(int) $req['outbox_id']]);
         }
+        self::unLocal($req);
         event('orderedit.cancel', (string) $req['findoc'], ['request' => $id]);
     }
 
@@ -581,8 +661,9 @@ final class Edits
         }
         $db->update('outbox', ['status' => 'cancelled'], 'id = ?', [(int) $job['id']]);
         $db->update('oe_requests', ['status' => 'cancelled', 'decided_by' => Auth::id(), 'decided_at' => now()], 'id = ?', [$id]);
+        self::unLocal($req);
         event('orderedit.cancel', (string) $req['findoc'], ['request' => $id]);
-        return 'Η αλλαγή ακυρώθηκε· η παραγγελία μένει όπως ήταν.';
+        return !empty($req['local_at']) ? 'Η αλλαγή ακυρώθηκε· η παραγγελία θα πάρει ξανά τις τιμές του SoftOne στον επόμενο συγχρονισμό.' : 'Η αλλαγή ακυρώθηκε· η παραγγελία μένει όπως ήταν.';
     }
 
     // ---------------------------------------------------------------- συγχρονισμός, λίστες

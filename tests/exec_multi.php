@@ -26,6 +26,11 @@ ExecPresence::pulse($tb, null);
 check('Παλμός: βλέπω ποιος άλλος έχει ανοιχτή την παραγγελία (όχι εμένα, όχι όσους έφυγαν) και τον κοινό έλεγχο με scan',
     count($p['viewers']) === ($other ? 1 : 0) && (!$other || $p['viewers'][0]['findoc'] === (int) $ord['findoc']) && $mine === 1
     && ($p['checks'][(string) $line['id']] ?? null) == 2.0, json_encode($p, JSON_UNESCAPED_UNICODE));
+$xd->insert('exec_presence', ['user_id' => $other, 'batch_id' => $tb, 'findoc' => $ord['findoc'], 'seen_at' => now()]);
+$ou = ExecPresence::pulseOrder((int) $ord['findoc']);
+$seen = ExecPresence::state($tb, $other)['viewers'];
+check('Επεξεργασία παραγγελίας: βλέπει ποιος την έχει ανοιχτή στην εκτέλεση, και η εκτέλεση βλέπει όποιον την επεξεργάζεται',
+    (!$other || count($ou) === 1) && in_array((int) $ord['findoc'], array_column($seen, 'findoc'), true), json_encode([$ou, $seen], JSON_UNESCAPED_UNICODE));
 ExecPresence::leave();
 check('Έξοδος από την οθόνη: σβήνει η παρουσία μου', (int) $xd->value('SELECT COUNT(*) FROM exec_presence WHERE tenant_id = {T} AND user_id = ?', [$me]) === 0);
 $xd->run('UPDATE order_lines SET qty_checked = ? WHERE tenant_id = {T} AND id = ?', [$line['qty_checked'], $line['id']]);

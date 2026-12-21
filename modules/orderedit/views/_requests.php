@@ -17,6 +17,7 @@ $byMl ??= [];
   <article class="oe-req s-<?= e($r['status']) ?>" data-q="<?= e(mb_strtolower(($r['fincode'] ?? '') . ' ' . $r['findoc'] . ' ' . ($r['customer_name'] ?? '') . ' ' . ($r['user_name'] ?? ''))) ?>">
     <header>
       <span class="badge <?= $tone ?>"><?= e($label) ?></span>
+      <?php if (!empty($r['local_at']) && $r['status'] !== 'local'): ?><span class="badge info" title="Εφαρμόστηκε στην εφαρμογή <?= e(dt($r['local_at'], 'd/m/Y H:i')) ?> χωρίς επιβεβαίωση SoftOne">ισχύει τοπικά</span><?php endif; ?>
       <?php if ($showOrder): ?><a class="oe-ord" href="/orders/<?= (int) $r['findoc'] ?>/edit?back=<?= rawurlencode('/m/orderedit') ?>"><b class="num"><?= e((string) ($r['fincode'] ?: $r['findoc'])) ?></b></a>
         <span class="muted"><?= e((string) ($r['customer_name'] ?? '')) ?></span><?php endif; ?>
       <span class="grow"></span>

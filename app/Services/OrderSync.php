@@ -300,5 +300,9 @@ final class OrderSync
         $db->run('DELETE FROM order_lines WHERE tenant_id = {T} AND findoc = ? AND mtrlines NOT IN (' . Db::in($ids) . ')', [$findoc, ...$ids]);
         // Υπόλοιπο μετά από μερική αποστολή / απάντηση σε πρόταση αντικατάστασης
         Shortage::onSync($db, $prev, $findoc, $prevMtrl, $now);
+        // Αλλαγές παραγγελιών που ισχύουν μόνο τοπικά (ρύθμιση του module) δεν χάνονται στον συγχρονισμό
+        if ($exists && \App\Core\Modules::on('orderedit')) {
+            \Modules\Orderedit\Edits::onSync($db, $findoc);
+        }
     }
 }

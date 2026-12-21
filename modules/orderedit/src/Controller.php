@@ -103,12 +103,24 @@ final class Controller
         $no = $o['fincode'] ?: $o['findoc'];
         match (true) {
             $r['status'] === 'approval' => flash('success', "Η αλλαγή της $no στάλθηκε για έγκριση."),
+            $r['status'] === 'local' => flash('success', "Η $no ενημερώθηκε τοπικά (χωρίς αποστολή στο SoftOne)."),
+            !$r['ok'] && $r['local'] => flash('warning', "Το SoftOne δεν δέχτηκε την αλλαγή της $no (" . $r['error'] . '). Η εφαρμογή ενημερώθηκε τοπικά· η αποστολή μένει για επίλυση στην οθόνη SoftOne.'),
             $r['ok'] => flash('success', "Η $no ενημερώθηκε και στο SoftOne."),
             $r['status'] === 'uncertain' => flash('error', "Το SoftOne δεν απάντησε για την $no. Ελέγξτε στο SoftOne αν πέρασε η αλλαγή και επιλύστε την από την οθόνη SoftOne (δεν ξαναστέλνεται αυτόματα)."),
             $r['status'] === 'conflict' => flash('error', (string) $r['error']),
             default => flash('error', "Το SoftOne δεν δέχτηκε την αλλαγή της $no: " . $r['error'] . ' — η παραγγελία έμεινε όπως ήταν.'),
         };
         redirect($self);
+    }
+
+    /** Παλμός της σελίδας επεξεργασίας: ποιοι άλλοι έχουν ανοιχτή την παραγγελία (εκτέλεση ή επεξεργασία). */
+    public function presence(string $findoc): never
+    {
+        if (input('leave')) {
+            \App\Services\ExecPresence::leave();
+            json_out(['ok' => true]);
+        }
+        json_out(['ok' => true, 'users' => \App\Services\ExecPresence::pulseOrder((int) $findoc)]);
     }
 
     // ---------------------------------------------------------------- λίστα, έγκριση
@@ -266,6 +278,7 @@ final class Controller
                 }
                 $cfg['object'] = $obj;
                 $cfg['self_approve'] = (bool) input('self_approve');
+                $cfg['local'] = isset(Fields::LOCAL[(string) input('local')]) ? (string) input('local') : 'erp';
             }
             Fields::save($cfg);
             flash('success', 'Οι ρυθμίσεις αποθηκεύτηκαν.');
