@@ -4565,3 +4565,6 @@ div.tl-prev{padding:12px 14px;border:1px solid var(--line);border-left-width:4px
 .xwho{margin:-4px 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px;font-weight:600}
 /* Αλλαγές παραγγελιών: τοπική ενημέρωση */
 .oe-grid .oe-f-wide{grid-column:1/-1}
+/* «Την έχει ανοιχτή και…»: ακολουθεί διακριτικά το scroll */
+.xwho{position:sticky;top:8px;z-index:30;background:linear-gradient(var(--warn-soft),var(--warn-soft)),var(--surface);border:1px solid color-mix(in srgb,var(--warn) 25%,transparent);box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.exec-card>.xwho{margin:10px 10px 0;border-radius:10px}
