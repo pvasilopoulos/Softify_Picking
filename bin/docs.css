@@ -1,0 +1,113 @@
+/* Έγγραφα Softify Picking (A4, εκτύπωση από Edge / Chrome) */
+@page { size: A4; margin: 18mm 16mm 18mm 16mm;
+  @bottom-left { content: "Softify Picking"; font: 600 8pt 'Segoe UI', Arial, sans-serif; color: #8a94a6; }
+  @bottom-right { content: counter(page); font: 600 8pt 'Segoe UI', Arial, sans-serif; color: #8a94a6; }
+}
+@page :first { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } }
+:root { --brand:#4f46e5; --brand-2:#6366f1; --brand-soft:#eef0ff; --ink:#3730a3; --text:#0f172a; --text-2:#475569; --muted:#8a94a6; --line:#e3e7ef;
+  --ok:#059669; --ok-soft:#e8f7f0; --warn:#d97706; --warn-soft:#fff5e6; --bad:#dc2626; --bad-soft:#fdeeee; --info:#0284c7; --info-soft:#e8f4fb; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font: 10pt/1.55 'Segoe UI', 'Segoe UI Variable', Arial, sans-serif; color: var(--text); }
+a { color: var(--ink); text-decoration: none; }
+b, strong { font-weight: 650; }
+
+/* Εξώφυλλο */
+.cover { height: 297mm; width: 210mm; padding: 22mm 20mm; display: flex; flex-direction: column; justify-content: space-between; color: #fff;
+  background: radial-gradient(120% 80% at 100% 0%, #6366f1 0%, rgba(99,102,241,0) 60%), linear-gradient(160deg, #1e1b4b 0%, #312e81 55%, #4338ca 100%); break-after: page; }
+.cv-top { display: flex; align-items: center; gap: 14px; }
+.cv-logo { width: 46px; height: 46px; border-radius: 12px; background: #fff; color: #4f46e5; font: 800 18pt 'Segoe UI', sans-serif; display: flex; align-items: center; justify-content: center; }
+.cv-brand { font: 700 15pt 'Segoe UI', sans-serif; }
+.cv-brand small { display: block; font: 400 9.5pt 'Segoe UI', sans-serif; opacity: .8; }
+.cv-kicker { text-transform: uppercase; letter-spacing: .18em; font-size: 9pt; font-weight: 700; color: #c7d2fe; margin-bottom: 10px; }
+.cv-title { font: 800 34pt/1.08 'Segoe UI', sans-serif; margin: 0 0 14px; letter-spacing: -.01em; }
+.cv-sub { font-size: 13pt; max-width: 140mm; opacity: .9; margin: 0; }
+.cv-bot { display: flex; justify-content: space-between; font-size: 9pt; opacity: .75; border-top: 1px solid rgba(255,255,255,.25); padding-top: 10px; }
+
+/* Περιεχόμενα */
+.toc { break-after: page; }
+.toc-h { font-size: 20pt; margin: 0 0 14px; color: var(--ink); }
+.toc ol { list-style: none; margin: 0; padding: 0; columns: 1; }
+.toc li a { display: flex; gap: 10px; padding: 3px 0; color: var(--text); border-bottom: 1px dotted #d8dce6; }
+.toc li.l2 a { font-weight: 650; margin-top: 5px; }
+.toc li.l3 a { padding: 1.5px 0 1.5px 22px; font-size: 9pt; color: var(--text-2); border-bottom: 0; }
+.toc .n { min-width: 26px; color: var(--brand); font-weight: 700; }
+.toc li.l3 .n { color: var(--muted); font-weight: 600; }
+
+/* Τίτλοι */
+h2 { break-before: page; font-size: 19pt; line-height: 1.2; margin: 0 0 4px; color: var(--ink); letter-spacing: -.01em; }
+h2 .num { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 9px; background: var(--brand); color: #fff; font-size: 13pt; margin-right: 6px; vertical-align: 2px; }
+h2 + .lead { margin-top: 6px; }
+h3 { font-size: 12.5pt; margin: 18px 0 6px; color: var(--text); break-after: avoid; }
+h3 .num { color: var(--brand); margin-right: 4px; }
+h4 { font-size: 10.5pt; margin: 12px 0 4px; color: var(--ink); break-after: avoid; }
+p { margin: 0 0 8px; }
+.lead { font-size: 11.5pt; color: var(--text-2); margin-bottom: 14px; }
+ul, ol { margin: 0 0 10px; padding-left: 20px; }
+li { margin: 2px 0; }
+.muted { color: var(--muted); }
+.small { font-size: 8.5pt; }
+
+/* Ετικέτες UI, πλήκτρα, δικαιώματα */
+.ui { display: inline-block; padding: 0 6px; border-radius: 5px; background: var(--brand-soft); color: var(--ink); font-weight: 600; font-size: 9pt; white-space: nowrap; }
+.btn { display: inline-block; padding: 0 7px; border-radius: 5px; background: var(--brand); color: #fff; font-weight: 600; font-size: 8.8pt; white-space: nowrap; }
+.path { font: 600 8.8pt 'Cascadia Mono', Consolas, monospace; color: var(--text-2); background: #f3f5f9; padding: 0 5px; border-radius: 4px; white-space: nowrap; }
+code, .code { font: 8.8pt 'Cascadia Mono', Consolas, monospace; background: #f3f5f9; padding: 0 4px; border-radius: 4px; }
+.perm { font: 600 8.3pt 'Cascadia Mono', Consolas, monospace; color: #7c3aed; background: #f5f0ff; padding: 0 5px; border-radius: 4px; white-space: nowrap; }
+.tag { display: inline-block; padding: 0 7px; border-radius: 10px; font-size: 8pt; font-weight: 700; }
+.tag.ok { background: var(--ok-soft); color: var(--ok); } .tag.warn { background: var(--warn-soft); color: var(--warn); }
+.tag.bad { background: var(--bad-soft); color: var(--bad); } .tag.info { background: var(--info-soft); color: var(--info); } .tag.brand { background: var(--brand-soft); color: var(--ink); }
+
+/* Callouts */
+div.tip, div.note, div.warn { border-radius: 10px; padding: 9px 12px 9px 38px; margin: 10px 0; position: relative; break-inside: avoid; font-size: 9.5pt; }
+div.tip::before, div.note::before, div.warn::before { position: absolute; left: 12px; top: 8px; font-weight: 800; font-size: 11pt; }
+div.tip { background: var(--ok-soft); } div.tip::before { content: "✓"; color: var(--ok); }
+div.note { background: var(--info-soft); } div.note::before { content: "i"; color: var(--info); font-family: Georgia, serif; }
+div.warn { background: var(--warn-soft); } div.warn::before { content: "!"; color: var(--warn); }
+
+/* Βήματα */
+ol.steps { list-style: none; padding: 0; counter-reset: st; margin: 8px 0 12px; }
+ol.steps > li { counter-increment: st; position: relative; padding: 2px 0 6px 34px; break-inside: avoid; }
+ol.steps > li::before { content: counter(st); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700; font-size: 9pt; display: flex; align-items: center; justify-content: center; }
+
+/* Κάρτες δυνατοτήτων */
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 14px; }
+.grid.g3 { grid-template-columns: 1fr 1fr 1fr; }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; break-inside: avoid; background: #fff; }
+.card h4 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+.card h4 .ic { width: 24px; height: 24px; border-radius: 7px; background: var(--brand-soft); color: var(--brand); display: inline-flex; align-items: center; justify-content: center; font-size: 11pt; }
+.card p, .card ul { font-size: 9.2pt; color: var(--text-2); margin-bottom: 0; }
+.card ul { padding-left: 16px; }
+.hero { border-radius: 14px; padding: 14px 16px; background: linear-gradient(135deg, var(--brand-soft), #fff); border: 1px solid #dfe3ff; margin: 10px 0 14px; break-inside: avoid; }
+.hero b { color: var(--ink); }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 14px; }
+.kpi { border-radius: 12px; background: var(--brand-soft); padding: 10px 12px; break-inside: avoid; }
+.kpi b { display: block; font-size: 17pt; color: var(--brand); line-height: 1.1; }
+.kpi span { font-size: 8.5pt; color: var(--text-2); }
+
+/* Ροή διαδικασίας */
+.flow { display: flex; align-items: stretch; gap: 0; margin: 10px 0 14px; break-inside: avoid; }
+.flow > div { flex: 1; background: var(--brand-soft); border-radius: 10px; padding: 8px 9px; font-size: 8.6pt; color: var(--text-2); position: relative; margin-right: 14px; }
+.flow > div:last-child { margin-right: 0; }
+.flow > div:not(:last-child)::after { content: "➜"; position: absolute; right: -12px; top: 50%; transform: translateY(-50%); color: var(--brand); font-size: 10pt; }
+.flow > div b { display: block; color: var(--ink); font-size: 9.2pt; margin-bottom: 2px; }
+
+/* Πίνακες */
+table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 9pt; break-inside: auto; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; background: #f3f5f9; color: var(--text-2); font-weight: 650; font-size: 8.4pt; text-transform: uppercase; letter-spacing: .03em; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td:first-child { font-weight: 600; }
+table.plain td:first-child { font-weight: 400; }
+
+/* Μικρογραφία οθόνης */
+.mock { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 10px 0 14px; break-inside: avoid; font-size: 8.5pt; }
+.mock .bar { background: #1e1b4b; color: #c7d2fe; padding: 5px 10px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+.mock .bar i { width: 7px; height: 7px; border-radius: 50%; background: #6366f1; display: inline-block; }
+.mock .body { padding: 10px; background: #f7f8fb; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.avoid { break-inside: avoid; }
+.pb { break-before: page; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.kbd{display:inline-block;font:600 8.5pt/1.2 Consolas,monospace;padding:1px 5px;border:1px solid #c7c9d9;border-bottom-width:2px;border-radius:4px;background:#fff;color:#1f2937}
