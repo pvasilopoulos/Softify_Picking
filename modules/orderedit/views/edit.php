@@ -65,6 +65,7 @@ $hidden = static function (array $in, string $reason): string {
   <?php if ($preview): ?>
     <section class="card oe-preview">
       <div class="card-h"><?= icon('eye', 16) ?> Τι θα αλλάξει <span class="muted"><?= count($preview) ?> αλλαγ<?= count($preview) === 1 ? 'ή' : 'ές' ?></span></div>
+      <?php if (!empty($fromAi)): ?><p class="oe-p oe-ai-note"><?= icon('sparkles', 14) ?> Πρόταση του ελέγχου διεύθυνσης AI· ελέγξτε την πριν την επιβεβαιώσετε.</p><?php endif; ?>
       <div class="tbl-wrap"><table class="tbl compact">
         <thead><tr><th>Πεδίο</th><th>Τώρα</th><th></th><th>Νέα τιμή</th><th></th></tr></thead>
         <tbody><?php foreach ($preview as $i): [$label, $old, $new] = Edits::describe($i, $byMl); ?>

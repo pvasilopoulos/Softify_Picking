@@ -4448,3 +4448,4 @@ html.term .live-bar{bottom:calc(76px + env(safe-area-inset-bottom))}
 .set-nav.searching .set-grp.closed .set-grp-h>svg{transform:none}
 .set-nav.searching .set-grp.nohit .set-grp-h{opacity:.45}
 @media (max-width:900px){.set-nav .set-grp,.set-nav .set-grp-b{display:contents}.set-grp-h{display:none}.set-nav .set-grp+.set-grp{margin:0;padding:0;border:0}}
+.oe-ai-note{display:flex;align-items:center;gap:6px;color:var(--brand-ink);background:var(--brand-soft);margin:10px 18px 0;padding:8px 12px;border-radius:9px}

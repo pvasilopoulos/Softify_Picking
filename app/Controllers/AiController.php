@@ -68,7 +68,10 @@ final class AiController
 
     public function address(string $findoc): never
     {
-        $this->run('address', 'orders.view', fn() => Insights::address((int) $findoc), 'order ' . (int) $findoc);
+        $this->run('address', 'orders.view', fn() => Insights::address((int) $findoc) + [
+            // Εφαρμογή της πρότασης μέσω του module «Επεξεργασία παραγγελιών» (προεπισκόπηση → επιβεβαίωση → βάση και SoftOne)
+            'fix' => \App\Core\Modules::on('orderedit') && can('orderedit.use') ? '/orders/' . (int) $findoc . '/edit' : null,
+        ], 'order ' . (int) $findoc);
     }
 
     public function batch(): never

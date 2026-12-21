@@ -24,11 +24,36 @@ final class Controller
                 $variants[(int) $l['mtrlines']] = Edits::variants($l);
             }
         }
+        if (!$state && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && is_array($_GET['fix'] ?? null)) {
+            $state = self::fixState($o, $lines, $_GET['fix']);
+        }
         return view('@orderedit/edit', $state + [
             'title' => 'Επεξεργασία · ' . ($o['fincode'] ?: $o['findoc']), 'nav' => 'orders', 'o' => $o, 'lines' => $lines, 'acc' => $acc, 'fields' => Fields::all(),
             'locked' => Edits::locked((int) $findoc), 'busy' => Edits::busy((int) $findoc), 'history' => Edits::list(['findoc' => (int) $findoc], 50),
             'variants' => $variants, 'carriers' => Fields::carriers(), 'back' => self::back(), 'in' => null, 'errors' => [], 'conflicts' => [], 'preview' => null, 'reason' => '',
         ]);
+    }
+
+    /** Προτεινόμενη διόρθωση (π.χ. από τον έλεγχο διεύθυνσης του AI): «Τι θα αλλάξει» με τις τρέχουσες τιμές ως αφετηρία· χρειάζεται επιβεβαίωση. */
+    private static function fixState(array $o, array $lines, array $fix): array
+    {
+        $in = ['f' => [], 'base' => [], 'q' => [], 'qbase' => [], 'v' => [], 'vbase' => []];
+        foreach (['ship_address', 'ship_zip', 'ship_city'] as $k) {
+            if (isset($fix[$k]) && is_scalar($fix[$k]) && trim((string) $fix[$k]) !== '' && ($f = Fields::get($k))) {
+                $in['f'][$k] = mb_substr(trim((string) $fix[$k]), 0, 250);
+                $in['base'][$k] = Fields::value($f, $o);
+            }
+        }
+        $reason = 'Διόρθωση διεύθυνσης από τον έλεγχο AI';
+        $d = Edits::diff($o, $lines, $in);
+        if ($d['errors'] || $d['conflicts']) {
+            return ['in' => $in, 'errors' => $d['errors'], 'conflicts' => $d['conflicts'], 'reason' => $reason];
+        }
+        if (!$d['items']) {
+            flash('info', 'Η διεύθυνση είναι ήδη όπως την πρότεινε το AI.');
+            return [];
+        }
+        return ['in' => $in, 'preview' => $d['items'], 'reason' => $reason, 'fromAi' => true];
     }
 
     /** Επιστροφή στη σελίδα από την οποία ήρθε ο χρήστης (μόνο εσωτερική διαδρομή). */

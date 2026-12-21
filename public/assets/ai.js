@@ -101,7 +101,9 @@
     address: function (r) {
       if (r.ok && !r.issues.length) { return '<p class="ai-ok">✓ Η διεύθυνση φαίνεται σωστή.</p>'; }
       return '<ul>' + r.issues.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
-        (r.suggestion ? '<p><b>Πρόταση:</b> ' + esc(r.suggestion.address) + ', ' + esc(r.suggestion.zip) + ' ' + esc(r.suggestion.city) + '</p><small class="muted">Η διόρθωση γίνεται στο SoftOne / στο e-shop.</small>' : '');
+        (r.suggestion ? '<p><b>Πρόταση:</b> ' + esc(r.suggestion.address) + ', ' + esc(r.suggestion.zip) + ' ' + esc(r.suggestion.city) + '</p>' +
+          (r.fix ? '<a class="btn sm primary" href="' + esc(r.fix + '?' + new URLSearchParams({ 'fix[ship_address]': r.suggestion.address || '', 'fix[ship_zip]': r.suggestion.zip || '', 'fix[ship_city]': r.suggestion.city || '', back: location.pathname + location.search })) + '">Διόρθωση στην εφαρμογή και στο SoftOne →</a> <small class="muted">Πρώτα βλέπετε τι θα αλλάξει.</small>'
+            : '<small class="muted">Η διόρθωση γίνεται στο SoftOne / στο e-shop.</small>') : '');
     },
     shortage: function (r, btn) {
       var h = '<p><span class="ai-dec">' + esc(r.label) + '</span></p>' + md(r.reason);

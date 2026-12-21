@@ -262,6 +262,19 @@ $_POST = ['f' => ['phone' => '6933333333'], 'base' => ['phone' => $ord($o1)['pho
 $prev = $C->save((string) $o1);
 $_POST = [];
 check('Σελίδα επεξεργασίας: «Τι θα αλλάξει» πριν την αποθήκευση, χωρίς αποστολή', str_contains($prev, 'Τι θα αλλάξει') && str_contains($prev, '6933333333') && $ord($o1)['phone'] !== '6933333333');
+$_GET = ['fix' => ['ship_address' => 'Ερμού 22', 'ship_zip' => '10563', 'ship_city' => $ord($o1)['ship_city']]];
+$_SERVER['REQUEST_METHOD'] = 'GET';
+$calls0 = count($oeFake->calls);
+$hf = $C->edit((string) $o1);
+$_GET = [];
+check('Διόρθωση από AI: ανοίγει στο «Τι θα αλλάξει» μόνο με ό,τι διαφέρει, χωρίς αποθήκευση', str_contains($hf, 'Τι θα αλλάξει') && str_contains($hf, 'Πρόταση του ελέγχου διεύθυνσης AI')
+    && str_contains($hf, 'Ερμού 22') && str_contains($hf, '<span class="muted">1 αλλαγή') && $ord($o1)['ship_address'] !== 'Ερμού 22' && count($oeFake->calls) === $calls0);
+$oeUser('picker1');
+$_GET = ['fix' => ['ship_address' => 'Ερμού 22']];
+$hp2 = $C->edit((string) $o1);
+$_GET = [];
+$oeUser('admin');
+check('Διόρθωση από AI: χωρίς δικαίωμα αλλαγής → μήνυμα, όχι προεπισκόπηση', !str_contains($hp2, 'Πρόταση του ελέγχου διεύθυνσης AI') && str_contains($hp2, 'oe-err'));
 $panel = (new \App\Controllers\OrdersController())->show((string) $o1);
 check('Καρτέλα παραγγελίας: κουμπί επεξεργασίας και πρόσθετο πεδίο', str_contains($panel, '/orders/' . $o1 . '/edit') && str_contains($panel, 'Ώρα παράδοσης'));
 foreach (['index' => [], 'setup' => [], 'bulk' => []] as $m => $_) {
