@@ -1789,6 +1789,11 @@ try {
     check('Ξεχωριστό κλείδωμα συγχρονισμού και φάκελος αρχείων ανά εταιρεία', $l1 !== $l2 && $T::dir() !== $T::as($t2, static fn() => $T::dir()));
     foreach (glob(ROOT . '/storage/t' . $t2 . '/*') ?: [] as $fx) { @unlink($fx); }
     @rmdir(ROOT . '/storage/t' . $t2);
+    // Τεκμηρίωση: τα PDF υπάρχουν, μόνο τα γνωστά ονόματα, και η ενότητα των ρυθμίσεων τα δείχνει
+    $HC = \App\Controllers\HelpController::class;
+    $hv = partial('settings/_help');
+    check('Τεκμηρίωση: εγχειρίδιο και δυνατότητες σε PDF, χωρίς άγνωστα ονόματα', str_starts_with((string) file_get_contents((string) $HC::path('manual')), '%PDF') && $HC::path('features') !== null && $HC::path('../config/config') === null && $HC::path('x') === null
+        && substr_count($hv, 'data-help-view=') === 2 && str_contains($hv, 'href="/help/manual?dl=1"'));
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

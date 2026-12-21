@@ -101,4 +101,9 @@ HTML;
     exec($cmd . ' 2>&1', $o, $rc);
     clearstatcache();
     echo is_file($pdf) ? '  PDF: dist/docs/' . $file . '.pdf (' . round(filesize($pdf) / 1024) . " KB)\n" : "  Αποτυχία PDF ($rc): " . implode(' ', array_slice($o, -3)) . "\n";
+    if (is_file($pdf)) {   // αντίγραφο στο docs/pdf: μπαίνει στο git και στο πακέτο, ανοίγει από Ρυθμίσεις → Τεκμηρίωση
+        is_dir($root . '/docs/pdf') || mkdir($root . '/docs/pdf', 0775, true);
+        copy($pdf, $root . '/docs/pdf/' . $name . '.pdf');
+        echo "  Αντίγραφο: docs/pdf/$name.pdf\n";
+    }
 }

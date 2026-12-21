@@ -98,6 +98,7 @@ $r->post('/execute/{findoc}/convert', [ExecuteController::class, 'convert'], 'ex
 $r->post('/execute/{findoc}/voucher', [ExecuteController::class, 'voucher'], 'execute.run');
 $r->post('/execute/{findoc}/carrier', [ExecuteController::class, 'carrier'], 'execute.run');
 $r->post('/execute/{findoc}/softone', [ExecuteController::class, 'softone'], 'execute.run');
+$r->get('/help/{doc}', [App\Controllers\HelpController::class, 'show']);   // κάθε συνδεδεμένος χρήστης
 $r->get('/print/qz/cert', [App\Controllers\PrintController::class, 'qzCert']);
 $r->post('/print/qz/sign', [App\Controllers\PrintController::class, 'qzSign']);
 $r->post('/settings/qz-cert', [SettingsController::class, 'qzCert'], 'settings.manage');

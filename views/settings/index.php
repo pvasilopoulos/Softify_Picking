@@ -46,6 +46,7 @@ $panes = [
     ['ai', 'sparkles', 'AI', 'Βοηθός · προτάσεις · κόστος'],
     ['reports', 'printer', 'Αναφορές & email', 'PDF ημέρας · SMTP'],
     ['general', 'settings', 'Γενικά', 'Αποστολέας · συγχρονισμός'],
+    ['help', 'orders', 'Τεκμηρίωση', 'Εγχειρίδιο · δυνατότητες'],
 ];
 $panes = array_values(array_filter($panes, static fn($p) => $p[0] !== 'ai' || can('ai.admin')));
 ?>
@@ -1011,6 +1012,8 @@ $navWarn = array_filter([
     </script>
   </section>
 </div>
+
+<?= partial('settings/_help') ?>
 
         <div class="save-bar"><span class="save-state" data-save-state><i></i><span>Όλες οι αλλαγές είναι αποθηκευμένες</span></span>
           <span class="save-keys muted hide-m"><kbd>Ctrl</kbd> + <kbd>S</kbd></span>
