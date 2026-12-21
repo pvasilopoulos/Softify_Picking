@@ -54,10 +54,27 @@ $panes = array_values(array_filter($panes, static fn($p) => ($p[0] !== 'ai' || c
 // Ενότητες των modules πριν την τεκμηρίωση· η «Modules» στο τέλος
 $help = array_pop($panes);
 foreach (\App\Core\Modules::panes() as $mp) {
-    $panes[] = [$mp[0], $mp[1], $mp[2], $mp[3]];
+    $panes[] = [$mp[0], $mp[1], $mp[2], $mp[3], $mp[5] ?? 'system'];
 }
 $panes[] = ['modules', 'columns', 'Modules', 'Ενεργές λειτουργίες · άδεια'];
 $panes[] = $help;
+// Ομάδες του μενού ρυθμίσεων· οι ενότητες των modules δηλώνουν την ομάδα τους (6ο στοιχείο του 'settings'), αλλιώς «Σύστημα»
+$navGroups = [
+    'softone' => 'SoftOne',
+    'flow' => 'Ροή αποθήκης',
+    'ship' => 'Αποστολές',
+    'station' => 'Σταθμοί & εμφάνιση',
+    'integr' => 'Ενοποιήσεις',
+    'system' => 'Σύστημα',
+];
+$paneGroup = ['soft1' => 'softone', 'payloads' => 'softone', 'docs' => 'softone', 'stock' => 'flow', 'exec' => 'flow', 'carriers' => 'ship', 'ship' => 'ship',
+    'printing' => 'station', 'keys' => 'station', 'items' => 'station', 'm365' => 'integr', 'ai' => 'integr', 'reports' => 'integr', 'general' => 'system', 'modules' => 'system', 'help' => 'system'];
+$navTree = array_fill_keys(array_keys($navGroups), []);
+foreach ($panes as $p) {
+    $g = $p[4] ?? ($paneGroup[$p[0]] ?? 'system');
+    $navTree[isset($navGroups[$g]) ? $g : 'system'][] = $p;
+}
+$navTree = array_filter($navTree);
 ?>
 <?php
 $activeC = array_filter($carriers, static fn($c) => $c['mode'] !== 'off');
@@ -101,9 +118,15 @@ $navWarn = array_filter([
       <nav class="set-nav" aria-label="Ενότητες ρυθμίσεων">
         <label class="set-search"><?= icon('search', 15) ?><input type="search" placeholder="Αναζήτηση ρύθμισης…" data-set-search data-no-dirty aria-label="Αναζήτηση ρύθμισης"><kbd>/</kbd></label>
         <div class="set-nohit" data-set-nohit hidden>Καμία ρύθμιση δεν ταιριάζει.</div>
-        <?php foreach ($panes as $i => [$k, $ic, $t, $s]): ?>
-          <?php if ($i === 5): ?><div class="sep"></div><?php endif; ?>
+        <?php foreach ($navTree as $gk => $gPanes): ?>
+        <div class="set-grp" data-grp="<?= e($gk) ?>">
+          <button type="button" class="set-grp-h" data-grp-toggle aria-expanded="true"><span><?= e($navGroups[$gk]) ?></span><i class="set-grp-dot" title="Μη αποθηκευμένες αλλαγές"></i><?= icon('chevron', 13) ?></button>
+          <div class="set-grp-b">
+        <?php foreach ($gPanes as [$k, $ic, $t, $s]): ?>
           <a href="#<?= $k ?>" data-pane="<?= $k ?>"><?= icon($ic, 17) ?><span><?= e($t) ?><small><?= e($s) ?></small></span><?php if (isset($navWarn[$k])): ?><i class="nav-st" title="<?= e($navWarn[$k]) ?>"></i><?php endif; ?><b class="nav-chg num" data-nav-chg hidden></b><i class="nav-dirty" title="Μη αποθηκευμένες αλλαγές"></i><b class="nav-hits" hidden></b></a>
+        <?php endforeach; ?>
+          </div>
+        </div>
         <?php endforeach; ?>
       </nav>
       <div>
@@ -1147,6 +1170,21 @@ $navWarn = array_filter([
     e.preventDefault(); var sec = document.getElementById(b.dataset.tocGo); if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
 })();
+// Ομάδες του μενού: άνοιγμα / κλείσιμο, η εφαρμογή θυμάται ποιες είναι κλειστές (σε αυτή τη συσκευή)
+(function () {
+  var KEY = 'mys.setNavClosed', closed = {};
+  try { closed = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { closed = {}; }
+  var save = function () { try { localStorage.setItem(KEY, JSON.stringify(closed)); } catch (e) {} };
+  window.setGrpOpen = function (g, open, remember) {
+    g.classList.toggle('closed', !open);
+    var b = g.querySelector('[data-grp-toggle]'); if (b) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    if (remember) { if (open) { delete closed[g.dataset.grp]; } else { closed[g.dataset.grp] = 1; } save(); }
+  };
+  document.querySelectorAll('.set-grp').forEach(function (g) {
+    if (closed[g.dataset.grp] && !g.querySelector('a.on')) { window.setGrpOpen(g, false, false); }
+    g.querySelector('[data-grp-toggle]').addEventListener('click', function () { window.setGrpOpen(g, g.classList.contains('closed'), true); });
+  });
+})();
 // Αναζήτηση ρύθμισης: ψάχνει σε τίτλους, ετικέτες και περιγραφές όλων των ενοτήτων
 (function () {
   var q = document.querySelector('[data-set-search]'); if (!q) { return; }
@@ -1163,7 +1201,8 @@ $navWarn = array_filter([
     var v = norm(q.value.trim()); clear();
     var hits = {};
     document.querySelectorAll('.set-nav [data-pane]').forEach(function (a) { var b = a.querySelector('.nav-hits'); if (b) { b.hidden = true; } a.classList.remove('nohit'); });
-    if (v.length < 2) { nohit.hidden = true; return; }
+    var navEl = document.querySelector('.set-nav'); navEl.classList.toggle('searching', v.length >= 2);
+    if (v.length < 2) { nohit.hidden = true; document.querySelectorAll('.set-grp').forEach(function (g) { g.classList.remove('nohit'); }); return; }
     items.forEach(function (it) { if (it.text.indexOf(v) >= 0) { (hits[it.pane] = hits[it.pane] || []).push(it.el); it.el.classList.add('set-hit'); } });
     var any = false;
     document.querySelectorAll('.set-nav [data-pane]').forEach(function (a) {
@@ -1171,6 +1210,7 @@ $navWarn = array_filter([
       if (b) { b.hidden = !n; b.textContent = n; } a.classList.toggle('nohit', !n); if (n) { any = true; }
     });
     nohit.hidden = any;
+    document.querySelectorAll('.set-grp').forEach(function (g) { g.classList.toggle('nohit', !g.querySelector('a[data-pane]:not(.nohit)')); });
   };
   q.addEventListener('input', run);
   q.addEventListener('keydown', function (e) {
@@ -1436,6 +1476,7 @@ document.querySelectorAll('.sum-edit input').forEach(function (i) {
     panes.forEach(function (p) { p.classList.toggle('on', p.id === 'pane-' + k); });
     links.forEach(function (a) { a.classList.toggle('on', a.dataset.pane === k); });
     field.value = k;
+    var g = document.querySelector('.set-nav a.on'); g = g && g.closest('.set-grp'); if (g && window.setGrpOpen) { window.setGrpOpen(g, true, false); }
     // Η ενεργή ενότητα πάντα ορατή μέσα στο μενού (κύλιση μόνο του μενού, όχι της σελίδας)
     var nav = document.querySelector('.set-nav'), on = nav && nav.querySelector('a.on');
     if (on && nav.scrollHeight > nav.clientHeight) {

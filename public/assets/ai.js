@@ -138,7 +138,7 @@
     if (b) {
       e.preventDefault();
       if (b.dataset.aiConfirm && !confirm(b.dataset.aiConfirm)) { return; }
-      var out = document.querySelector(b.dataset.aiOut || '') || b.parentNode.querySelector('[data-ai-result]'), kind = b.dataset.aiKind || 'text';
+      var out = (b.dataset.aiOut ? document.querySelector(b.dataset.aiOut) : null) || b.parentNode.querySelector('[data-ai-result]'), kind = b.dataset.aiKind || 'text';
       var data = {};
       (b.dataset.aiFields || '').split(',').filter(Boolean).forEach(function (sel) { var el = document.querySelector(sel); if (el) { data[el.name || el.dataset.name] = el.value; } });
       Object.keys(b.dataset).forEach(function (k) { if (k.indexOf('aiParam') === 0) { data[k.slice(7).toLowerCase()] = b.dataset[k]; } });

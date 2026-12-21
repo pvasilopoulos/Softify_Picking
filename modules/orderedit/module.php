@@ -21,7 +21,7 @@ return [
     ],
     // Χωρίς στοιχείο μενού: είσοδος από Ρυθμίσεις → Αλλαγές παραγγελιών και από το κουμπί «Επεξεργασία» της παραγγελίας
     'settings' => [
-        ['orderedit', 'edit', 'Αλλαγές παραγγελιών', 'Έγκριση · πεδία · δικαιώματα', '@orderedit/settings'],
+        ['orderedit', 'edit', 'Αλλαγές παραγγελιών', 'Έγκριση · πεδία · δικαιώματα', '@orderedit/settings', 'flow'],   // 6ο: ομάδα στο μενού των Ρυθμίσεων
     ],
     'routes' => static function (App\Core\Router $r): void {
         $r->get('/m/orderedit', [Controller::class, 'index']);

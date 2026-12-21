@@ -255,7 +255,7 @@ $_SERVER['REQUEST_URI'] = '/orders/' . $o1 . '/edit';
 $C = new \Modules\Orderedit\Controller();
 $html = $C->edit((string) $o1);
 check('Σελίδα επεξεργασίας: πεδία, γραμμές, ιστορικό', str_contains($html, 'Επεξεργασία παραγγελίας') && str_contains($html, 'name="f[phone]"') && str_contains($html, 'name="q[1]"')
-    && str_contains($html, 'Ιστορικό αλλαγών') && str_contains($html, 'Στο SoftOne'));
+    && substr_count($html, 'Έλεγχος αλλαγών</button>') === 2 && str_contains($html, 'Ιστορικό αλλαγών') && str_contains($html, 'Στο SoftOne'));
 $html2 = $C->edit((string) $o2);
 check('Σελίδα επεξεργασίας: με voucher η διεύθυνση κλειδωμένη με την αιτία', str_contains($html2, 'name="f[ship_address]"') && str_contains($html2, 'ακυρώστε το πρώτα') && str_contains($html2, 'disabled'));
 $_POST = ['f' => ['phone' => '6933333333'], 'base' => ['phone' => $ord($o1)['phone']], 'reason' => '', 'step' => 'preview'];
@@ -279,6 +279,12 @@ $_SERVER['REQUEST_URI'] = '/m/orderedit';
 $idx = $C->index();
 check('Μενού: χωρίς στοιχείο στο μενού· είσοδος από τις Ρυθμίσεις', !str_contains($idx, 'href="/m/orderedit"') && str_contains($idx, '/settings#orderedit')
     && in_array('orderedit', array_column(Modules::panes(), 0), true));
+$_SERVER['REQUEST_URI'] = '/settings';
+$sp = (new \App\Controllers\SettingsController())->index();
+preg_match_all('/data-grp="([a-z]+)"/', $sp, $gm);
+$grpOf = static function (string $k) use ($sp): ?string { return preg_match('/data-grp="([a-z]+)"(?:(?!data-grp=).)*?data-pane="' . $k . '"/s', $sp, $m) ? $m[1] : null; };
+check('Ρυθμίσεις: μενού σε ομάδες, με τη σωστή σειρά και την ενότητα του module στη ροή αποθήκης', $gm[1] === ['softone', 'flow', 'ship', 'station', 'integr', 'system']
+    && $grpOf('payloads') === 'softone' && $grpOf('orderedit') === 'flow' && $grpOf('modules') === 'system' && $grpOf('printing') === 'station' && substr_count($sp, 'data-grp-toggle aria-expanded') === 6, json_encode($gm[1]));
 $pane = partial('@orderedit/settings');
 check('Ρυθμίσεις → Αλλαγές παραγγελιών: σύνδεσμοι έγκρισης, πεδίων, μαζικής', str_contains($pane, 'href="/m/orderedit"') && str_contains($pane, '/m/orderedit/setup') && str_contains($pane, '/m/orderedit/bulk'));
 $oeUser('packer1');

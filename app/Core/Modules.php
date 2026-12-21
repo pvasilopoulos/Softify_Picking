@@ -243,7 +243,7 @@ final class Modules
         return $out;
     }
 
-    /** Νέες ενότητες ρυθμίσεων των ενεργών modules: [κλειδί, icon, τίτλος, υπότιτλος, partial]. */
+    /** Νέες ενότητες ρυθμίσεων των ενεργών modules: [κλειδί, icon, τίτλος, υπότιτλος, partial, ομάδα μενού (softone · flow · ship · station · integr · system)]. */
     public static function panes(): array
     {
         $out = [];

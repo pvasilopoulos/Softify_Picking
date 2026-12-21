@@ -83,6 +83,13 @@ $hidden = static function (array $in, string $reason): string {
 
   <form method="post" action="<?= e($self . $backQ) ?>" class="oe-form" autocomplete="off">
     <?= csrf_field() ?><input type="hidden" name="step" value="preview">
+    <?php if ($anyEdit && !$busy): ?>
+      <div class="oe-actions oe-actions-top">
+        <button class="btn primary"><?= icon('eye', 15) ?> Έλεγχος αλλαγών</button>
+        <a class="btn ghost" href="<?= e($self . $backQ) ?>">Καθαρισμός</a>
+        <span class="muted" data-oe-count>Καμία αλλαγή ακόμη</span>
+      </div>
+    <?php endif; ?>
     <?php foreach ($groups as $g => $fs): ?>
       <section class="card">
         <div class="card-h"><?= icon(match ($g) { 'Πελάτης' => 'user', 'Αποστολή' => 'truck', 'Πληρωμή' => 'euro', 'Σχόλια' => 'info', default => 'sliders' }, 16) ?> <?= e($g) ?></div>
@@ -200,6 +207,15 @@ document.querySelectorAll('.oe-form [data-oe-base]').forEach(function (el) {
   var f = function () { var w = el.closest('.oe-f') || el.closest('tr'); if (w) { w.classList.toggle('changed', String(el.value).trim() !== String(el.dataset.oeBase)); } };
   el.addEventListener('input', f); el.addEventListener('change', f);
 });
+// Πλήθος αλλαγμένων πεδίων στο πάνω μέρος
+(function () {
+  var c = document.querySelector('[data-oe-count]'); if (!c) return;
+  var upd = function () { var n = document.querySelectorAll('.oe-form .changed').length; c.textContent = n ? n + (n === 1 ? ' αλλαγή' : ' αλλαγές') + ' · ο έλεγχος δείχνει τι θα σταλεί' : 'Καμία αλλαγή ακόμη'; c.classList.toggle('muted', !n); };
+  document.querySelector('.oe-form').addEventListener('input', function () { setTimeout(upd, 0); });
+  document.querySelector('.oe-form').addEventListener('change', function () { setTimeout(upd, 0); });
+  document.querySelector('.oe-form').addEventListener('click', function () { setTimeout(upd, 0); });
+  upd();
+})();
 document.querySelectorAll('[data-oe-zero]').forEach(function (b) {
   b.addEventListener('click', function () { var i = b.parentNode.querySelector('input'); i.value = i.value === '0' ? i.dataset.oeBase : '0'; i.dispatchEvent(new Event('input')); b.closest('tr').classList.toggle('oe-removed', i.value === '0'); });
 });
