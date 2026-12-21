@@ -17,6 +17,7 @@
   };
 
   var orders = B.orders, cur = 0, busy = false, filter = 'all', batchMode = B.convertMode === 'batch';
+  var viewers = {}, who = function (o) { return viewers[String(o.findoc)] || []; };   // ποιοι άλλοι έχουν ανοιχτή κάθε παραγγελία (παλμός)
   var q = $('#queue'), card = $('#current'), convBar = $('#convBar');
   var carriers = {}; (B.carriers || []).forEach(function (c) { carriers[c.code] = c; });
 
@@ -102,7 +103,7 @@
         '<small>' + sub + '</small>' +
         qthumbs(o) +
         (pc > 0 && pc < 100 && !isDone(o) ? '<div class="qprog" title="Έλεγχος με scan"><i style="width:' + pc + '%"></i></div>' : '') +
-        '<div class="qchips">' + (c ? '<i style="--c:' + c.color + '">' + esc(c.name) + '</i>' : '') +
+        '<div class="qchips">' + (who(o).length && !isDone(o) ? '<i class="qwho" title="Ανοιχτή σε άλλο τερματικό">👤 ' + esc(who(o).join(', ')) + '</i>' : '') + (c ? '<i style="--c:' + c.color + '">' + esc(c.name) + '</i>' : '') +
           (o.cod > 0 ? '<i class="warn" title="Αντικαταβολή">💶 ' + (M ? money(o.cod) : 'Αντικ.') + '</i>' : '') +
           (o.voucher ? '<i class="ok" title="' + esc(o.voucher) + '">🎫 ' + esc(String(o.voucher).slice(-6)) + '</i>' : '') + (executed(o) ? '<i class="ok">⇄ ' + esc(o.doc) + '</i>' : o.packed ? '<i class="info">📦</i>' : '') +
           (blocked(o) ? '<i class="bad">🔒</i>' : '') + (undecided(o) ? '<i class="bad" title="Έλλειψη: χρειάζεται απόφαση">⚠ −' + o.short + '</i>' : (o.decision && o.short > 0 && !executed(o) ? '<i class="warn" title="' + esc(o.decisionLabel || '') + '">½</i>' : '')) + '</div></div></div>';
@@ -266,6 +267,7 @@
       main = '<button class="btn primary xl" data-run' + dis + '><span>▶ Εκτέλεση</span><small>' + runLabel() + '</small>' + KB.kbd('run') + '</button>';
     }
     card.innerHTML =
+      (who(o).length ? '<div class="xwho">👤 Την έχει ανοιχτή και <b>' + esc(who(o).join(', ')) + '</b> σε άλλο τερματικό · συνεννοηθείτε ποιος θα την εκτελέσει</div>' : '') +
       '<div class="xtop"><span class="big-tote" title="Α/Α ' + o.seq + ' · τελάρο T' + o.tote + '">' + o.seq + (B.sharedTote ? '<small>T' + o.tote + '</small>' : '') + '</span><div class="xtt"><h2><span data-cp="' + esc(o.fincode) + '" data-cp-label="Παραγγελία" title="Κλικ για αντιγραφή">' + esc(o.fincode) + '</span>' + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc" data-cp="' + o.findoc + '" data-cp-label="FINDOC" title="Κλικ για αντιγραφή">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
         '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + (M ? ' · <b>' + money(o.total) + '</b>' : '') + ' · ' + pieces(o) + ' τεμ.</div>' +
         (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') +
@@ -503,6 +505,38 @@
     qo.addEventListener('change', function () { qsort = qo.value; try { localStorage.setItem('mys.exec.sort', qsort); } catch (x) {} renderQueue(); });
   })();
 
+  // ---- Πολλοί pickers: παλμός κάθε λίγα δευτερόλεπτα ---------------------------------------
+  // Λέει στον server ποια παραγγελία βλέπω· παίρνει ποιοι άλλοι είναι στο batch (και πού) και την κοινή πρόοδο ελέγχου με scan.
+  var pulseT = null;
+  var pulse = function () {
+    clearTimeout(pulseT); pulseT = setTimeout(pulse, (B.pulse || 5) * 1000);
+    if (document.hidden) { return; }
+    var o = orders[cur];
+    post('/execute/batch/' + B.batchId + '/pulse', 'findoc=' + (o ? o.findoc : 0)).then(function (r) {
+      if (!r || !r.ok) { return; }
+      var nv = {};
+      (r.viewers || []).forEach(function (v) { var k = String(v.findoc); (nv[k] = nv[k] || []).indexOf(v.user) < 0 && nv[k].push(v.user); });
+      var vch = JSON.stringify(nv) !== JSON.stringify(viewers), anyCh = false, curCh = false;
+      viewers = nv;
+      orders.forEach(function (x, i) {
+        x.lines.forEach(function (l) { var s = (r.checks || {})[String(l.id)]; if (s != null && s !== l.checked) { l.checked = s; anyCh = true; if (i === cur) { curCh = true; } } });
+      });
+      if (vch || anyCh) { renderQueue(); }
+      if ((vch || curCh) && !busy && !document.querySelector('dialog[open], .sheet.open')) {
+        var inp = card.querySelector('[data-check]'), val = inp ? inp.value : '', foc = inp && document.activeElement === inp;
+        renderCard(null);
+        var ni = card.querySelector('[data-check]'); if (ni) { ni.value = val; if (foc) { ni.focus(); } }
+        if (curCh) { var m = card.querySelector('[data-check-msg]'); if (m) { m.textContent = '↻ ενημερώθηκε ο έλεγχος από άλλο τερματικό'; } }
+      }
+    }).catch(function () {});
+  };
+  var selectBase = select;
+  select = function (i, res) { var prev = orders[cur]; selectBase(i, res); if (orders[cur] !== prev) { clearTimeout(pulseT); pulseT = setTimeout(pulse, 300); } };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { pulse(); } });
+  window.addEventListener('pagehide', function () {
+    if (navigator.sendBeacon) { var fd = new FormData(); fd.append('_csrf', csrf); navigator.sendBeacon('/execute/batch/' + B.batchId + '/leave', fd); }
+  });
+
   // ---- Ζωντανή ενημέρωση (live.js) -------------------------------------------------------
   // Αποδέσμευση από άλλη οθόνη/χρήστη: η παραγγελία βγαίνει από την ουρά επιτόπου (χωρίς ανανέωση).
   // Άλλες αλλαγές άλλου χρήστη σε παραγγελίες αυτού του batch: ανανέωση (ή μπάρα αν δουλεύετε), κρατώντας την ανοιχτή παραγγελία.
@@ -535,4 +569,5 @@
     if (keep) { orders.forEach(function (o, i) { if (String(o.findoc) === keep) { cur = i; } }); }
   } catch (x) {}
   select(cur);
+  pulseT = setTimeout(pulse, 800);
 })();

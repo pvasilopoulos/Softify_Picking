@@ -62,6 +62,10 @@ final class Live
     public static function topics(string $type, ?string $ref, array $data): array
     {
         $o = $ref !== null && $ref !== '' ? ['order:' . $ref] : [];
+        // Συμβάντα με κωδικό παραγγελίας ως ref (π.χ. αποφάσεις έλλειψης) φέρνουν το findoc / batch στα δεδομένα
+        if (isset($data['findoc']) && is_numeric($data['findoc'])) {
+            $o[] = 'order:' . (int) $data['findoc'];
+        }
         $b = static fn($id) => $id ? ['batch:' . $id] : [];
         return match (true) {
             $type === 'unbatch' => array_merge(['orders', 'batches', 'issues'], $o, $b($data['batch_id'] ?? null)),
@@ -70,7 +74,7 @@ final class Live
             in_array($type, ['pick_finish', 'pick.take'], true) => array_merge(['batches', 'issues'], $b($ref)),
             in_array($type, ['execute', 'execute_failed', 'pack'], true) => array_merge(['orders', 'batches', 'ship'], $o),
             in_array($type, ['voucher', 'voucher_cancel', 'voucher_error', 'carrier_change'], true) => array_merge(['batches', 'ship'], $o),
-            str_starts_with($type, 'order.') => array_merge(['orders', 'batches', 'issues'], $o),
+            str_starts_with($type, 'order.') => array_merge(['orders', 'batches', 'issues'], $o, $b($data['batch_id'] ?? null)),
             $type === 'orderedit' || $type === 'orderedit.manual_done' => array_merge(['orders', 'batches', 'ship', 'orderedit'], $o, $b($data['batch_id'] ?? null)),
             str_starts_with($type, 'orderedit.') => array_merge(['orderedit'], $o),
             $type === 'sync' => ($data['new'] ?? 0) || ($data['closed'] ?? 0) || ($data['changed'] ?? 0) ? ['orders', 'batches', 'issues', 'stock'] : [],
@@ -107,7 +111,10 @@ final class Live
             }
             $c = ['id' => (int) $r['id'], 'type' => (string) $r['type'], 'ref' => $r['ref'], 'topics' => $topics,
                 'by' => $r['user_name'] ?: null, 'mine' => $r['user_id'] !== null && (int) $r['user_id'] === (int) Auth::id()];
-            if (in_array('order:' . $r['ref'], $topics, true) && ctype_digit((string) $r['ref'])) {
+            if (isset($data['findoc']) && is_numeric($data['findoc'])) {
+                $c['findoc'] = (int) $data['findoc'];
+                $findocs[] = $c['findoc'];
+            } elseif (in_array('order:' . $r['ref'], $topics, true) && ctype_digit((string) $r['ref'])) {
                 $c['findoc'] = (int) $r['ref'];
                 $findocs[] = (int) $r['ref'];
             }

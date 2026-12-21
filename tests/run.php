@@ -637,7 +637,7 @@ try {
     $exB = (new \App\Controllers\ExecuteController())->batch((string) $bl['id']);
     preg_match('/window\.BATCH = (\{.*?\});<\/script>/s', $exB, $bm);
     $bj = json_decode($bm[1] ?? '{}', true) ?: [];
-    check('Εκτέλεση: αύξων αριθμός 1…N με τη σειρά τελάρου, ίδιος με το picking list', isset($bj['sharedTote']) && array_column($bj['orders'] ?? [], 'seq') === range(1, count($bj['orders'] ?? [1]))
+    check('Εκτέλεση: αύξων αριθμός 1…N με τη σειρά τελάρου, ίδιος με το picking list', isset($bj['sharedTote'], $bj['pulse'], $bj['orders'][0]['lines'][0]['id']) && array_column($bj['orders'] ?? [], 'seq') === range(1, count($bj['orders'] ?? [1]))
         && array_column($bj['orders'], 'seq', 'fincode') == \App\Services\PickList::seqMap($d->all('SELECT tote, findoc, fincode FROM orders WHERE tenant_id = {T} AND batch_id = ?', [$bl['id']])));
     (new Batches())->release($bl['id']);
 
@@ -1824,6 +1824,7 @@ try {
     require __DIR__ . '/orderedit.php';
     require __DIR__ . '/cod_report.php';
     require __DIR__ . '/license_change.php';
+    require __DIR__ . '/exec_multi.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

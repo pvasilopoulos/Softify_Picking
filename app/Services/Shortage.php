@@ -190,7 +190,7 @@ final class Shortage
                 'snapshot' => json_encode($snap, JSON_UNESCAPED_UNICODE), 'alts' => $alt ? json_encode($alt, JSON_UNESCAPED_UNICODE) : null,
                 'note' => mb_substr(trim($note), 0, 255) ?: null, 'user_id' => $auto ? null : Auth::id(), 'created_at' => now()]);
         });
-        Audit::log('order.shortage', (string) $o['fincode'], ['decision' => $decision, 'auto' => $auto, 'short' => $t['short'], 'picked' => $t['picked'], 'alts' => count($alt)],
+        Audit::log('order.shortage', (string) $o['fincode'], ['findoc' => (int) $findoc, 'batch_id' => $o['batch_id'] ? (int) $o['batch_id'] : null, 'decision' => $decision, 'auto' => $auto, 'short' => $t['short'], 'picked' => $t['picked'], 'alts' => count($alt)],
             'Έλλειψη ' . $o['fincode'] . ': ' . self::DECISIONS[$decision][0] . ($auto ? ' (αυτόματα)' : ''), 'info', 'picking');
         return ['decision' => $decision, 'back' => $back];
     }
@@ -273,7 +273,7 @@ final class Shortage
         $d = $db->one('SELECT id, fincode FROM short_decisions WHERE tenant_id = {T} AND findoc = ? ORDER BY id DESC LIMIT 1', [$findoc]) ?? throw new \RuntimeException('Δεν υπάρχει απόφαση για την παραγγελία.');
         $db->update('short_decisions', ['msg_at' => now(), 'msg_via' => $via, 'msg_by' => Auth::id()], 'id = ?', [(int) $d['id']]);
         $db->update('orders', ['msg_at' => now()], 'findoc = ?', [$findoc]);
-        Audit::log('order.shortage_msg', (string) $d['fincode'], ['via' => $via], 'Ενημέρωση πελάτη ' . $d['fincode'] . ' (' . self::VIA[$via] . ')', 'info', 'picking');
+        Audit::log('order.shortage_msg', (string) $d['fincode'], ['findoc' => (int) $findoc, 'via' => $via], 'Ενημέρωση πελάτη ' . $d['fincode'] . ' (' . self::VIA[$via] . ')', 'info', 'picking');
     }
 
     /**
@@ -303,7 +303,7 @@ final class Shortage
                     erp_doc = NULL, erp_findoc = NULL, short_decision = NULL, short_at = NULL, short_by = NULL, msg_at = NULL, remainder = NULL,
                     backorder = backorder + 1, reopened_at = ? WHERE tenant_id = {T} AND findoc = ? AND status = 'executed'", [$now, $findoc]);
                 $db->run('UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0, qty_alloc = 0 WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
-                Audit::log('order.backorder', (string) $prev['fincode'], ['rest' => $rest, 'doc' => $prev['erp_doc']],
+                Audit::log('order.backorder', (string) $prev['fincode'], ['findoc' => $findoc, 'rest' => $rest, 'doc' => $prev['erp_doc']],
                     'Υπόλοιπο παραγγελίας ' . $prev['fincode'] . ' (' . StockFix::q($rest) . ' τεμ.) επέστρεψε στις εκκρεμείς', 'info', 'picking');
             }
             return;
@@ -313,7 +313,7 @@ final class Shortage
             sort($prevMtrl);
             if ($now2 !== $prevMtrl) {
                 $db->run('UPDATE orders SET short_decision = NULL WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
-                Audit::log('order.replaced', (string) $prev['fincode'], [], 'Η παραγγελία ' . $prev['fincode'] . ' άλλαξε στο SoftOne μετά την πρόταση αντικατάστασης', 'info', 'picking');
+                Audit::log('order.replaced', (string) $prev['fincode'], ['findoc' => $findoc], 'Η παραγγελία ' . $prev['fincode'] . ' άλλαξε στο SoftOne μετά την πρόταση αντικατάστασης', 'info', 'picking');
             }
         }
     }

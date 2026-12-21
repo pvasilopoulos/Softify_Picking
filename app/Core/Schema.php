@@ -364,6 +364,11 @@ final class Schema
                 'ALTER TABLE license_log ADD COLUMN kind VARCHAR(12) NULL',
                 'ALTER TABLE license_log ADD COLUMN changes TEXT NULL',
             ],
+            37 => [
+                // Εκτέλεση με πολλούς pickers: ποιος έχει ανοιχτή ποια παραγγελία (παλμός οθόνης)
+                "CREATE TABLE exec_presence (id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, user_id INTEGER NOT NULL, batch_id INTEGER NOT NULL, findoc BIGINT NULL, seen_at DATETIME NOT NULL)",
+                'CREATE INDEX ix_exec_presence ON exec_presence (tenant_id, batch_id, seen_at)',
+            ],
         ];
     }
 

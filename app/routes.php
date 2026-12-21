@@ -32,6 +32,8 @@ $r->post('/batches/next', [OrdersController::class, 'nextBatch'], 'batches.creat
 $r->get('/execute', [ExecuteController::class, 'index'], 'execute.run');
 $r->get('/execute/batch/{id}', [ExecuteController::class, 'batch'], 'execute.run');
 $r->post('/execute/{findoc}', [ExecuteController::class, 'run'], 'execute.run');
+$r->post('/execute/batch/{id}/pulse', [ExecuteController::class, 'pulse'], 'execute.run');
+$r->post('/execute/batch/{id}/leave', [ExecuteController::class, 'leave'], 'execute.run');
 $r->post('/execute/batch/{id}/release', [ExecuteController::class, 'release'], 'execute.run');
 
 $r->get('/pick', [PickingController::class, 'index'], 'picking.run');

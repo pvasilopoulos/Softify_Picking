@@ -32,7 +32,7 @@ foreach ($orders as $o) {
         'lines' => array_map(static function ($l) use ($o, &$pieces, $M) {
             $q = Execute::qty($o, $l);
             $pieces += $q;
-            return ['name' => $l['item_name'], 'code' => $l['item_code'], 'barcode' => $l['barcode'], 'color' => $l['color'], 'size' => $l['size'],
+            return ['id' => (int) $l['id'], 'name' => $l['item_name'], 'code' => $l['item_code'], 'barcode' => $l['barcode'], 'color' => $l['color'], 'size' => $l['size'],
                 'var' => trim(($l['color'] ?? '') . ' · ' . ($l['size'] ?? ''), ' ·'), 'img' => \App\Services\ItemImages::url($l), 'price' => $M ? (float) $l['price'] : null,
                 'bin' => $l['bin'], 'qty' => $q, 'alloc' => (float) $l['qty_alloc'], 'checked' => (float) $l['qty_checked'], 'short' => (float) $l['qty_short']];
         }, $ls),
@@ -40,7 +40,7 @@ foreach ($orders as $o) {
 }
 $printAfter = (string) App::config('app.print_after', 'label');
 $js = [
-    'orders' => $data, 'sharedTote' => $sharedTote, 'requireCheck' => Execute::requireCheck(), 'convertMode' => Execute::convertMode(), 'strict' => Execute::reserveMode() === 'strict',
+    'orders' => $data, 'sharedTote' => $sharedTote, 'pulse' => max(3, min(15, \App\Services\Live::seconds())), 'requireCheck' => Execute::requireCheck(), 'convertMode' => Execute::convertMode(), 'strict' => Execute::reserveMode() === 'strict',
     'auto' => ['voucher' => (bool) App::config('app.voucher_on_execute', true), 'label' => in_array($printAfter, ['label', 'both'], true),
         'slip' => in_array($printAfter, ['slip', 'both'], true), 'doc' => (bool) App::config('app.print_doc', false)],
     'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open', 'batchId' => (int) $b['id'], 'canDecide' => can('stock.issues'), 'canEdit' => \App\Core\Modules::on('orderedit') && can('orderedit.use'),

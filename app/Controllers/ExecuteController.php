@@ -212,6 +212,19 @@ final class ExecuteController
         }
     }
 
+    /** Παλμός της οθόνης εκτέλεσης: τι βλέπω τώρα → ποιοι άλλοι είναι στο batch και πρόοδος ελέγχου. */
+    public function pulse(string $id): never
+    {
+        $f = (int) input('findoc', 0);
+        json_out(['ok' => true] + \App\Services\ExecPresence::pulse((int) $id, $f > 0 ? $f : null));
+    }
+
+    public function leave(string $id): never
+    {
+        \App\Services\ExecPresence::leave();
+        json_out(['ok' => true]);
+    }
+
     public function release(string $id): never
     {
         $n = (new Batches())->release((int) $id);

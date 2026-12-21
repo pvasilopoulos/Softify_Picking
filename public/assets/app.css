@@ -4560,3 +4560,6 @@ div.tl-prev{padding:12px 14px;border:1px solid var(--line);border-left-width:4px
 .qitem .tote .qtt{font-size:9px;font-weight:700;opacity:.65;margin-top:1px}
 .big-tote:has(small){display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1}
 .big-tote small{font-size:11px;font-weight:700;opacity:.8;margin-top:3px}
+/* Εκτέλεση με πολλούς pickers */
+.qchips .qwho{background:var(--warn-soft);color:var(--warn);font-style:normal}
+.xwho{margin:-4px 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px;font-weight:600}
