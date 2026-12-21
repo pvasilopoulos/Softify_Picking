@@ -106,7 +106,7 @@ $ctag = static fn(string $c): string => $c === '' ? '<span class="ctag none"><i>
         <a class="batch-head" href="/execute/batch/<?= (int) $b['id'] ?>">
           <span class="ring" style="--p:<?= $pct ?>;--c:var(--<?= $bt ?>)"><b class="num"><?= (int) $b['n_done'] ?>/<?= (int) $b['n_total'] ?></b></span>
           <div class="batch-meta">
-            <div class="bm-top"><b class="mono"><?= e($b['code']) ?></b><span class="badge <?= $bt ?>"><span class="dot"></span><?= $bl ?></span>
+            <div class="bm-top"><b class="mono" data-cp="<?= e($b['code']) ?>" data-cp-label="Batch" title="Κλικ για αντιγραφή"><?= e($b['code']) ?></b><span class="badge <?= $bt ?>"><span class="dot"></span><?= $bl ?></span>
               <?php if ($b['n_err']): ?><span class="badge bad"><?= icon('alert', 12) ?> <?= (int) $b['n_err'] ?> σφάλμα</span><?php endif; ?>
               <?php if ($b['state'] === 'picking'): ?><span class="badge warn" title="Πρόοδος συλλογής"><?= icon('scan', 12) ?> picking <?= $pickPct ?>%</span><?php endif; ?>
               <span class="bm-match" hidden></span>

@@ -57,7 +57,7 @@ sort($pickers);
         <a class="batch-head" href="/pick/<?= (int) $b['id'] ?>">
           <span class="ring" style="--p:<?= $pct ?>;--c:var(--<?= $bt ?>)"><b class="num"><?= $pct ?>%</b></span>
           <div class="batch-meta">
-            <div class="bm-top"><b class="mono"><?= e($b['code']) ?></b><span class="badge <?= $bt ?>"><span class="dot"></span><?= $bl ?></span><?php if ($sh > 0): ?><span class="badge bad" title="Τεμάχια σε έλλειψη"><?= icon('alert', 12) ?> <?= qty($sh) ?> έλλειψη</span><?php endif; ?><?php if ($bs !== 'ready' && strtotime((string) $b['created_at']) < time() - 86400): ?><span class="badge warn" title="Ανοιχτό πάνω από 24 ώρες"><?= icon('clock', 12) ?> παλιό</span><?php endif; ?><span class="bm-match" hidden></span></div>
+            <div class="bm-top"><b class="mono" data-cp="<?= e($b['code']) ?>" data-cp-label="Batch" title="Κλικ για αντιγραφή"><?= e($b['code']) ?></b><span class="badge <?= $bt ?>"><span class="dot"></span><?= $bl ?></span><?php if ($sh > 0): ?><span class="badge bad" title="Τεμάχια σε έλλειψη"><?= icon('alert', 12) ?> <?= qty($sh) ?> έλλειψη</span><?php endif; ?><?php if ($bs !== 'ready' && strtotime((string) $b['created_at']) < time() - 86400): ?><span class="badge warn" title="Ανοιχτό πάνω από 24 ώρες"><?= icon('clock', 12) ?> παλιό</span><?php endif; ?><span class="bm-match" hidden></span></div>
             <div class="bm-facts">
               <span><?= icon('user', 13) ?> <?= e($b['user_name'] ?: 'Χωρίς picker') ?></span>
               <span><?= icon('orders', 13) ?> <?= (int) $b['n_orders'] ?> παραγγ.</span>

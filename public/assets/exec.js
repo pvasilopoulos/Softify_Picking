@@ -98,7 +98,7 @@
       var sub = o.error ? '<span class="e">⚠ ' + esc(o.error) + '</span>' : esc(o.customer);
       var pc = checkPct(o);
       return '<div class="qitem' + cls + '" data-i="' + i + '"><span class="tote">' + (isDone(o) ? '✓' : o.tote) + '</span>' +
-        '<div class="qi"><div class="qrow"><b>' + esc(o.fincode) + (o.priority ? ' <span class="prio" title="Επείγουσα">●</span>' : '') + '</b><span class="qmeta">' + pieces(o) + ' τεμ.' + (M ? ' · ' + money(o.total || 0) : '') + '</span></div>' +
+        '<div class="qi"><div class="qrow"><b><span data-cp="' + esc(o.fincode) + '" data-cp-label="Παραγγελία" title="Κλικ για αντιγραφή">' + esc(o.fincode) + '</span>' + (o.priority ? ' <span class="prio" title="Επείγουσα">●</span>' : '') + '</b><span class="qmeta">' + pieces(o) + ' τεμ.' + (M ? ' · ' + money(o.total || 0) : '') + '</span></div>' +
         '<small>' + sub + '</small>' +
         qthumbs(o) +
         (pc > 0 && pc < 100 && !isDone(o) ? '<div class="qprog" title="Έλεγχος με scan"><i style="width:' + pc + '%"></i></div>' : '') +
@@ -266,7 +266,7 @@
       main = '<button class="btn primary xl" data-run' + dis + '><span>▶ Εκτέλεση</span><small>' + runLabel() + '</small>' + KB.kbd('run') + '</button>';
     }
     card.innerHTML =
-      '<div class="xtop"><span class="big-tote">' + o.tote + '</span><div class="xtt"><h2>' + esc(o.fincode) + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
+      '<div class="xtop"><span class="big-tote">' + o.tote + '</span><div class="xtt"><h2><span data-cp="' + esc(o.fincode) + '" data-cp-label="Παραγγελία" title="Κλικ για αντιγραφή">' + esc(o.fincode) + '</span>' + (String(o.fincode) !== String(o.findoc) ? ' <small class="findoc" data-cp="' + o.findoc + '" data-cp-label="FINDOC" title="Κλικ για αντιγραφή">FINDOC ' + o.findoc + '</small>' : '') + (o.priority ? ' <span class="badge bad">Επείγον</span>' : '') + '</h2>' +
         '<div class="t2">' + esc(o.date || '') + ' · ' + esc(o.payment || '—') + (M ? ' · <b>' + money(o.total) + '</b>' : '') + ' · ' + pieces(o) + ' τεμ.</div>' +
         (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') +
         (o.decision && o.short > 0 ? '<div class="xcomment">½ ' + esc(o.decisionLabel || '') + ' · λείπουν ' + o.short + ' τεμ.' + (B.canDecide ? ' · <a href="' + shortUrl(o) + '">ενημέρωση πελάτη / αλλαγή</a>' : '') + '</div>' : '') + '</div>' +

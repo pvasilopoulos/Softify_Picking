@@ -1177,20 +1177,32 @@ document.addEventListener('change', function (e) {
   var state = { f: saved.f || 'all', s: saved.s || '-bid', by: saved.by || {} };
   if (sortSel && !sortSel.querySelector('option[value="' + state.s + '"]')) { state.s = sortSel.options[0].value; }
   bys.forEach(function (s) { var v = state.by[s.dataset.bby]; if (v && s.querySelector('option[value="' + v.replace(/"/g, '') + '"]')) { s.value = v; } });
+  // Έξυπνη αναζήτηση: λέξεις σε οποιαδήποτε σειρά, χωρίς τόνους/παύλες/κενά, ελληνικό πληκτρολόγιο και greeklish
+  var GL = { 'α':'a','β':'v','γ':'g','δ':'d','ε':'e','ζ':'z','η':'i','θ':'th','ι':'i','κ':'k','λ':'l','μ':'m','ν':'n','ξ':'x','ο':'o','π':'p','ρ':'r','σ':'s','ς':'s','τ':'t','υ':'y','φ':'f','χ':'ch','ψ':'ps','ω':'o' };
+  function norm(x) { return String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function loose(x) {
+    return norm(x).replace(/ου/g, 'ou').replace(/[α-ως]/g, function (c) { return GL[c] || c; })
+      .replace(/[\s\-_.\/#]+/g, '').replace(/y/g, 'i').replace(/ks|ch/g, 'x').replace(/mp/g, 'b').replace(/[eo]i/g, 'i').replace(/ai/g, 'e');
+  }
+  function index(r) { if (!r._ix) { var t = r.dataset.text || ''; r._ix = { t: norm(t), l: loose(t), c: loose((r.querySelector('.bm-top b') || {}).textContent || '') }; } return r._ix; }
+  function tokens(q) { return norm(q).split(/\s+/).filter(Boolean).map(function (w) { return { w: w, l: loose(w) }; }); }
+  function has(ix, k) { return ix.t.indexOf(k.w) >= 0 || (k.l !== '' && ix.l.indexOf(k.l) >= 0); }
+  function match(r, toks) { var ix = index(r); return toks.every(function (k) { return has(ix, k); }); }
+  function codeMatch(r, toks) { var ix = index(r); return toks.every(function (k) { return k.l !== '' && ix.c.indexOf(k.l) >= 0; }); }
   function apply() {
-    var q = (search && search.value || '').trim().toLowerCase();
+    var q = (search && search.value || '').trim().toLowerCase(), toks = tokens(q);
     var rows = [].slice.call(rowsBox.querySelectorAll('.batch-row')), shown = 0;
     var desc = state.s.charAt(0) === '-', attr = state.s.replace(/^-/, '');
     rows.sort(function (a, b) { var x = +a.dataset[attr] || 0, y = +b.dataset[attr] || 0; return desc ? y - x : x - y; });
     rows.forEach(function (r) {
-      var ok = (state.f === 'all' || (state.f === 'mine' ? r.dataset.mine === '1' : r.dataset.bstate === state.f)) && (!q || r.dataset.text.indexOf(q) >= 0);
+      var ok = (state.f === 'all' || (state.f === 'mine' ? r.dataset.mine === '1' : r.dataset.bstate === state.f)) && (!toks.length || match(r, toks));
       bys.forEach(function (s) { if (ok && s.value) { ok = (' ' + (r.dataset[s.dataset.bby] || '') + ' ').indexOf(' ' + s.value + ' ') >= 0; } });
       r.hidden = !ok; if (ok) { shown++; } rowsBox.appendChild(r);
       // Ποια παραγγελία / πελάτης ταίριαξε (όταν η αναζήτηση δεν είναι ο κωδικός του batch)
       var m = r.querySelector('.bm-match');
       if (m) {
         var hit = '';
-        if (ok && q.length >= 3) { var code = (r.querySelector('.bm-top b') || {}).textContent || ''; if (code.toLowerCase().indexOf(q) < 0) { hit = q; } }
+        if (ok && q.length >= 3 && !codeMatch(r, toks)) { hit = q; }
         m.hidden = !hit; m.textContent = hit ? '🔎 περιέχει «' + hit + '»' : '';
       }
     });
