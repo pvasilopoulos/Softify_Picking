@@ -621,6 +621,17 @@ try {
         && !str_contains($html, '>Barcode<') && str_contains($html, 'class="sig"') && !str_contains($html, '<h3>Τελάρα</h3>') && str_contains($html, '&lt;b&gt;x&lt;/b&gt;')
         && $cfgPl['columns'] === ['item', 'code', 'qty'] && $cfgPl['totes_table'] === false && substr_count($html, 'class="gh"') === 0);
     \App\Core\Settings::set('app.picklist', null);
+    $html2 = (new \App\Controllers\PickingController())->printList((string) $bl['id']);
+    $fcs = $d->column('SELECT fincode FROM orders WHERE tenant_id = {T} AND batch_id = ? ORDER BY tote', [$bl['id']]);
+    $refs = \App\Services\PickList::orderRefs([['fincode' => 'B', 'tote' => 2], ['fincode' => 'A', 'tote' => 3], ['fincode' => 'B', 'tote' => 2], ['fincode' => 'C', 'tote' => 1]]);
+    $oldCfg = \App\Services\PickList::normalize(['columns' => ['item', 'qty', 'totes', 'bin']]);
+    \App\Core\Settings::set('app.picklist', ['columns' => ['stop', 'item', 'qty', 'totes', 'stores'], 'v2_added' => true, 'image_added' => true]);
+    $upg = \App\Services\PickList::config()['columns'];
+    \App\Core\Settings::set('app.picklist', null);
+    check('Picking list: παραγγελίες ανά είδος με κόμμα και α/α εκτέλεσης (σειρά τελάρου), και σε ήδη αποθηκευμένες ρυθμίσεις',
+        str_contains($html2, '>Παραγγελίες<') && str_contains($html2, '>Α/Α εκτ.<') && $fcs && str_contains($html2, 'class="ords"') && str_contains($html2, e((string) $fcs[0]))
+        && array_column($refs, 'fincode') === ['C', 'B', 'A'] && array_column($refs, 'seq') === [1, 2, 3]
+        && $upg === ['stop', 'item', 'qty', 'totes', 'orders', 'seq', 'stores'] && $oldCfg['v3_added'] === true, json_encode($upg));
     (new Batches())->release($bl['id']);
 
     echo "▶ Διαγραφή / επαναφορά picking\n";
@@ -1805,6 +1816,7 @@ try {
     require __DIR__ . '/live.php';
     require __DIR__ . '/orderedit.php';
     require __DIR__ . '/cod_report.php';
+    require __DIR__ . '/license_change.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

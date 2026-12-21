@@ -359,6 +359,11 @@ final class Schema
                 // Πρόσθετα πεδία κεφαλίδας από το SoftOne (κλειδιά στο sync.extra_keys), π.χ. custom πεδία CCC… για την επεξεργασία παραγγελιών
                 'ALTER TABLE orders ADD COLUMN extra TEXT NULL',
             ],
+            36 => [
+                // Ιστορικό αδειών: τύπος αλλαγής (αναβάθμιση/υποβάθμιση/…), τι άλλαξε, modules
+                'ALTER TABLE license_log ADD COLUMN kind VARCHAR(12) NULL',
+                'ALTER TABLE license_log ADD COLUMN changes TEXT NULL',
+            ],
         ];
     }
 

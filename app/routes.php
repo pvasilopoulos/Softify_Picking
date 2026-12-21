@@ -138,6 +138,7 @@ $r->post('/tenants', [App\Controllers\TenantsController::class, 'create'], 'tena
 $r->post('/tenants/access', [App\Controllers\TenantsController::class, 'accessSave'], 'tenants.manage');
 $r->post('/tenants/access/{id}/delete', [App\Controllers\TenantsController::class, 'accessDelete'], 'tenants.manage');
 $r->post('/tenants/{id}', [App\Controllers\TenantsController::class, 'update'], 'tenants.manage');
+$r->get('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'licensePage'], 'tenants.manage');
 $r->post('/tenants/{id}/license', [App\Controllers\TenantsController::class, 'license'], 'tenants.manage');
 $r->get('/tenants/{id}/roles/new', [App\Controllers\TenantsController::class, 'roleNew'], 'tenants.manage');
 $r->get('/tenants/{id}/roles/{code}', [App\Controllers\TenantsController::class, 'role'], 'tenants.manage');
@@ -157,6 +158,7 @@ $r->post('/license/policy', [SecurityController::class, 'savePolicy'], 'license.
 $r->post('/license/issuer/auth', [SecurityController::class, 'issuerAuth'], 'license.issue');
 $r->post('/license/issuer/lock', [SecurityController::class, 'issuerLock'], 'license.issue');
 $r->post('/license/issuer/issue', [SecurityController::class, 'issuerIssue'], 'license.issue');
+$r->post('/license/plans', [SecurityController::class, 'issuerPlans'], 'license.issue');
 $r->post('/license/issuer/verify', [SecurityController::class, 'issuerVerify'], 'license.issue');
 
 

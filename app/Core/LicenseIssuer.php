@@ -347,7 +347,8 @@ final class LicenseIssuer
     }
 
     /** @return array{key:string, data:array} */
-    public static function issue(array $in, ?int $forTenant = null): array
+    /** @param array|null|false $base τρέχουσα άδεια για σύγκριση (null = χωρίς άδεια, false = άγνωστη· τότε «νέα») */
+    public static function issue(array $in, ?int $forTenant = null, array|null|false $base = false): array
     {
         if ($err = self::validate($in)) {
             throw new \InvalidArgumentException(implode(' ', $err));
@@ -362,6 +363,7 @@ final class LicenseIssuer
         if (!empty($in['modules_limit'])) {
             $data['modules'] = self::moduleList((array) ($in['modules'] ?? []));
         }
+        $cmp = \App\Services\LicenseChange::compare($base ?: null, $data + ['modules' => null]);
         $kp = self::keypair();
         $body = 'MYS1.' . self::b64((string) json_encode($data, JSON_UNESCAPED_UNICODE));
         $key = $body . '.' . self::b64(sodium_crypto_sign_detached($body, sodium_crypto_sign_secretkey($kp)));
@@ -371,13 +373,13 @@ final class LicenseIssuer
         $note = mb_substr((string) ($in['note'] ?? ''), 0, 200);
         Tenant::unguarded(static fn() => App::db()->insert('license_log', ['at' => now(), 'by_user' => $by, 'for_tenant' => $forTenant, 'customer' => $data['customer'],
             'users' => $data['users'], 'terminals' => $data['terminals'], 'named' => $data['named'], 'expires' => $data['expires'], 'install' => $data['install'],
-            'note' => $note, 'lic_key' => $key]));
+            'note' => $note, 'lic_key' => $key, 'kind' => $cmp['kind'], 'changes' => json_encode($cmp['text'], JSON_UNESCAPED_UNICODE)]));
         if (self::folderMode()) {
             // συνέχεια του ιστορικού του φακέλου εκδότη
-            @file_put_contents(self::dir() . '/issued.log', date('c') . ' ' . json_encode($data + ['by' => $by, 'note' => $note, 'key' => $key], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
+            @file_put_contents(self::dir() . '/issued.log', date('c') . ' ' . json_encode($data + ['by' => $by, 'note' => $note, 'kind' => $cmp['kind'], 'changes' => $cmp['text'], 'key' => $key], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
         }
-        Audit::log('license.issue', $data['customer'], $data + ['tenant' => $forTenant], 'Έκδοση άδειας: ' . $data['customer'] . ' (' . $data['users'] . ' χρήστες / ' . $data['terminals'] . ' τερματικά)', 'security', 'security');
-        return ['key' => $key, 'data' => $data];
+        Audit::log('license.issue', $data['customer'], $data + ['tenant' => $forTenant, 'kind' => $cmp['kind'], 'changes' => $cmp['text']], (\App\Services\LicenseChange::KINDS[$cmp['kind']][0] ?? 'Έκδοση') . ' άδειας: ' . $data['customer'] . ' (' . $data['users'] . ' χρήστες / ' . $data['terminals'] . ' τερματικά)', 'security', 'security');
+        return ['key' => $key, 'data' => $data, 'kind' => $cmp['kind'], 'changes' => $cmp['text']];
     }
 
     /** Ιστορικό εκδόσεων (νεότερες πρώτα): φάκελος εκδότη ή όσες βγήκαν από την εφαρμογή στον server. */
@@ -389,14 +391,13 @@ final class LicenseIssuer
                 $sp = strpos($line, ' ');
                 $d = $sp ? json_decode(substr($line, $sp + 1), true) : null;
                 if (is_array($d)) {
-                    $out[] = ['at' => substr($line, 0, (int) $sp)] + $d;
+                    $out[] = ['at' => substr($line, 0, (int) $sp), 'ref' => \App\Services\LicenseChange::ref((string) ($d['key'] ?? ''))] + $d + ['kind' => null, 'changes' => [], 'modules' => null, 'for_tenant' => null];
                 }
             }
             return array_reverse($out);
         }
         foreach (App::db()->all('SELECT * FROM license_log ORDER BY id DESC LIMIT 200') as $r) {
-            $out[] = ['at' => $r['at'], 'customer' => $r['customer'], 'users' => (int) $r['users'], 'terminals' => (int) $r['terminals'], 'named' => (int) $r['named'],
-                'expires' => $r['expires'], 'install' => $r['install'], 'by' => $r['by_user'], 'note' => $r['note'], 'key' => $r['lic_key'], 'issued' => substr((string) $r['at'], 0, 10)];
+            $out[] = \App\Services\LicenseChange::row($r);
         }
         return $out;
     }

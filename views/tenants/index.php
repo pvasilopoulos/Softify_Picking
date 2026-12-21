@@ -14,6 +14,8 @@ $licG = static function (array $L): string {
 $nSoon = count(array_filter($tenants, static fn($t) => $licG($t['license']) === 'soon'));
 $nNone = count(array_filter($tenants, static fn($t) => $licG($t['license']) === 'none'));
 $codes = array_map(static fn($t) => mb_strtolower((string) $t['code']), $tenants);
+$allMods = \App\Core\Modules::all();
+$matrix = $matrix ?? [];
 $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'users'], 'roles' => ['Ρόλοι', 'shield'], 'pw' => ['Κωδικός & PIN', 'lock'], 'brand' => ['Εμφάνιση', 'eye'], 'license' => ['Άδεια', 'key']];
 ?>
 <div class="topbar">
@@ -35,6 +37,23 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
     <a class="kpi <?= $nSoon || $nNone ? 'warn' : '' ?>" href="#" data-tn-go="<?= $nSoon ? 'soon' : 'none' ?>"><span class="kpi-ic"><?= icon('key', 18) ?></span><div><small>Με άδεια</small><b class="num"><?= $nLic ?><span class="us-of"> / <?= count($tenants) ?></span></b><small class="tn-kpi-sub"><?= $nSoon ? $nSoon . ' λήγ' . ($nSoon === 1 ? 'ει' : 'ουν') . ' σύντομα · ' : '' ?><?= $nNone ?> χωρίς άδεια</small></div></a>
     <div class="kpi <?= $issuer['unlocked'] ? 'ok' : 'warn' ?>"><span class="kpi-ic"><?= icon('lock', 18) ?></span><div><small>Έκδοση αδειών<?= $issuer['unlocked'] ? ' · ' . (int) $issuer['minutes'] . '′' : '' ?> · <a href="/license#issuer">ρυθμίσεις</a></small><b class="kpi-txt"><?= $issuer['available'] ? ($issuer['unlocked'] ? 'Ξεκλείδωτη' : 'Κλειδωμένη') : 'Ανενεργή' ?></b></div></div>
   </div>
+
+  <?php if ($allMods && $tenants): $mxL = ['on' => ['●', 'ενεργό'], 'off' => ['○', 'στην άδεια, κλειστό'], 'nolic' => ['–', 'εκτός άδειας']]; ?>
+  <details class="card tn-mx" id="modules-matrix">
+    <summary class="card-h"><?= icon('columns') ?> Modules ανά εταιρεία <span class="muted sm-t">· ● ενεργό · ○ στην άδεια αλλά κλειστό · – εκτός άδειας</span><div class="grow"></div><?= icon('chevron', 14) ?></summary>
+    <div class="tbl-wrap"><table class="tbl compact">
+      <thead><tr><th>Εταιρεία</th><th>Άδεια</th><?php foreach ($allMods as $m): ?><th class="c" title="<?= e($m['name']) ?>"><?= icon($m['icon'], 14) ?><small><?= e($m['name']) ?></small></th><?php endforeach; ?><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($tenants as $t): $L = $t['license']; $tid = (int) $t['id']; ?>
+        <tr><td><b><?= e($t['name']) ?></b> <small class="muted mono"><?= e($t['code']) ?></small></td>
+          <td class="nowrap"><?= $L['licensed'] ? (int) $L['users'] . ' χρ. · ' . ($L['expires'] ? e(date('d/m/Y', strtotime($L['expires']))) : 'χωρίς λήξη') . (is_array($L['modules'] ?? null) ? '' : ' <span class="badge" title="Όλα τα modules, και τα μελλοντικά">όλα</span>') : '<span class="badge bad">χωρίς άδεια</span>' ?></td>
+          <?php foreach ($allMods as $mc => $m): $ms = $matrix[$tid][$mc] ?? 'nolic'; ?><td class="c tn-mx-c <?= $ms ?>" title="<?= e($m['name'] . ': ' . $mxL[$ms][1]) ?>"><?= $mxL[$ms][0] ?></td><?php endforeach; ?>
+          <td><a class="btn ghost sm" href="/tenants/<?= $tid ?>/license"><?= icon('key', 13) ?> Άδεια</a></td></tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+  </details>
+  <?php endif; ?>
 
   <?php if (count($tenants) > 1): ?>
   <div class="tn-tools">
@@ -172,26 +191,14 @@ $tabs = ['info' => ['Στοιχεία', 'id'], 'users' => ['Χρήστες', 'us
               <div class="save-row"><button class="btn"><?= icon('check', 15) ?> Αποθήκευση εμφάνισης</button></div>
             </form>
 
-            <form method="post" action="/tenants/<?= $id ?>/license" class="tn-form tn-wide tn-narrow" data-panel="license" hidden>
-              <?= csrf_field() ?>
-              <h4>Έκδοση άδειας</h4>
-              <div class="tn-curlic <?= $lg ?>"><?= icon($lg === 'ok' ? 'shield' : 'alert', 15) ?><span>Τρέχουσα: <?= $L['licensed'] ? '<b>' . (int) $L['users'] . ' χρήστες · ' . (int) $L['terminals'] . ' τερματικά</b> · ' . ($L['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($L['expires']))) : 'χωρίς λήξη') : '<b>χωρίς άδεια</b> · ' . e($L['error'] ?? 'ισχύουν τα όρια δοκιμής') ?></span></div>
-              <?php if (!$issuer['unlocked']): ?>
-                <div class="note"><?= icon('lock', 15) ?> <?= $issuer['available'] ? 'Ξεκλειδώστε την έκδοση αδειών στη σελίδα <a href="/license#issuer">Άδεια χρήσης</a>.' : 'Ενεργοποιήστε πρώτα την έκδοση αδειών στη σελίδα <a href="/license#issuer">Άδεια χρήσης</a>.' ?></div>
-              <?php else: ?>
-                <div class="fgrid2">
-                  <label class="f"><span>Ταυτόχρονοι χρήστες</span><input class="input" type="number" name="users" min="1" max="999" required value="<?= (int) ($L['licensed'] ? $L['users'] : 5) ?>"></label>
-                  <label class="f"><span>Τερματικά</span><input class="input" type="number" name="terminals" min="1" max="999" required value="<?= (int) ($L['licensed'] ? $L['terminals'] : 6) ?>"></label>
-                  <label class="f"><span>Λογαριασμοί (0 = ∞)</span><input class="input" type="number" name="named" min="0" max="9999" value="<?= (int) ($L['licensed'] ? $L['named'] : 0) ?>"></label>
-                  <label class="f"><span>Λήξη (κενό = χωρίς)</span><input class="input" type="date" name="expires" value="<?= e((string) ($L['expires'] && strtotime((string) $L['expires']) > time() ? date('Y-m-d', strtotime($L['expires'] . ' +1 year')) : date('Y-m-d', strtotime('+1 year')))) ?>" data-tn-exp>
-                    <small class="lic-pre"><?php foreach (['' => 'χωρίς', '+1 month' => '1 μήνας', '+1 year' => '1 έτος', '+2 years' => '2 έτη'] as $k => $l): ?><button type="button" data-v="<?= $k === '' ? '' : date('Y-m-d', strtotime($k)) ?>"><?= $l ?></button><?php endforeach; ?></small></label>
-                </div>
-                <?= partial('security/_lic_modules', ['cur' => $L['licensed'] ? ($L['modules'] ?? null) : null]) ?>
-                <label class="f"><span>Σημείωση</span><input class="input" name="note" maxlength="150" placeholder="π.χ. τιμολόγιο 123"></label>
-                <div class="muted sm-t">Δεσμεύεται στο Install ID της εταιρείας και εγκαθίσταται αμέσως.</div>
-                <div class="save-row"><button class="btn primary"><?= icon('key', 15) ?> Έκδοση &amp; εγκατάσταση</button></div>
-              <?php endif; ?>
-            </form>
+            <div class="tn-form tn-wide tn-narrow" data-panel="license" hidden>
+              <h4>Άδεια χρήσης</h4>
+              <div class="tn-curlic <?= $lg ?>"><?= icon($lg === 'ok' ? 'shield' : 'alert', 15) ?><span>Τρέχουσα: <?= $L['licensed'] ? '<b>' . (int) $L['users'] . ' χρήστες · ' . (int) $L['terminals'] . ' τερματικά</b> · ' . ($L['expires'] ? 'λήξη ' . e(date('d/m/Y', strtotime($L['expires']))) : 'χωρίς λήξη') . ' · ' . e(\App\Core\LicenseIssuer::modulesText($L['modules'] ?? null)) : '<b>χωρίς άδεια</b>' . ($L['error'] ? ' · ' . e((string) $L['error']) : '') ?></span></div>
+              <div class="tn-licm">
+                <?php foreach ($matrix[$id] ?? [] as $mc => $ms): ?><span class="tl-mod <?= $ms ?>"><?= e($allMods[$mc]['name'] ?? $mc) ?></span><?php endforeach; ?>
+              </div>
+              <div class="save-row"><a class="btn primary" href="/tenants/<?= $id ?>/license"><?= icon('key', 15) ?> <?= $L['licensed'] ? 'Αλλαγή άδειας (αναβάθμιση / υποβάθμιση)' : 'Έκδοση άδειας' ?> →</a></div>
+            </div>
           </div>
         </div>
       </section>

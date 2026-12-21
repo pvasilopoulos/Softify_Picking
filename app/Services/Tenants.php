@@ -294,6 +294,42 @@ final class Tenants
      * Έκδοση και εγκατάσταση άδειας σε εταιρεία (δεσμευμένη στο Install ID της).
      * @return array{ok:bool, error?:string, key?:string}
      */
+    /** Τα στοιχεία της φόρμας άδειας (με το όνομα της εταιρείας ως πελάτη). */
+    private static function licenseInput(array $t, array $in): array
+    {
+        $note = trim((string) ($in['note'] ?? ''));
+        if ($rid = (int) ($in['restore'] ?? 0)) {
+            $at = Tenant::unguarded(static fn() => App::db()->value('SELECT at FROM license_log WHERE id = ? AND for_tenant = ?', [$rid, (int) $t['id']]));
+            $note = $at ? trim('επαναφορά έκδοσης ' . date('d/m/Y H:i', strtotime((string) $at)) . ($note !== '' ? ' · ' . $note : '')) : $note;
+        }
+        return ['customer' => (string) $t['name'], 'users' => (int) ($in['users'] ?? 0), 'terminals' => (int) ($in['terminals'] ?? 0),
+            'named' => (int) ($in['named'] ?? 0), 'expires' => trim((string) ($in['expires'] ?? '')), 'note' => 'tenant ' . $t['code'] . ($note !== '' ? ' · ' . mb_substr($note, 0, 150) : ''),
+            'install' => Tenant::as((int) $t['id'], static fn() => License::installId()),
+            'modules_limit' => !empty($in['modules_limit']), 'modules' => (array) ($in['modules'] ?? [])];
+    }
+
+    /**
+     * «Τι αλλάζει» πριν την έκδοση: σύγκριση με την τρέχουσα άδεια της εταιρείας και προειδοποιήσεις. Δεν υπογράφει τίποτα.
+     * @return array{ok:bool, error?:string, vals:array, cmp?:array, warnings?:list<string>, new?:array}
+     */
+    public static function licensePreview(int $id, array $in): array
+    {
+        $vals = array_intersect_key($in, array_flip(['users', 'terminals', 'named', 'expires', 'note', 'modules_limit', 'modules', 'restore']));
+        $vals['modules'] = LicenseIssuer::moduleList((array) ($vals['modules'] ?? []));
+        $t = Tenant::find($id);
+        if (!$t) {
+            return ['ok' => false, 'error' => 'Δεν βρέθηκε η εταιρεία.', 'vals' => $vals];
+        }
+        $data = self::licenseInput($t, $in);
+        if ($err = LicenseIssuer::validate($data)) {
+            return ['ok' => false, 'error' => implode(' ', $err), 'vals' => $vals];
+        }
+        $cur = \App\Services\LicenseChange::current(Tenant::as($id, static fn() => License::info()));
+        $new = \App\Services\LicenseChange::fromInput($in);
+        $cmp = \App\Services\LicenseChange::compare($cur, $new);
+        return ['ok' => true, 'vals' => $vals, 'new' => $new, 'cmp' => $cmp, 'warnings' => \App\Services\LicenseChange::warnings($id, $cur, $new, $cmp)];
+    }
+
     public static function license(int $id, array $in): array
     {
         $t = Tenant::find($id);
@@ -303,20 +339,17 @@ final class Tenants
         if (!LicenseIssuer::unlocked()) {
             return ['ok' => false, 'error' => 'Ξεκλειδώστε πρώτα την έκδοση αδειών (σελίδα «Άδεια χρήσης»).'];
         }
-        $data = ['customer' => (string) $t['name'], 'users' => (int) ($in['users'] ?? 0), 'terminals' => (int) ($in['terminals'] ?? 0),
-            'named' => (int) ($in['named'] ?? 0), 'expires' => trim((string) ($in['expires'] ?? '')), 'note' => 'tenant ' . $t['code'] . (trim((string) ($in['note'] ?? '')) !== '' ? ' · ' . trim((string) $in['note']) : ''),
-            'install' => Tenant::as($id, static fn() => License::installId()),
-            'modules_limit' => !empty($in['modules_limit']), 'modules' => (array) ($in['modules'] ?? [])];
+        $data = self::licenseInput($t, $in);
         if ($err = LicenseIssuer::validate($data)) {
             return ['ok' => false, 'error' => implode(' ', $err)];
         }
-        $r = LicenseIssuer::issue($data, $id);
+        $r = LicenseIssuer::issue($data, $id, \App\Services\LicenseChange::current(Tenant::as($id, static fn() => License::info())));
         Tenant::as($id, static function () use ($r) {
             Settings::set('license.key', $r['key']);
             License::reset();
             Audit::log('license.install', null, ['users' => $r['data']['users'], 'terminals' => $r['data']['terminals'], 'expires' => $r['data']['expires'], 'by' => 'super admin'],
                 'Εγκατάσταση άδειας από τον super admin', 'security', 'security');
         });
-        return ['ok' => true, 'key' => $r['key']];
+        return ['ok' => true, 'key' => $r['key'], 'kind' => $r['kind'], 'changes' => $r['changes']];
     }
 }

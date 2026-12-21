@@ -5,6 +5,7 @@ namespace App\Controllers;
 
 use App\Core\LicenseIssuer;
 use App\Core\Tenant;
+use App\Services\LicenseChange;
 use App\Services\Tenants;
 
 /** Εταιρείες (tenants) — μόνο ο super admin. */
@@ -24,7 +25,8 @@ final class TenantsController
         unset($_SESSION['tenant_old']);
         $issued = $_SESSION['tenant_issued'] ?? null;
         unset($_SESSION['tenant_issued']);
-        return view('tenants/index', ['title' => 'Εταιρείες', 'nav' => 'tenants', 'tenants' => Tenants::overview(), 'access' => \App\Services\TenantAccess::all(), 'old' => $old, 'issued' => $issued,
+        $tenants = Tenants::overview();
+        return view('tenants/index', ['title' => 'Εταιρείες', 'nav' => 'tenants', 'tenants' => $tenants, 'matrix' => LicenseChange::matrix(array_column($tenants, 'id')), 'access' => \App\Services\TenantAccess::all(), 'old' => $old, 'issued' => $issued,
             'issuer' => ['available' => LicenseIssuer::available(), 'unlocked' => LicenseIssuer::unlocked(), 'minutes' => LicenseIssuer::minutesLeft()]]);
     }
 
@@ -157,16 +159,58 @@ final class TenantsController
         \App\Core\Tenant::as((int) $id, static fn() => \App\Core\Brand::serveLogo());
     }
 
+    /** Άδεια εταιρείας: τρέχουσα, αλλαγή (με «Τι αλλάζει»), ιστορικό, επαναφορά. */
+    public function licensePage(string $id): string
+    {
+        self::guard();
+        $id = (int) $id;
+        $t = Tenant::find($id) ?? abort(404, 'Δεν βρέθηκε η εταιρεία.');
+        $info = Tenant::as($id, static fn() => \App\Core\License::info());
+        $cur = LicenseChange::current($info);
+        $hist = LicenseChange::tenantHistory($id);
+        $preview = $_SESSION['tenant_lic_preview'] ?? null;
+        unset($_SESSION['tenant_lic_preview']);
+        if ($preview && (int) $preview['id'] !== $id) {
+            $preview = null;
+        }
+        $issued = $_SESSION['tenant_issued'] ?? null;
+        unset($_SESSION['tenant_issued']);
+        $restore = null;
+        if ($from = (int) ($_GET['from'] ?? 0)) {
+            foreach ($hist as $h) {
+                if ($h['id'] === $from) {
+                    $restore = $h;
+                }
+            }
+        }
+        // Τιμές φόρμας: προεπισκόπηση → επαναφορά → τρέχουσα άδεια → προεπιλογές νέας
+        $vals = $preview['vals'] ?? ($restore ? LicenseChange::formValues(LicenseChange::asData($restore)) + ['restore' => (string) $restore['id']]
+            : ($cur ? LicenseChange::formValues($cur) : ['users' => '5', 'terminals' => '6', 'named' => '0', 'expires' => date('Y-m-d', strtotime('+1 year')), 'modules_limit' => '1', 'modules' => array_keys(\App\Core\Modules::all())]));
+        return view('tenants/license', ['title' => 'Άδεια · ' . $t['name'], 'nav' => 'tenants', 't' => $t, 'info' => $info, 'cur' => $cur, 'hist' => $hist,
+            'preview' => $preview, 'issued' => $issued && (int) $issued['id'] === $id ? $issued : null, 'vals' => $vals, 'restore' => $restore,
+            'mods' => LicenseChange::matrix([$id])[$id], 'unlocked' => LicenseIssuer::unlocked(), 'available' => LicenseIssuer::available(), 'minutes' => LicenseIssuer::minutesLeft()]);
+    }
+
+    /** Βήμα 1: «Τι αλλάζει» (χωρίς έκδοση). Βήμα 2 (step=issue): έκδοση και εγκατάσταση. */
     public function license(string $id): never
     {
         self::guard();
-        $r = Tenants::license((int) $id, $_POST);
-        if (!$r['ok']) {
-            flash('error', $r['error']);
-        } else {
-            $_SESSION['tenant_issued'] = ['id' => (int) $id, 'key' => $r['key']];
-            flash('success', 'Η άδεια εκδόθηκε και εγκαταστάθηκε στην εταιρεία.');
+        $id = (int) $id;
+        if (input('step') === 'issue') {
+            $r = Tenants::license($id, $_POST);
+            if (!$r['ok']) {
+                flash('error', $r['error']);
+                redirect('/tenants/' . $id . '/license');
+            }
+            $_SESSION['tenant_issued'] = ['id' => $id, 'key' => $r['key'], 'kind' => $r['kind'], 'changes' => $r['changes']];
+            flash('success', (LicenseChange::KINDS[$r['kind']][0] ?? 'Έκδοση') . ': η άδεια εκδόθηκε και εγκαταστάθηκε στην εταιρεία.');
+            redirect('/tenants/' . $id . '/license');
         }
-        redirect('/tenants#t' . (int) $id);
+        $p = Tenants::licensePreview($id, $_POST);
+        if (!$p['ok']) {
+            flash('error', $p['error']);
+        }
+        $_SESSION['tenant_lic_preview'] = $p + ['id' => $id];
+        redirect('/tenants/' . $id . '/license' . ($p['ok'] ? '#preview' : ''));
     }
 }

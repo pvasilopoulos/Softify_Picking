@@ -367,12 +367,46 @@ final class SecurityController
             'named' => (int) App::db()->value('SELECT COUNT(*) FROM users WHERE tenant_id = {T} AND active = 1'), 'installId' => License::installId(),
             'idle' => Sessions::idleMinutes(), 'single' => Sessions::singleSession(), 'auditDays' => (int) (Settings::get('audit.days') ?? 365),
             'levels' => array_combine(array_keys(Perms::moduleLabels()), array_map([Audit::class, 'level'], array_keys(Perms::moduleLabels()))),
-            'issuer' => LicenseIssuer::eligible() ? [
+            'issuer' => LicenseIssuer::eligible() ? self::issuerBase() + [
                 'available' => LicenseIssuer::available(), 'vault' => LicenseIssuer::vaultInfo(), 'mode' => LicenseIssuer::folderMode() ? 'folder' : 'server',
                 'password' => LicenseIssuer::hasPassword(), 'unlocked' => LicenseIssuer::unlocked(), 'minutes' => LicenseIssuer::minutesLeft(),
                 'history' => LicenseIssuer::unlocked() ? LicenseIssuer::history() : [], 'issued' => LicenseIssuer::unlocked() ? ($_SESSION['lic_issued'] ?? null) : null,
                 'verify' => $_SESSION['lic_verify'] ?? null, 'old' => $_SESSION['lic_old'] ?? [],
             ] : null]);
+    }
+
+    /** Αλλαγή υπάρχουσας άδειας πελάτη (από το ιστορικό): βάση σύγκρισης και προεπισκόπηση «Τι αλλάζει». */
+    private static function issuerBase(): array
+    {
+        $prev = $_SESSION['lic_preview'] ?? null;
+        unset($_SESSION['lic_preview']);
+        $ref = (string) ($_GET['base'] ?? '');
+        $base = $ref !== '' && LicenseIssuer::unlocked() ? \App\Services\LicenseChange::find($ref) : null;
+        $old = [];
+        if ($prev && $base && $prev['base'] === $ref) {
+            $old = $prev['vals'];
+        } elseif ($base && empty($_SESSION['lic_old'])) {
+            $old = \App\Services\LicenseChange::formValues(\App\Services\LicenseChange::asData($base)) + ['customer' => (string) $base['customer'], 'install' => (string) ($base['install'] ?? '')];
+        }
+        return ['base' => $base, 'preview' => $base && $prev && $prev['base'] === $ref ? $prev : null] + ($old ? ['old' => $old] : []);
+    }
+
+    /** Πακέτα modules: αποθήκευση / διαγραφή (από τις φόρμες έκδοσης). */
+    public function issuerPlans(): never
+    {
+        if (!LicenseIssuer::eligible()) {
+            abort(403);
+        }
+        $back = (string) input('plan_back', '/license');
+        $back = str_starts_with($back, '/') && !str_starts_with($back, '//') ? $back : '/license';
+        if (input('plan_delete') !== null) {
+            \App\Services\LicenseChange::deletePlan((string) input('plan_delete'));
+            flash('success', 'Το πακέτο διαγράφηκε.');
+        } else {
+            $err = \App\Services\LicenseChange::savePlan((string) input('plan_name', ''), (array) ($_POST['modules'] ?? []));
+            flash($err ? 'error' : 'success', $err ?? 'Το πακέτο αποθηκεύτηκε.');
+        }
+        redirect($back);
     }
 
     /* ---------------- Έκδοση αδειών (super admin, μόνο στον υπολογιστή του εκδότη) ---------------- */
@@ -446,16 +480,28 @@ final class SecurityController
     public function issuerIssue(): never
     {
         self::issuerGuard();
-        $in = array_map(static fn($v) => is_string($v) ? trim($v) : $v, array_intersect_key($_POST, array_flip(['customer', 'users', 'terminals', 'named', 'expires', 'install', 'note', 'modules_limit', 'modules'])));
+        $in = array_map(static fn($v) => is_string($v) ? trim($v) : $v, array_intersect_key($_POST, array_flip(['customer', 'users', 'terminals', 'named', 'expires', 'install', 'note', 'modules_limit', 'modules', 'base', 'step'])));
         if ($err = LicenseIssuer::validate($in)) {
             foreach ($err as $e) {
                 flash('error', $e);
             }
             $_SESSION['lic_old'] = $in;
-            redirect('/license#issuer');
+            redirect('/license' . (!empty($in['base']) ? '?base=' . rawurlencode((string) $in['base']) : '') . '#issuer');
         }
         unset($_SESSION['lic_old']);
-        $r = LicenseIssuer::issue($in);
+        // Αλλαγή υπάρχουσας άδειας (από το ιστορικό): πρώτα «Τι αλλάζει», μετά έκδοση
+        $ref = (string) input('base', '');
+        $base = $ref !== '' ? \App\Services\LicenseChange::find($ref) : null;
+        $baseData = $base ? \App\Services\LicenseChange::asData($base) : false;
+        if ($base && input('step') !== 'issue') {
+            $new = \App\Services\LicenseChange::fromInput($in);
+            $cmp = \App\Services\LicenseChange::compare($baseData, $new);
+            $vals = $in;
+            $vals['modules'] = LicenseIssuer::moduleList((array) ($in['modules'] ?? []));
+            $_SESSION['lic_preview'] = ['base' => $ref, 'vals' => $vals, 'cmp' => $cmp, 'warnings' => \App\Services\LicenseChange::warnings(null, $baseData, $new, $cmp)];
+            redirect('/license?base=' . rawurlencode($ref) . '#issuer-preview');
+        }
+        $r = LicenseIssuer::issue($in, null, $baseData);
         $_SESSION['lic_issued'] = $r;
         // Προαιρετικά: εγκατάσταση αμέσως σε αυτή την εγκατάσταση
         if (input('install_here') && Auth::can('license.manage') && (empty($r['data']['install']) || $r['data']['install'] === License::installId())) {

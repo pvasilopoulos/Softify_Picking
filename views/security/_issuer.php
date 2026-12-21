@@ -3,6 +3,10 @@
 $server = ($I['mode'] ?? '') === 'server';
 $old = (array) ($I['old'] ?? []);
 $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
+$B = $I['base'] ?? null;
+$PV = $I['preview'] ?? null;
+$K = \App\Services\LicenseChange::KINDS;
+$kb = static fn(?string $k) => $k && isset($K[$k]) ? '<span class="badge ' . $K[$k][1] . '">' . e($K[$k][0]) . '</span>' : '';
 ?>
 <section class="card issuer" id="issuer">
   <div class="card-h"><?= icon('key') ?> Έκδοση αδειών <span class="badge">super admin</span>
@@ -70,7 +74,24 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
       </div>
     <?php endif; ?>
 
-    <form method="post" action="/license/issuer/issue" class="settings" autocomplete="off">
+    <?php if ($PV): $C = $PV['cmp']; $allM = \App\Core\Modules::all(); ?>
+      <div class="tl-prev" id="issuer-preview">
+        <div class="tl-prev-h"><?= icon('eye', 16) ?> <b>Τι αλλάζει για «<?= e((string) $B['customer']) ?>»</b> <?= $kb($C['kind']) ?></div>
+        <?php if ($C['rows']): ?><table class="tbl compact tl-diff"><tbody><?php foreach ($C['rows'] as $r): ?><tr class="<?= $r['dir'] > 0 ? 'up' : 'down' ?>"><td><?= e($r['label']) ?></td><td class="muted"><?= e($r['from']) ?></td><td><?= icon('arrow-r', 13) ?></td><td><b><?= e($r['to']) ?></b></td><td><?= $r['dir'] > 0 ? '▲' : '▼' ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?>
+        <div class="tl-mchg"><?php foreach ($C['added'] as $c): ?><span class="tl-mod add">+ <?= e($allM[$c]['name'] ?? $c) ?></span><?php endforeach; ?><?php foreach ($C['removed'] as $c): ?><span class="tl-mod rem">− <?= e($allM[$c]['name'] ?? $c) ?></span><?php endforeach; ?></div>
+        <?php foreach ($PV['warnings'] as $w): ?><div class="note warn"><?= icon('alert', 15) ?> <?= e($w) ?></div><?php endforeach; ?>
+        <form method="post" action="/license/issuer/issue" class="tl-confirm">
+          <?= csrf_field() ?><input type="hidden" name="step" value="issue"><input type="hidden" name="base" value="<?= e((string) $B['ref']) ?>">
+          <?php foreach (['customer', 'users', 'terminals', 'named', 'expires', 'install', 'note', 'modules_limit'] as $k): ?><input type="hidden" name="<?= $k ?>" value="<?= e((string) ($PV['vals'][$k] ?? '')) ?>"><?php endforeach; ?>
+          <?php foreach ((array) ($PV['vals']['modules'] ?? []) as $c): ?><input type="hidden" name="modules[]" value="<?= e((string) $c) ?>"><?php endforeach; ?>
+          <a class="btn ghost" href="#issuer-form"><?= icon('edit', 15) ?> Διόρθωση</a>
+          <button class="btn <?= in_array($C['kind'], ['downgrade', 'change'], true) ? 'danger-o' : 'primary' ?>"><?= icon('key', 15) ?> <?= e($K[$C['kind']][0]) ?>: έκδοση νέου κλειδιού</button>
+        </form>
+      </div>
+    <?php endif; ?>
+
+    <form method="post" action="/license/issuer/issue" class="settings" autocomplete="off" id="issuer-form">
+      <?php if ($B): ?><div class="note info"><?= icon('edit', 15) ?><div>Αλλαγή της άδειας του <b><?= e((string) $B['customer']) ?></b> (έκδοση <?= e(date('d/m/Y', strtotime((string) $B['at']))) ?>). Πρώτα βλέπετε τι αλλάζει. <a href="/license#issuer">Νέα άδεια αντί γι' αυτό</a></div></div><input type="hidden" name="base" value="<?= e((string) $B['ref']) ?>"><?php endif; ?>
       <?= csrf_field() ?>
       <div class="fgrid">
         <label class="f wide"><span>Επωνυμία πελάτη</span><input class="input" name="customer" required maxlength="120" value="<?= $v('customer') ?>"></label>
@@ -81,11 +102,12 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
           <small class="exp-presets"><button type="button" class="chip" data-exp="">Χωρίς</button><button type="button" class="chip" data-exp="1m">1 μήνας</button><button type="button" class="chip" data-exp="1y">1 έτος</button><button type="button" class="chip" data-exp="2y">2 έτη</button></small></label>
         <label class="f wide"><span>Install ID πελάτη (κενό = οποιαδήποτε εγκατάσταση)</span><input class="input mono" name="install" placeholder="XXXX-XXXX-XXXX-XXXX" pattern="[0-9A-Fa-f]{4}(-?[0-9A-Fa-f]{4}){3}" value="<?= $v('install') ?>">
           <small><button type="button" class="chip" data-install="<?= e($installId) ?>">Αυτή η εγκατάσταση (<?= e($installId) ?>)</button></small></label>
-        <?= partial('security/_lic_modules', ['cur' => null]) ?>
+        <?= partial('security/_lic_modules', ['limit' => $old ? !empty($old['modules_limit']) : true, 'sel' => $old && !empty($old['modules_limit']) ? (array) ($old['modules'] ?? []) : null,
+            'active' => $B ? (is_array($B['modules'] ?? null) ? $B['modules'] : 'all') : false]) ?>
         <label class="f wide"><span>Σημείωση (μόνο για εσάς)</span><input class="input" name="note" maxlength="200" placeholder="π.χ. τιμολόγιο 123, ανανέωση" value="<?= $v('note') ?>"></label>
         <?php if (can('license.manage')): ?><label class="f toggle wide"><input type="checkbox" name="install_here" value="1"><span><b>Εγκατάσταση και σε αυτή την εφαρμογή</b><small>Μόνο αν το Install ID είναι κενό ή αυτής της εγκατάστασης.</small></span></label><?php endif; ?>
       </div>
-      <div class="save-row"><button class="btn primary"><?= icon('key', 16) ?> Έκδοση άδειας</button></div>
+      <div class="save-row"><button class="btn primary"><?= icon($B ? 'eye' : 'key', 16) ?> <?= $B ? 'Τι αλλάζει →' : 'Έκδοση άδειας' ?></button></div>
     </form>
 
     <h3 class="issuer-h" id="issuer-verify">Έλεγχος κλειδιού</h3>
@@ -108,11 +130,11 @@ $v = static fn(string $k, string $d = '') => e((string) ($old[$k] ?? $d));
       <?php foreach ($I['history'] as $i => $h): $exp = $h['expires'] ?? null; $expired = $exp && strtotime($exp . ' 23:59:59') < time(); ?>
         <tr data-ih="<?= e(mb_strtolower((string) $h['customer'] . ' ' . ($h['install'] ?? '') . ' ' . ($h['note'] ?? '') . ' ' . ($h['by'] ?? ''))) ?>">
           <td><?= e(date('d/m/Y H:i', strtotime((string) $h['at']))) ?><small class="muted block"><?= e((string) ($h['by'] ?? '')) ?><?= !empty($h['note']) ? ' · ' . e((string) $h['note']) : '' ?></small></td>
-          <td><b><?= e((string) $h['customer']) ?></b></td>
+          <td><b><?= e((string) $h['customer']) ?></b> <?= $kb($h['kind'] ?? null) ?><small class="muted block"><?= e(\App\Core\LicenseIssuer::modulesText($h['modules'] ?? null)) ?></small><?php if (!empty($h['changes']) && ($h['kind'] ?? '') !== 'new'): ?><small class="block tl-chg-s"><?= e(implode(' · ', (array) $h['changes'])) ?></small><?php endif; ?></td>
           <td class="num"><?= (int) $h['users'] ?> χρήστες · <?= (int) $h['terminals'] ?> τερματικά</td>
           <td><?= $exp ? e(date('d/m/Y', strtotime($exp))) . ' <span class="badge ' . ($expired ? 'bad">έληξε' : 'ok">ενεργή') . '</span>' : '<span class="badge ok">Χωρίς λήξη</span>' ?></td>
           <td class="mono"><?= e((string) ($h['install'] ?? '') ?: 'οποιαδήποτε') ?></td>
-          <td><?php if (!empty($h['key'])): ?><textarea class="sr-key" id="hk<?= $i ?>" readonly><?= e((string) $h['key']) ?></textarea><button type="button" class="btn ghost sm" data-copy="#hk<?= $i ?>">Αντιγραφή</button><?php else: ?><small class="muted">χωρίς αποθηκευμένο κλειδί</small><?php endif; ?></td>
+          <td><?php if (!empty($h['key'])): ?><textarea class="sr-key" id="hk<?= $i ?>" readonly><?= e((string) $h['key']) ?></textarea><button type="button" class="btn ghost sm" data-copy="#hk<?= $i ?>">Αντιγραφή</button><?php if (!empty($h['ref'])): ?> <a class="btn ghost sm" href="<?= !empty($h['for_tenant']) ? '/tenants/' . (int) $h['for_tenant'] . '/license' : '/license?base=' . e($h['ref']) . '#issuer-form' ?>" title="Αναβάθμιση, υποβάθμιση ή ανανέωση με βάση αυτή την έκδοση"><?= icon('edit', 13) ?> Αλλαγή</a><?php endif; ?><?php else: ?><small class="muted">χωρίς αποθηκευμένο κλειδί</small><?php endif; ?></td>
         </tr>
       <?php endforeach; ?>
       <?php if (!$I['history']): ?><tr><td colspan="6" class="muted">Δεν έχουν εκδοθεί άδειες.</td></tr><?php endif; ?>
