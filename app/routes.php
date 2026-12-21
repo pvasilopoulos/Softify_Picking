@@ -16,6 +16,7 @@ $r->post('/logout', [AuthController::class, 'logout']);
 $r->post('/switch-tenant', [AuthController::class, 'switchTenant']);
 $r->get('/', static fn() => redirect(can('dashboard.view') ? '/dashboard' : (can('orders.view') ? '/orders' : '/pick')));
 $r->get('/dashboard', [App\Controllers\DashboardController::class, 'index'], 'dashboard.view');
+$r->get('/live', [App\Controllers\LiveController::class, 'poll']);   // ζωντανή ενημέρωση (κάθε συνδεδεμένος χρήστης)
 
 $r->get('/orders', [OrdersController::class, 'index'], 'orders.view');
 $r->get('/orders/export', [OrdersController::class, 'export'], 'orders.view');
@@ -46,6 +47,10 @@ $r->post('/pick/{id}/finish', [PickingController::class, 'finish'], 'picking.run
 $r->post('/pick/{id}/delete', [PickingController::class, 'delete'], 'batches.delete');
 $r->post('/pick/{id}/restore', [PickingController::class, 'restore'], 'batches.restore');
 $r->post('/execute/{findoc}/unbatch', [ExecuteController::class, 'unbatch'], 'execute.run');
+$r->get('/unbatch', [App\Controllers\UnbatchController::class, 'index'], 'execute.run');
+$r->post('/unbatch/check', [App\Controllers\UnbatchController::class, 'check'], 'execute.run');
+$r->post('/unbatch', [App\Controllers\UnbatchController::class, 'run'], 'execute.run');
+$r->get('/unbatch/print', [App\Controllers\UnbatchController::class, 'printList'], 'execute.run');
 $r->post('/execute/{findoc}/check', [ExecuteController::class, 'check'], 'execute.run');
 $r->get('/reports/daily.pdf', [App\Controllers\ReportController::class, 'pdf'], 'settings.manage');
 $r->post('/reports/send', [App\Controllers\ReportController::class, 'send'], 'settings.manage');

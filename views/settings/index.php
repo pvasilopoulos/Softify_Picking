@@ -983,6 +983,9 @@ $navWarn = array_filter([
         <span class="unit-in"><input class="input" type="number" min="15" max="3600" step="5" name="sync_seconds" value="<?= (int) $app['sync_seconds'] ?>" data-sync-sec><em>δευτ.</em></span>
         <span class="presets" data-sync-presets><?php foreach ([30 => '30″', 60 => '1′', 120 => '2′', 300 => '5′', 900 => '15′'] as $sv => $sl): ?><button type="button" class="pchip <?= (int) $app['sync_seconds'] === $sv ? 'on' : '' ?>" data-v="<?= $sv ?>"><?= $sl ?></button><?php endforeach; ?></span>
         <small class="f-sub" data-sync-human></small></label>
+      <label class="f"><span>Ζωντανή ενημέρωση σελίδων</span>
+        <select class="select" name="live_seconds"><?php foreach (\App\Services\Live::STEPS as $lv => $ll): ?><option value="<?= $lv ?>" <?= (int) $app['live_seconds'] === $lv ? 'selected' : '' ?>><?= $lv ? 'Κάθε ' . e($ll) : 'Κλειστή' ?></option><?php endforeach; ?></select>
+        <small class="f-sub">Πόσο γρήγορα βλέπουν όλες οι συσκευές μια αλλαγή (π.χ. αποδέσμευση, εκτέλεση, νέο batch). Στον ίδιο browser η ενημέρωση είναι άμεση. Μικρότερο διάστημα = λίγο περισσότερο φορτίο στον server.</small></label>
       <label class="f"><span>Καθυστερημένη παραγγελία μετά από</span>
         <span class="unit-in"><input class="input" type="number" min="1" max="60" name="late_days" value="<?= (int) $app['late_days'] ?>"><em>ημέρες</em></span>
         <small class="f-sub">Σημαίνεται κόκκινη στις Παραγγελίες και μετρά στο KPI «Καθυστερημένες».</small></label>

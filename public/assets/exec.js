@@ -426,6 +426,33 @@
     if (e.target.closest('[data-next]')) { select(cur + 1); }
     if (e.target.closest('[data-prev]')) { select(cur - 1); }
   });
+  // Οριζόντια ουρά (στενή οθόνη): κύλιση με τη ροδέλα του ποντικιού και με σύρσιμο
+  var qHoriz = function () { return q.scrollWidth > q.clientWidth + 2 && getComputedStyle(q).overflowX !== 'visible' && q.scrollHeight <= q.clientHeight + 2; };
+  q.addEventListener('wheel', function (e) {
+    if (!qHoriz() || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { return; }
+    var max = q.scrollWidth - q.clientWidth;
+    if ((e.deltaY < 0 && q.scrollLeft <= 0) || (e.deltaY > 0 && q.scrollLeft >= max - 1)) { return; }   // στην άκρη: κύλιση της σελίδας
+    e.preventDefault();
+    q.style.scrollSnapType = 'none';
+    q.scrollLeft += e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY;
+    clearTimeout(q._snap); q._snap = setTimeout(function () { q.style.scrollSnapType = ''; }, 250);
+  }, { passive: false });
+  var drag = null, dragged = false;
+  q.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !qHoriz()) { return; }
+    drag = { x: e.clientX, left: q.scrollLeft, id: e.pointerId }; dragged = false;
+  });
+  q.addEventListener('pointermove', function (e) {
+    if (!drag) { return; }
+    var dx = e.clientX - drag.x;
+    if (!dragged && Math.abs(dx) < 6) { return; }
+    if (!dragged) { dragged = true; q.setPointerCapture(drag.id); q.classList.add('dragging'); q.style.scrollSnapType = 'none'; }
+    q.scrollLeft = drag.left - dx;
+  });
+  var endDrag = function () { if (!drag) { return; } drag = null; q.classList.remove('dragging'); q.style.scrollSnapType = ''; };
+  q.addEventListener('pointerup', endDrag); q.addEventListener('pointercancel', endDrag);
+  // Μετά από σύρσιμο, το κλικ δεν επιλέγει/αντιγράφει (capture: πριν το data-cp)
+  q.addEventListener('click', function (e) { if (dragged) { dragged = false; e.preventDefault(); e.stopPropagation(); } }, true);
   q.addEventListener('click', function (e) { var it = e.target.closest('[data-i]'); if (it) { select(+it.dataset.i); } });
   $('[data-qtabs]').addEventListener('click', function (e) {
     var b = e.target.closest('[data-f]'); if (!b) { return; }
@@ -475,6 +502,36 @@
     qo.addEventListener('change', function () { qsort = qo.value; try { localStorage.setItem('mys.exec.sort', qsort); } catch (x) {} renderQueue(); });
   })();
 
+  // ---- Ζωντανή ενημέρωση (live.js) -------------------------------------------------------
+  // Αποδέσμευση από άλλη οθόνη/χρήστη: η παραγγελία βγαίνει από την ουρά επιτόπου (χωρίς ανανέωση).
+  // Άλλες αλλαγές άλλου χρήστη σε παραγγελίες αυτού του batch: ανανέωση (ή μπάρα αν δουλεύετε), κρατώντας την ανοιχτή παραγγελία.
+  var curKey = 'mys.exec.cur.' + B.batchId;
+  document.addEventListener('live:change', function (e) {
+    e.preventDefault();
+    var d = e.detail, gone = [], other = false, curGone = false;
+    var byId = {}; orders.forEach(function (o) { byId[String(o.findoc)] = o; });
+    d.changes.forEach(function (c) {
+      var o = c.findoc != null ? byId[String(c.findoc)] : null;
+      if (c.type === 'unbatch' && o) {
+        if (o.status === 'batched' && !o.packed) { o.status = 'open'; gone.push(o.fincode + (c.by && !c.mine ? ' (' + c.by + ')' : '')); if (orders[cur] === o) { curGone = true; } }
+      } else if (!c.mine && (o || (c.topics || []).indexOf('batch:' + B.batchId) >= 0)) {
+        other = true;
+      }
+    });
+    if (gone.length) {
+      toast((gone.length === 1 ? 'Η παραγγελία ' + gone[0] + ' αποδεσμεύτηκε' : 'Αποδεσμεύτηκαν: ' + gone.join(', ')) + ' · βγήκε από την ουρά', 'info');
+      if (curGone && !busy) { var nx = firstOpen(cur); select(nx >= 0 ? nx : cur); } else { renderQueue(); if (curGone) { renderCard(); } }
+    }
+    if ((other || d.reset) && window.Live) {
+      try { sessionStorage.setItem(curKey, String((orders[cur] || {}).findoc || '')); } catch (x) {}
+      window.Live.reload(d.reset ? 'πολλές αλλαγές' : 'αλλαγές από άλλον χρήστη σε αυτό το batch', function () { var a = document.activeElement; return busy || !!document.querySelector('dialog[open], .sheet.open') || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value !== '' && !a.hasAttribute('data-parcels')); });
+    }
+  });
+
   cur = Math.max(0, firstOpen(0));
+  try {
+    var keep = sessionStorage.getItem(curKey); sessionStorage.removeItem(curKey);
+    if (keep) { orders.forEach(function (o, i) { if (String(o.findoc) === keep) { cur = i; } }); }
+  } catch (x) {}
   select(cur);
 })();

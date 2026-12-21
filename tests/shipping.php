@@ -149,7 +149,7 @@ check('Οθόνη αποθήκης: μυστικός σύνδεσμος ανά �
     && isset($snap['flow']['ready'], $snap['total']['picked'], $snap['ship']['problems']) && count($snap['hours']) === 24 && !str_contains(json_encode($snap, JSON_UNESCAPED_UNICODE), 'Πελάτης')
     && !array_filter($snap2['people'], static fn($p) => !str_starts_with($p['name'], 'Picker ')), json_encode($snap['flow']));
 $tvHtml = partial('tv/show', ['key' => '1.' . str_repeat('a', 32), 'title' => 'Αποθήκη', 'color' => '#4f46e5', 'd' => $snap]);
-check('Οθόνη αποθήκης: η σελίδα ανανεώνεται μόνη της και δεν ευρετηριάζεται', str_contains($tvHtml, 'noindex') && str_contains($tvHtml, '/data') && str_contains($tvHtml, 'setInterval(load, 30000)'));
+check('Οθόνη αποθήκης: η σελίδα ανανεώνεται μόνη της και δεν ευρετηριάζεται', str_contains($tvHtml, 'noindex') && str_contains($tvHtml, '/data') && str_contains($tvHtml, 'setInterval(load, LIVE || 30000)'));
 
 // ---------- Ετικέτες ----------
 $ex = LabelsController::expandBins("A01-A03\nb1a-b1c\n ΑΠΟΘΗΚΗ-2 \nA02\nZ9");

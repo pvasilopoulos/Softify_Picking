@@ -4323,3 +4323,32 @@ span.cod-cn,span.cod-ca,span.cod-cd{padding:1px 6px;border-radius:6px;font-weigh
 .chip-check span{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:99px;font-size:12.5px;color:var(--text-2);background:var(--surface)}
 .chip-check input:checked+span{border-color:var(--brand-2);color:var(--brand-2);background:color-mix(in srgb,var(--brand-2) 8%,var(--surface))}
 .chip-check input:focus-visible+span{outline:2px solid var(--brand-2);outline-offset:1px}
+
+/* Αποδέσμευση παραγγελιών */
+.ub{display:flex;flex-direction:column;gap:16px}
+.ub-form{display:flex;flex-direction:column;gap:14px;padding:16px 18px}
+.ub-l{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13.5px}
+.ub-l .input{font-weight:400}.ub-l textarea{resize:vertical;min-height:88px}
+.ub-l small{font-weight:400}
+.ub-go{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;border-top:1px solid var(--line-2)}
+.ub-go .muted{display:inline-flex;align-items:center;gap:6px}
+.ub-empty{padding:14px 18px;margin:0}
+.ub-tbl tr.ub-no td{color:var(--text-2)}
+.ub-tbl .badge{white-space:nowrap}
+
+/* Ζωντανή ενημέρωση */
+.brand{position:relative}
+.live-dot{position:absolute;right:10px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent);animation:live-pulse 2.4s infinite}
+.live-dot.off{background:var(--bad);animation:none}
+@keyframes live-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 55%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.live-bar{position:fixed;left:50%;bottom:20px;transform:translate(-50%,30px);opacity:0;pointer-events:none;z-index:90;display:flex;align-items:center;gap:10px;max-width:min(640px,calc(100vw - 24px));
+  padding:8px 8px 8px 16px;border-radius:12px;background:var(--text);color:var(--surface);box-shadow:0 10px 30px rgba(0,0,0,.25);font-size:13.5px;transition:.25s}
+.live-bar.on{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.live-bar-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.live-bar-x{background:none;border:0;color:inherit;opacity:.6;font-size:18px;line-height:1;padding:4px 6px;cursor:pointer}
+.live-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:90;padding:8px 14px;border-radius:10px;background:var(--text);color:var(--surface);font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.2);transition:opacity .4s;max-width:calc(100vw - 24px)}
+.live-toast.out{opacity:0}
+.pill.bump,.tbar .num.bump{animation:live-bump .5s}
+@keyframes live-bump{40%{transform:scale(1.25)}}
+html.term .live-bar{bottom:calc(76px + env(safe-area-inset-bottom))}
+#queue.dragging{cursor:grabbing;user-select:none}#queue.dragging .qitem{pointer-events:none}

@@ -64,7 +64,7 @@ final class Batches
     /** Αποδέσμευση όσων δεν εκτελέστηκαν και κλείσιμο batch. */
     public function release(int $batchId): int
     {
-        return App::db()->tx(function (Db $db) use ($batchId) {
+        $n = App::db()->tx(function (Db $db) use ($batchId) {
             $db->run("UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE tenant_id = {T} AND findoc IN (SELECT findoc FROM orders WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched' AND packed_at IS NULL)", [$batchId]);
             $n = $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE tenant_id = {T} AND batch_id = ? AND status = 'batched' AND packed_at IS NULL", [$batchId])->rowCount();
             // Όσες συσκευάστηκαν (voucher) μένουν στο batch μέχρι τον μετασχηματισμό
@@ -73,12 +73,15 @@ final class Batches
             }
             return $n;
         });
+        event('batch.release', (string) $batchId, ['orders' => $n]);
+        return $n;
     }
 
     /** Μία παραγγελία βγαίνει από το batch και επιστρέφει στις εκκρεμείς (π.χ. όλα σε έλλειψη). */
-    public function unbatch(int $findoc): void
+    /** @param array $meta επιπλέον στοιχεία για το Audit Log (π.χ. αιτία, μαζική αποδέσμευση) */
+    public function unbatch(int $findoc, array $meta = []): void
     {
-        App::db()->tx(function (Db $db) use ($findoc) {
+        $batchId = App::db()->tx(function (Db $db) use ($findoc) {
             $batch = (int) $db->value("SELECT batch_id FROM orders WHERE tenant_id = {T} AND findoc = ? AND status = 'batched'", [$findoc]);
             if (!$batch) {
                 throw new \RuntimeException('Η παραγγελία δεν είναι σε batch.');
@@ -89,8 +92,9 @@ final class Batches
             $db->run("UPDATE orders SET status = 'open', batch_id = NULL, tote = NULL, picked_at = NULL WHERE tenant_id = {T} AND findoc = ?", [$findoc]);
             $db->run('UPDATE order_lines SET qty_picked = 0, qty_short = 0, qty_checked = 0 WHERE tenant_id = {T} AND findoc = ?', [$findoc]);
             $this->closeIfDone($db, $batch);
+            return $batch;
         });
-        event('unbatch', (string) $findoc);
+        event('unbatch', (string) $findoc, ['batch_id' => $batchId] + $meta);
     }
 
     /**

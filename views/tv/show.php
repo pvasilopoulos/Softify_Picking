@@ -57,6 +57,8 @@ body{display:grid;grid-template-rows:auto auto 1fr;gap:1.4vh;padding:2vh 2vw}
 <script>
 (function () {
   var KEY = <?= json_encode($key) ?>, D = <?= json_encode($d, JSON_UNESCAPED_UNICODE) ?>, fails = 0;
+  // Ζωντανή ενημέρωση: γρήγορος έλεγχος έκδοσης κάθε λίγα δευτερόλεπτα, πλήρη στοιχεία όταν κάτι άλλαξε ή κάθε 30″ (τεμάχια picking)
+  var LIVE = <?= (int) \App\Services\Live::seconds() ?> * 1000, V = <?= (int) \App\Services\Live::version() ?>, lastFull = Date.now();
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function n(v) { return v == null ? '—' : Number(v).toLocaleString('el-GR'); }
   function $(id) { return document.getElementById(id); }
@@ -85,12 +87,13 @@ body{display:grid;grid-template-rows:auto auto 1fr;gap:1.4vh;padding:2vh 2vw}
   }
   function tick() { var t = new Date(); $('clock').textContent = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); }
   function load() {
-    fetch('/tv/' + KEY + '/data', { cache: 'no-store', headers: { 'Accept': 'application/json' } }).then(function (r) { if (!r.ok) { throw r; } return r.json(); })
-      .then(function (d) { fails = 0; render(d); $('live').className = 'live'; $('live').lastChild.textContent = 'ζωντανά'; })
+    var full = Date.now() - lastFull >= 30000;
+    fetch('/tv/' + KEY + '/data' + (full ? '' : '?v=' + V), { cache: 'no-store', headers: { 'Accept': 'application/json' } }).then(function (r) { if (!r.ok) { throw r; } return r.json(); })
+      .then(function (d) { fails = 0; if (d.v) { V = d.v; } if (!d.same) { lastFull = Date.now(); render(d); } $('live').className = 'live'; $('live').lastChild.textContent = 'ζωντανά'; })
       .catch(function () { fails++; $('live').className = 'live off'; $('live').lastChild.textContent = 'χωρίς σύνδεση — δείχνει τα τελευταία στοιχεία'; });
   }
   render(D); tick();
-  setInterval(tick, 5000); setInterval(load, 30000);
+  setInterval(tick, 5000); setInterval(load, LIVE || 30000);
   // Μία φορά τη νύχτα πλήρης επαναφόρτωση (νέα έκδοση εφαρμογής, καθαρή μνήμη)
   setTimeout(function () { location.reload(); }, (24 * 60 - new Date().getHours() * 60 - new Date().getMinutes() + 180) * 60000);
 })();

@@ -583,6 +583,14 @@ window.KB = (function () {
   function apply(r) { if (r && r.state && !queue.length) { keep(r.state); st = clone(base); } render(); }
   // Ζωντανή ενημέρωση: κινήσεις άλλων picker, κλείδωμα, παραγγελίες που έκλεισαν στο SoftOne (κάθε 8″ με πολλούς picker, αλλιώς 20″)
   var lastPoll = 0;
+  // Ζωντανή ενημέρωση (live.js): αλλαγή σε αυτό το picking (π.χ. αποδέσμευση παραγγελίας) → νέα κατάσταση αμέσως, χωρίς ανανέωση σελίδας
+  document.addEventListener('live:change', function (e) {
+    e.preventDefault();
+    var d = e.detail, mine = d.changes.filter(function (c) { return (c.topics || []).indexOf('batch:' + P.id) >= 0; });
+    if (d.reset || mine.length) { lastPoll = 0; }
+    var un = mine.filter(function (c) { return c.type === 'unbatch'; }).map(function (c) { return c.fincode || c.ref; });
+    if (un.length) { toast(true, un.length === 1 ? 'Αποδεσμεύτηκε η ' + un[0] : 'Αποδεσμεύτηκαν ' + un.length + ' παραγγελίες', 'Βγήκαν από τη διαδρομή· όσα μαζέψατε γι\' αυτές επιστρέφουν στο ράφι'); }
+  });
   setInterval(function () {
     // Χωρίς σύνδεση με τον server: έλεγχος κάθε 4″ ώστε η ένδειξη να γυρίσει σε Live μόλις επανέλθει
     if (busy || sheet || document.hidden || queue.length || navigator.onLine === false || Date.now() - lastPoll < (netDown ? 4000 : st.multi ? 8000 : 15000)) { return; }

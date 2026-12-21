@@ -168,7 +168,9 @@ final class Sessions
             self::end($id, 'terminal_blocked');
             return 'terminal_blocked';
         }
-        if (time() - (int) ($_SESSION['sess_touch'] ?? 0) >= self::TOUCH_SEC) {
+        // Η ζωντανή ενημέρωση (/live) δεν είναι δραστηριότητα του χρήστη: δεν ανανεώνει το «τελευταία δραστηριότητα»
+        $passive = strtok((string) ($_SERVER['REQUEST_URI'] ?? ''), '?') === '/live';
+        if (!$passive && time() - (int) ($_SESSION['sess_touch'] ?? 0) >= self::TOUCH_SEC) {
             $_SESSION['sess_touch'] = time();
             App::db()->run('UPDATE user_sessions SET last_seen = ?, ip = ? WHERE tenant_id = {T} AND id = ?', [now(), Audit::ip(), $id]);
             if ($t) {

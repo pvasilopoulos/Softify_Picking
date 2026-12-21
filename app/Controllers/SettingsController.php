@@ -53,6 +53,7 @@ final class SettingsController
                 'batch_max' => (int) App::config('app.batch_max', 30), 'totes' => \App\Services\Totes::config(), 'quick_select' => (int) App::config('app.quick_select', 0), 'require_check' => (bool) App::config('app.require_check', false),
                 'pick_multi' => (bool) App::config('app.pick_multi', false), 'stock_hold' => (bool) App::config('app.stock_hold', true),
                 'sync_seconds' => (int) App::config('app.sync_seconds', 60),
+                'live_seconds' => \App\Services\Live::seconds(),
                 'late_days' => \App\Controllers\OrdersController::lateDays(),
                 'close_max' => \App\Services\OrderSync::closeMax(), 'purge_days' => \App\Services\OrderSync::purgeDays(),
                 'closed_ages' => self::closedAges(),
@@ -376,6 +377,9 @@ final class SettingsController
         Settings::set('app.ws_detect', (bool) input('ws_detect'));
         Settings::set('app.ws_autocreate', (bool) input('ws_autocreate'));
         Settings::set('app.sync_seconds', max(15, min(3600, (int) input('sync_seconds', 60))));
+        if (input('live_seconds') !== null) {
+            Settings::set('app.live_seconds', array_key_exists((int) input('live_seconds'), \App\Services\Live::STEPS) ? (int) input('live_seconds') : 5);
+        }
         if (input('ship_form') !== null && input('trk_minutes') !== null) {
             Settings::set('tracking', ['enabled' => (bool) input('trk_enabled'), 'minutes' => max(30, min(1440, (int) input('trk_minutes', 120))),
                 'stuck_days' => max(1, min(30, (int) input('trk_stuck', 3))), 'days' => max(7, min(90, (int) input('trk_days', 30)))]);

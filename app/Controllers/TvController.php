@@ -65,7 +65,12 @@ final class TvController
     {
         $this->auth($key);
         header('Cache-Control: no-store');
-        json_out(self::snapshot());
+        // Γρήγορος έλεγχος: αν δεν άλλαξε τίποτα από την έκδοση v, μόνο η έκδοση (η οθόνη ρωτά συχνά)
+        $v = \App\Services\Live::version();
+        if (input('v') !== null && (int) input('v') === $v) {
+            json_out(['same' => true, 'v' => $v]);
+        }
+        json_out(['v' => $v] + self::snapshot());
     }
 
     /** Όλα τα νούμερα της οθόνης. */

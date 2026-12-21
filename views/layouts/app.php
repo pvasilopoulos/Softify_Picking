@@ -4,32 +4,16 @@ use App\Core\Auth;
 
 $u = user();
 $db = App::db();
-$nOpen = (int) $db->value("SELECT COUNT(*) FROM orders WHERE tenant_id = {T} AND status = 'open'");
-$nBatches = (int) $db->value("SELECT COUNT(*) FROM batches WHERE tenant_id = {T} AND status = 'open'");
-$nCounts = 0;
-try {
-    $nCounts = can('counts.run') ? (int) $db->value("SELECT COUNT(*) FROM count_tasks WHERE tenant_id = {T} AND status = 'open'") : 0;
-} catch (\Throwable) {
-}
-$nRecv = 0;
-try {
-    $nRecv = can('receive.run') ? \App\Controllers\ReceiveController::openCount() : 0;
-} catch (\Throwable) {
-}
-$nIssues = can('stock.issues') ? (int) $db->value("SELECT COUNT(DISTINCT mtrl) FROM stock_issues WHERE tenant_id = {T} AND status = 'open'") + \App\Services\Shortage::attention() : 0;
-$nShip = 0;
-try {
-    $nShip = can('shipments.view') ? \App\Services\Tracking::problemCount() : 0;
-} catch (\Throwable) {
-}
-$nav = $nav ?? '';
-$problems = (int) $db->value("SELECT COUNT(*) FROM outbox WHERE tenant_id = {T} AND status IN ('failed','uncertain')");
+// Μετρητές του μενού (ίδιοι με τη ζωντανή ενημέρωση /live)
+$cnt = \App\Services\Live::counts();
+$nOpen = $cnt['orders']; $nBatches = $cnt['execute']; $nIssues = $cnt['issues']; $nCounts = $cnt['counts']; $nRecv = $cnt['receive']; $nShip = $cnt['shipments']; $problems = $cnt['soft1'];
 $items = [
     ['', [['dashboard', '/dashboard', 'home', 'Dashboard', can('dashboard.view'), null]]],
     ['Ροή εργασίας', [
         ['orders', '/orders', 'orders', 'Παραγγελίες', can('orders.view'), $nOpen],
         ['picking', '/pick', 'scan', 'Picking', can('picking.run'), null],
         ['execute', '/execute', 'play', 'Εκτέλεση', can('execute.run'), $nBatches],
+        ['unbatch', '/unbatch', 'undo', 'Αποδέσμευση παραγγελιών', can('execute.run'), null],
         ['issues', '/issues', 'alert', 'Ελλείψεις', can('stock.issues'), $nIssues ?: null],
         ['stock', '/stock', 'box', 'Απόθεμα', can('orders.view'), null],
         ['stores', '/stock/stores', 'database', 'Απόθεμα ανά χώρο', can('orders.view'), null],
@@ -68,6 +52,7 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title><?= e($title ?? '') ?> · <?= e(\App\Core\Brand::title()) ?></title>
 <meta name="csrf" content="<?= e(csrf_token()) ?>">
+<meta name="live" content="<?= e(json_encode(\App\Services\Live::meta((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH)))) ?>">
 <?php if (!empty($_SESSION['autoprint'])): ?><meta name="autoprint" content="<?= e((string) $_SESSION['autoprint']) ?>"><?php unset($_SESSION['autoprint']); endif; ?>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -82,7 +67,7 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
 <div class="mobile-bar"><button class="icon-btn" data-side-toggle aria-label="Μενού"><?= icon('menu') ?></button><b><?= e($title ?? '') ?></b></div>
 <div class="shell">
   <aside class="side" id="side">
-    <div class="brand"><?= \App\Core\Brand::markHtml() ?><span><?= e(\App\Core\Brand::name()) ?><small><?= e(\App\Core\Brand::subtitle() ?: (App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα')) ?></small></span></div>
+    <div class="brand"><?= \App\Core\Brand::markHtml() ?><span><?= e(\App\Core\Brand::name()) ?><small><?= e(\App\Core\Brand::subtitle() ?: (App::soft1()->mode() === 'live' ? 'SoftOne · live' : 'SoftOne · δοκιμαστικά δεδομένα')) ?></small></span><i class="live-dot" data-live-dot hidden title="Ζωντανή ενημέρωση"></i></div>
     <nav class="nav">
       <?php $navClosed = (array) Auth::pref('nav.closed', []); foreach ($items as [$label, $links]):
           $vis = array_values(array_filter($links, static fn($x) => $x[4]));
@@ -95,7 +80,7 @@ $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['n
           <?php if ($label !== ''): ?><button type="button" class="nav-l" data-nav-toggle aria-expanded="<?= $closed ? 'false' : 'true' ?>"><span><?= e($label) ?></span><?php if ($sum): ?><span class="nav-sum"><?= $sum ?></span><?php endif; ?><?= icon('chevron', 14) ?></button><?php endif; ?>
           <div class="nav-gi"><div>
           <?php foreach ($vis as [$key, $href, $ic, $text, $allowed, $cnt]): ?>
-            <a href="<?= $href ?>" class="<?= $nav === $key ? 'on' : '' ?>"<?= $closed ? ' tabindex="-1"' : '' ?>><?= icon($ic) ?><span><?= e($text) ?></span><?php if ($cnt): ?><span class="pill num"><?= $cnt ?></span><?php endif; ?></a>
+            <a href="<?= $href ?>" data-nav="<?= e($key) ?>" class="<?= $nav === $key ? 'on' : '' ?>"<?= $closed ? ' tabindex="-1"' : '' ?>><?= icon($ic) ?><span><?= e($text) ?></span><?php if ($cnt): ?><span class="pill num"><?= $cnt ?></span><?php endif; ?></a>
           <?php endforeach; ?>
           </div></div>
         </div>
@@ -169,7 +154,7 @@ $tbItems = array_values(array_filter([
 ?>
 <nav class="tbar" aria-label="Γρήγορη πλοήγηση">
   <?php foreach (array_slice($tbItems, 0, 3) as [$k, $h, $ic, $t, , $c]): ?>
-    <a href="<?= $h ?>" class="<?= $nav === $k ? 'on' : '' ?>"><span class="tb-ic"><?= icon($ic, 21) ?><?php if ($c): ?><i class="num"><?= $c > 99 ? '99+' : $c ?></i><?php endif; ?></span><span><?= e($t) ?></span></a>
+    <a href="<?= $h ?>" data-nav="<?= e($k) ?>" class="<?= $nav === $k ? 'on' : '' ?>"><span class="tb-ic"><?= icon($ic, 21) ?><?php if ($c): ?><i class="num"><?= $c > 99 ? '99+' : $c ?></i><?php endif; ?></span><span><?= e($t) ?></span></a>
   <?php endforeach; ?>
   <button type="button" data-side-toggle><span class="tb-ic"><?= icon('menu', 21) ?></span><span>Άλλα</span></button>
 </nav>
@@ -177,6 +162,7 @@ $tbItems = array_values(array_filter([
 <script>window.KEYS = <?= json_encode(\App\Services\Shortcuts::client(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script>window.PRINT = <?= json_encode(\App\Services\Workstations::client(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>;</script>
 <script src="<?= asset('app.js') ?>"></script>
+<script src="<?= asset('live.js') ?>"></script>
 <?php if (ai_on() && !preg_match('#^/pick/\d+#', (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH))): ?>
 <?= partial('partials/ai_drawer', ['assistant' => ai_on('assistant')]) ?>
 <script src="<?= asset('ai.js') ?>"></script>
