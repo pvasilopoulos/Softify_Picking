@@ -72,7 +72,7 @@ $st = static function (string $part) use ($status): string {
       <?= $tog('m365_sso_disable', $m['sso_disable'], 'Απενεργοποίηση μαζί με το Entra', 'Κάθε ώρα: όποιος κλειδώθηκε ή διαγράφηκε στο Microsoft 365 απενεργοποιείται και αποσυνδέεται.') ?>
       <?= $tog('m365_sso_only', $m['sso_only'], 'Μόνο με Microsoft', 'Όσοι έχουν συνδεθεί με λογαριασμό Microsoft δεν μπαίνουν με κωδικό (το PIN μένει για τα PDA).') ?>
     </div>
-    <div class="f-hint">Υπάρχοντες χρήστες συνδέονται αυτόματα την πρώτη φορά αν το όνομα χρήστη ή το email τους είναι ίδιο με τον λογαριασμό Microsoft (π.χ. <code>maria@εταιρεία.gr</code>).</div>
+    <div class="f-hint">Υπάρχοντες χρήστες συνδέονται αυτόματα την πρώτη φορά αν το όνομα χρήστη τους είναι ίδιο με τον λογαριασμό Microsoft. Αλλιώς γράψτε τον λογαριασμό (π.χ. <code>maria@εταιρεία.gr</code>) στο «Λογαριασμός Microsoft» του χρήστη (Χρήστες → επεξεργασία).</div>
     <div class="m365-groups">
       <div class="m365-gh"><b>Ομάδες Entra → ρόλοι</b><small>Object ID της ομάδας (Entra → Groups). Ισχύει η πρώτη που ταιριάζει· ο ρόλος ενημερώνεται σε κάθε σύνδεση.</small></div>
       <?php foreach ($groups as $gid => $role): ?>

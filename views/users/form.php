@@ -44,6 +44,9 @@ if (!$u) {
         <label class="f"><span>Ονοματεπώνυμο</span><input class="input" name="name" value="<?= e($u['name'] ?? '') ?>" required data-uf-name <?= $u ? '' : 'autofocus' ?>></label>
         <label class="f"><span>Όνομα χρήστη</span><input class="input mono" name="username" value="<?= e($u['username'] ?? '') ?>" required autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9._\-]{3,40}" data-uf-user>
           <small class="uf-hint" data-uf-user-hint>3–40 λατινικοί χαρακτήρες, αριθμοί ή . _ -</small></label>
+        <label class="f"><span>Λογαριασμός Microsoft <em class="muted">email / UPN</em></span>
+          <input class="input mono" type="email" name="email" value="<?= e($u['email'] ?? '') ?>" placeholder="onoma@εταιρεία.gr" autocapitalize="none" spellcheck="false">
+          <small class="uf-hint"><?php if (!empty($u['ms_oid'])): ?>Συνδεδεμένος με <?= e((string) $u['ms_upn']) ?> · <label style="display:inline-flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" name="ms_unlink" value="1"> αποσύνδεση</label><?php else: ?>Για «Σύνδεση με Microsoft»: συνδέεται αυτόματα στην πρώτη είσοδο.<?php endif; ?></small></label>
       </div>
     </section>
 

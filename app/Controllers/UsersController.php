@@ -107,6 +107,12 @@ final class UsersController
         if ($db->value('SELECT 1 FROM users WHERE tenant_id = {T} AND username = ? AND id <> ?', [$username, $id])) {
             $err[] = 'Το όνομα χρήστη υπάρχει ήδη.';
         }
+        $email = mb_strtolower(trim((string) input('email', '')));
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $err[] = 'Ο λογαριασμός Microsoft πρέπει να είναι διεύθυνση email (UPN).';
+        } elseif ($email !== '' && $db->value('SELECT 1 FROM users WHERE tenant_id = {T} AND (LOWER(email) = ? OR LOWER(ms_upn) = ?) AND id <> ?', [$email, $email, $id])) {
+            $err[] = 'Ο λογαριασμός Microsoft ' . $email . ' ανήκει ήδη σε άλλον χρήστη.';
+        }
         if ($pw !== '' && ($p = Auth::passwordProblem($pw, $username))) {
             $err[] = $p;
         }
@@ -146,7 +152,12 @@ final class UsersController
         }
         $data = ['username' => $username, 'name' => $name, 'role' => $role, 'active' => $active,
             'workstation_id' => (int) input('workstation_id', 0) ?: null, 'perms' => $over ? json_encode($over) : null,
-            'must_change' => input('must_change') ? 1 : 0];
+            'must_change' => input('must_change') ? 1 : 0, 'email' => $email !== '' ? $email : null];
+        // Άλλος λογαριασμός ή αποσύνδεση: η σύνδεση με το Entra γίνεται ξανά στην επόμενη «Σύνδεση με Microsoft»
+        if (input('ms_unlink') || (!empty($old['ms_oid']) && $email !== mb_strtolower((string) ($old['ms_upn'] ?? '')) && $email !== mb_strtolower((string) ($old['email'] ?? '')))) {
+            $data['ms_oid'] = null;
+            $data['ms_upn'] = null;
+        }
         if ($pw !== '') {
             $data['password_hash'] = password_hash($pw, PASSWORD_DEFAULT);
             $data['password_changed_at'] = now();
@@ -165,7 +176,7 @@ final class UsersController
         }
         // Αλλαγές (χωρίς κωδικούς) για το audit
         $diff = [];
-        foreach (['username', 'name', 'role', 'active', 'workstation_id', 'perms', 'must_change'] as $k) {
+        foreach (['username', 'name', 'email', 'role', 'active', 'workstation_id', 'perms', 'must_change'] as $k) {
             if ((string) ($old[$k] ?? '') !== (string) ($data[$k] ?? '')) {
                 $diff[$k] = ['from' => $old[$k] ?? null, 'to' => $data[$k] ?? null];
             }
@@ -176,7 +187,10 @@ final class UsersController
         if ($pin !== '') {
             $diff['pin'] = ['changed' => true];
         }
-        $sensitive = isset($diff['role']) || isset($diff['perms']) || isset($diff['active']) || $pw !== '' || $pin !== '';
+        if (array_key_exists('ms_oid', $data) && !empty($old['ms_oid'])) {
+            $diff['ms_upn'] = ['from' => $old['ms_upn'], 'to' => null];
+        }
+        $sensitive = isset($diff['role']) || isset($diff['perms']) || isset($diff['active']) || isset($diff['email']) || isset($diff['ms_upn']) || $pw !== '' || $pin !== '';
         Audit::log($old ? 'user.update' : 'user.create', (string) $id, $diff, ($old ? 'Αλλαγή χρήστη ' : 'Νέος χρήστης ') . $username . ($diff ? ': ' . implode(', ', array_keys($diff)) : ''), $sensitive ? 'security' : 'info', 'users');
         // Απενεργοποίηση ή αλλαγή κωδικού από διαχειριστή: κλείνουν οι συνεδρίες του
         if ($old && (!$active || $pw !== '' || $pin !== '' || input('logout_all'))) {

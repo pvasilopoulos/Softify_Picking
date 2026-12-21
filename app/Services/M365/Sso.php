@@ -140,10 +140,10 @@ final class Sso
         $role = $c['sso_groups'] || $c['sso_default'] !== '' ? self::roleFor($groups) : null;
         if (!$u) {
             if (!$c['sso_create']) {
-                throw new GraphException('Δεν υπάρχει χρήστης για τον λογαριασμό ' . $cl['upn'] . '. Ζητήστε από τον διαχειριστή να σας προσθέσει.');
+                throw new GraphException('Δεν υπάρχει χρήστης για τον λογαριασμό ' . $cl['upn'] . '. Ο διαχειριστής μπορεί να τον γράψει στο «Λογαριασμός Microsoft» του χρήστη σας (Χρήστες → επεξεργασία).');
             }
             if ($role === null) {
-                throw new GraphException('Ο λογαριασμός ' . $cl['upn'] . ' δεν ανήκει σε ομάδα με πρόσβαση στην εφαρμογή.');
+                throw new GraphException(self::noRole($cl, $groups));
             }
             $id = $db->insert('users', ['username' => self::username($cl['upn']), 'name' => mb_substr($cl['name'], 0, 120), 'role' => $role, 'active' => 1, 'created_at' => now(),
                 'ms_oid' => $cl['oid'], 'ms_upn' => $cl['upn'], 'email' => $cl['email'] ?: null]);
@@ -168,6 +168,24 @@ final class Sso
         return $db->one('SELECT * FROM users WHERE tenant_id = {T} AND id = ?', [$u['id']]);
     }
 
+    /**
+     * Γιατί δεν δόθηκε ρόλος: ομάδες που δεν διαβάστηκαν, καμία αντιστοίχιση στις Ρυθμίσεις ή ομάδα χωρίς πρόσβαση.
+     * Οι ομάδες του λογαριασμού γράφονται στο audit log, ώστε ο διαχειριστής να βρει το Object ID που χρειάζεται.
+     */
+    private static function noRole(array $cl, ?array $groups): string
+    {
+        $c = Graph::config();
+        Audit::log('m365.denied', null, ['upn' => $cl['upn'], 'groups' => $groups === null ? null : array_slice($groups, 0, 50)],
+            'Σύνδεση με Microsoft χωρίς ρόλο: ' . $cl['upn'] . ($groups === null ? ' (οι ομάδες δεν διαβάστηκαν)' : ' · ομάδες: ' . count($groups)), 'security', 'security');
+        $link = ' Αν έχετε ήδη χρήστη στην εφαρμογή, ο διαχειριστής μπορεί να γράψει το ' . $cl['upn'] . ' στο «Λογαριασμός Microsoft» του χρήστη σας.';
+        if ($groups === null) {
+            return 'Δεν ήταν δυνατό να διαβαστούν οι ομάδες του λογαριασμού ' . $cl['upn'] . ' στο Entra: χρειάζεται το δικαίωμα GroupMember.Read.All (Application) με «Grant admin consent».' . $link;
+        }
+        if (!$c['sso_groups'] && $c['sso_default'] === '') {
+            return 'Δεν έχουν οριστεί ομάδες Entra με πρόσβαση (Ρυθμίσεις → Microsoft 365 → Ομάδες Entra → ρόλοι).' . $link;
+        }
+        return 'Ο λογαριασμός ' . $cl['upn'] . ' δεν ανήκει σε ομάδα με πρόσβαση στην εφαρμογή (' . count($groups) . ' ομάδες στο Entra, καμία από τις δηλωμένες· οι ομάδες του φαίνονται στο Audit log).' . $link;
+    }
     /** Μοναδικό όνομα χρήστη από το UPN (π.χ. maria@… → maria, maria2…). */
     private static function username(string $upn): string
     {

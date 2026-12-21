@@ -169,6 +169,22 @@ check('M365 SSO: νέος χρήστης μόνο με «Νέοι χρήστες
 $md->run("UPDATE users SET active = 0 WHERE tenant_id = {T} AND ms_oid = 'oid-eleni2'");
 check('M365 SSO: απενεργοποιημένος χρήστης της εφαρμογής δεν μπαίνει', $deny(static fn() => Sso::resolve(['oid' => 'oid-eleni2', 'upn' => 'eleni@fabrikam.gr', 'email' => '', 'name' => 'x'], [$GP], true)) !== '');
 
+// Γιατί δεν δόθηκε πρόσβαση: σαφές μήνυμα ανά αιτία· ομάδες στο audit log
+$pv = ['oid' => 'oid-pv', 'upn' => 'p.test@contoso.gr', 'email' => 'p.test@contoso.gr', 'name' => 'Π. Τ.'];
+$m1 = $deny(static fn() => Sso::resolve($pv, null, true));
+$m2 = $deny(static fn() => Sso::resolve($pv, ['12121212-0000-0000-0000-000000000000'], true));
+$savedGroups = Graph::config()['sso_groups'];
+Graph::update(['sso_groups' => []]);
+$m3 = $deny(static fn() => Sso::resolve($pv, [], true));
+Graph::update(['sso_groups' => $savedGroups]);
+$dLog = json_decode((string) $md->value("SELECT data FROM events WHERE tenant_id = {T} AND type = 'm365.denied' ORDER BY id DESC LIMIT 1 OFFSET 1"), true);
+check('M365 SSO: το μήνυμα εξηγεί την αιτία (ομάδες που δεν διαβάστηκαν, καμία αντιστοίχιση, άλλη ομάδα) και οι ομάδες γράφονται στο audit',
+    str_contains($m1, 'GroupMember.Read.All') && str_contains($m2, 'Audit log') && str_contains($m3, 'Δεν έχουν οριστεί') && str_contains($m2, '«Λογαριασμός Microsoft»')
+    && ($dLog['groups'] ?? null) === ['12121212-0000-0000-0000-000000000000'], json_encode([$m1, $m2, $m3, $dLog]));
+// Υπάρχων χρήστης με άλλο όνομα: σύνδεση μέσω του πεδίου «Λογαριασμός Microsoft» (email)
+$adm2 = $md->insert('users', ['username' => 'proistamenos', 'name' => 'Π', 'role' => 'admin', 'active' => 1, 'created_at' => now(), 'email' => 'p.test@contoso.gr']);
+$up = Sso::resolve($pv, ['12121212-0000-0000-0000-000000000000', $GA], true);
+check('M365 SSO: υπάρχων χρήστης συνδέεται μέσω του πεδίου «Λογαριασμός Microsoft»', (int) $up['id'] === $adm2 && $up['ms_oid'] === 'oid-pv');
 // «Μόνο με Microsoft»: ο κωδικός δεν αρκεί για συνδεδεμένους χρήστες
 Graph::update(['sso_only' => true]);
 $r = Auth::attempt('maria', 'pw-maria-1', 'password');
@@ -180,6 +196,7 @@ Graph::update(['sso_disable' => true]);
 Settings::setMeta('m365_users_at', '');
 $graph['GET /users/oid-nikos'] = [200, ['accountEnabled' => false]];
 $graph['GET /users/oid-eleni'] = [404, ['error' => ['code' => 'Request_ResourceNotFound', 'message' => 'gone']]];
+$graph['GET /users/oid-pv'] = [200, ['accountEnabled' => true]];
 $graph['GET /users/oid-maria'] = [503, ['error' => ['code' => 'serviceNotAvailable', 'message' => 'x']]];
 $sid = $md->insert('user_sessions', ['user_id' => (int) $u2['id'], 'started_at' => now(), 'last_seen' => now(), 'mode' => 'microsoft', 'sid' => bin2hex(random_bytes(16))]);
 $tk = Sso::tick();
