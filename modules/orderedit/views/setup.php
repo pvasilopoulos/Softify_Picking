@@ -27,9 +27,9 @@ foreach ($fields as $k => $f) {
 }
 ?>
 <div class="topbar">
+  <?= back_btn('/m/orderedit') ?>
   <div><h1>Αλλαγές παραγγελιών · Ρυθμίσεις</h1><div class="sub">Ποια πεδία αλλάζουν, ποιος τα αλλάζει, πότε, και πώς περνούν στο SoftOne</div></div>
   <div class="grow"></div>
-  <a class="btn" href="/m/orderedit"><?= icon('arrow-r', 15) ?> Αλλαγές παραγγελιών</a>
 </div>
 <div class="content oe">
   <?= partial('partials/flashes') ?>

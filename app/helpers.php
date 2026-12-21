@@ -126,6 +126,12 @@ function ago(?string $s): string
     };
 }
 
+/** Κουμπί επιστροφής στην αρχή της κεφαλίδας σελίδας (ίδια εμφάνιση παντού). */
+function back_btn(string $href, string $label = 'Πίσω'): string
+{
+    return '<a class="btn back-btn" href="' . e($href) . '" title="' . e($label) . '">' . icon('arrow-l', 16) . '<span>' . e($label) . '</span></a>';
+}
+
 function icon(string $name, int $size = 18): string
 {
     return App\Core\Icons::svg($name, $size);

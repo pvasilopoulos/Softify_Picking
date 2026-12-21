@@ -30,9 +30,9 @@ $table = static function (array $rows, ?array $f): string {
 };
 ?>
 <div class="topbar">
+  <?= back_btn('/m/orderedit') ?>
   <div><h1>Μαζική αλλαγή παραγγελιών</h1><div class="sub">Ένα πεδίο, ίδια τιμή, σε πολλές παραγγελίες · κάθε παραγγελία στέλνεται χωριστά στο SoftOne</div></div>
   <div class="grow"></div>
-  <a class="btn" href="/m/orderedit"><?= icon('arrow-r', 15) ?> Αλλαγές παραγγελιών</a>
 </div>
 <div class="content oe">
   <?= partial('partials/flashes') ?>

@@ -4449,3 +4449,8 @@ html.term .live-bar{bottom:calc(76px + env(safe-area-inset-bottom))}
 .set-nav.searching .set-grp.nohit .set-grp-h{opacity:.45}
 @media (max-width:900px){.set-nav .set-grp,.set-nav .set-grp-b{display:contents}.set-grp-h{display:none}.set-nav .set-grp+.set-grp{margin:0;padding:0;border:0}}
 .oe-ai-note{display:flex;align-items:center;gap:6px;color:var(--brand-ink);background:var(--brand-soft);margin:10px 18px 0;padding:8px 12px;border-radius:9px}
+/* Κουμπί «Πίσω» στην κεφαλίδα: εμφανές σε όλες τις σελίδες */
+.back-btn{flex:none;gap:6px;height:38px;padding:0 16px 0 11px;border:1px solid color-mix(in srgb,var(--brand) 35%,transparent);background:var(--brand-soft);color:var(--brand-ink);font-size:14px;font-weight:700;box-shadow:var(--sh)}
+.back-btn>svg{color:var(--brand);stroke-width:2.4}
+.back-btn:hover{border-color:var(--brand);background:var(--brand);color:#fff}.back-btn:hover>svg{color:#fff}
+@media (max-width:600px){.back-btn{padding:0 10px}.back-btn>span{display:none}}

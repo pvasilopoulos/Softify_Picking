@@ -45,7 +45,7 @@ $js = [
 ];
 ?>
 <div class="topbar">
-  <a class="btn ghost sm" href="/execute" aria-label="Πίσω">←</a>
+  <?= back_btn('/execute') ?>
   <div><h1 class="mono" style="font-family:inherit">Batch <?= e($b['code']) ?></h1><div class="sub"><?= e($b['user_name'] ?: '—') ?> · <?= e(dt($b['created_at'])) ?> · <?= $b['picked_at'] ? 'συλλέχθηκε με scan ' . e(dt($b['picked_at'])) : 'picking εκτός συστήματος' ?> · <?= Execute::convertMode() === 'batch' ? 'μετασχηματισμός στο τέλος του batch' : 'μετασχηματισμός ανά παραγγελία' ?></div></div>
   <div class="grow"></div>
   <a class="btn sm" href="/pick/<?= (int) $b['id'] ?>/print" target="_blank"><?= icon('printer', 15) ?> Picking list</a>

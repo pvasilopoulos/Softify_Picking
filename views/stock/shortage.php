@@ -18,7 +18,7 @@ $state = match (true) {
 $last = $history[0] ?? null;
 ?>
 <div class="topbar">
-  <a class="btn ghost sm" href="<?= e($back) ?>" aria-label="Πίσω">←</a>
+  <?= back_btn($back) ?>
   <div><h1>Έλλειψη · <?= e($o['fincode']) ?></h1>
     <div class="sub"><?= e($o['customer_name'] ?: '—') ?> · <?= e(dt($o['trndate'])) ?><?php if ($o['batch_id'] && $o['status'] === 'batched'): ?> · <a href="/execute/batch/<?= (int) $o['batch_id'] ?>"><?= e($o['batch_code']) ?></a> · τελάρο T<?= (int) $o['tote'] ?><?php endif; ?><?= (int) $o['backorder'] ? ' · υπόλοιπο #' . (int) $o['backorder'] : '' ?></div></div>
   <div class="grow"></div>

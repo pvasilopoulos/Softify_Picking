@@ -290,7 +290,7 @@ foreach (['index' => [], 'setup' => [], 'bulk' => []] as $m => $_) {
 }
 $_SERVER['REQUEST_URI'] = '/m/orderedit';
 $idx = $C->index();
-check('Μενού: χωρίς στοιχείο στο μενού· είσοδος από τις Ρυθμίσεις', !str_contains($idx, 'href="/m/orderedit"') && str_contains($idx, '/settings#orderedit')
+check('Μενού: χωρίς στοιχείο στο μενού· είσοδος από τις Ρυθμίσεις', !str_contains($idx, 'href="/m/orderedit"') && str_contains($idx, 'class="btn back-btn" href="/settings#orderedit"') && str_contains($html, 'class="btn back-btn"')
     && in_array('orderedit', array_column(Modules::panes(), 0), true));
 $_SERVER['REQUEST_URI'] = '/settings';
 $sp = (new \App\Controllers\SettingsController())->index();

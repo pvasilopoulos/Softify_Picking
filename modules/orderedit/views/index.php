@@ -9,9 +9,9 @@ if (!can('orderedit.approve') && !can('orderedit.manage')) {
 }
 ?>
 <div class="topbar">
+  <?= can('settings.manage') ? back_btn('/settings#orderedit') : '' ?>
   <div><h1>Αλλαγές παραγγελιών</h1><div class="sub">Αλλαγές πεδίων παραγγελιών από την εφαρμογή προς το SoftOne · έγκριση, αποτυχίες, ιστορικό<?= $mine ? ' · οι δικές σας αλλαγές' : '' ?></div></div>
   <div class="grow"></div>
-  <?php if (can('settings.manage')): ?><a class="btn ghost" href="/settings#orderedit"><?= icon('arrow-r', 15) ?> Ρυθμίσεις</a><?php endif; ?>
   <?php if (can('orderedit.bulk')): ?><a class="btn" href="/m/orderedit/bulk"><?= icon('columns', 15) ?> Μαζική αλλαγή</a><?php endif; ?>
   <?php if (can('orderedit.manage')): ?><a class="btn" href="/m/orderedit/setup"><?= icon('settings', 15) ?> Πεδία & δικαιώματα</a><?php endif; ?>
 </div>

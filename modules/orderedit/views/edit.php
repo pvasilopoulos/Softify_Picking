@@ -36,12 +36,12 @@ $hidden = static function (array $in, string $reason): string {
 };
 ?>
 <div class="topbar">
+  <?= back_btn($back) ?>
   <div><h1>Επεξεργασία παραγγελίας <span class="num"<?= cp_attr($no, 'Παραγγελία') ?>><?= e($no) ?></span></h1>
     <div class="sub"><?= e($o['customer_name'] ?: '—') ?> · <span class="badge <?= $st === null ? '' : ($st === 'open' ? '' : 'info') ?>"><?= e($stLabel) ?></span>
       <?php if ($o['batch_code']): ?> · <?= e($o['batch_code']) ?> · τελάρο T<?= (int) $o['tote'] ?><?php endif; ?>
       <?php if (!empty($o['voucher'])): ?> · voucher <span class="mono"><?= e($o['voucher']) ?></span><?php endif; ?></div></div>
   <div class="grow"></div>
-  <a class="btn" href="<?= e($back) ?>"><?= icon('arrow-r', 15) ?> Επιστροφή</a>
 </div>
 <div class="content oe">
   <?= partial('partials/flashes') ?>
