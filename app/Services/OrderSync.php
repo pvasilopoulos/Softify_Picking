@@ -204,6 +204,25 @@ final class OrderSync
         Audit::log('sync.purged', null, ['orders' => count($ids), 'days' => $days], 'Οριστική διαγραφή ' . count($ids) . ' κλεισμένων παραγγελιών (πάνω από ' . $days . ' ημέρες)', 'info', 'orders');
     }
 
+    /** Πρόσθετα κλειδιά κεφαλίδας που κρατιούνται στη στήλη orders.extra (π.χ. CCCDELIVERY). @return list<string> */
+    public static function extraKeys(): array
+    {
+        $k = Settings::get('sync.extra_keys');
+        return is_array($k) ? array_values(array_filter(array_map('strval', $k), static fn($v) => preg_match('/^[A-Za-z_][A-Za-z0-9_.]{0,59}$/', $v))) : [];
+    }
+
+    /** Οι τιμές των πρόσθετων κλειδιών από μια κεφαλίδα ή γραμμή (null αν δεν υπάρχει κανένα). */
+    public static function extra(array $h): ?array
+    {
+        $out = [];
+        foreach (self::extraKeys() as $k) {
+            if (array_key_exists($k, $h) && (is_scalar($h[$k]) || $h[$k] === null)) {
+                $out[$k] = $h[$k] === null ? null : (string) $h[$k];
+            }
+        }
+        return $out ?: null;
+    }
+
     private static function hash(array $lines): string
     {
         return sha1('v3|' . json_encode(array_map(static function ($l) { unset($l['STOCK'], $l['STORES']); ksort($l); return $l; }, $lines), JSON_UNESCAPED_UNICODE));
@@ -242,6 +261,11 @@ final class OrderSync
             'parcels' => isset($h['PARCELS']) ? (int) $h['PARCELS'] : null, 'total' => isset($h['TOTAL']) ? (float) $h['TOTAL'] : null,
             'synced_at' => $now, 'seen_at' => $now, 'sync_hash' => $hash,
         ];
+        if (self::extraKeys()) {
+            // Ένθετη μορφή: EXTRA από την κεφαλίδα· επίπεδες γραμμές (SqlData): οι ίδιες στήλες στη γραμμή
+            $x = isset($h['EXTRA']) && is_array($h['EXTRA']) ? $h['EXTRA'] : self::extra($h);
+            $data['extra'] = $x ? json_encode($x, JSON_UNESCAPED_UNICODE) : null;
+        }
         $prev = null;
         $prevMtrl = [];
         if ($exists) {

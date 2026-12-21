@@ -88,6 +88,13 @@ final class WsPayloads
             $out[] = ['key' => 'custom:image', 'call' => 'image', 'title' => 'Εικόνα είδους', 'when' => 'Μία φορά για κάθε είδος χωρίς εικόνα', 'method' => 'POST', 'url' => $epUrl('image'),
                 'request' => [], 'response' => ['success' => true, 'image' => '‹base64›'], 'note' => 'Γίνεται δεκτό και data: URI ή hex (0x…).', 'configured' => $ep('image') !== ''];
         }
+        if (\App\Core\Modules::on('orderedit')) {
+            $out[] = ['key' => $custom ? 'custom:orderedit' : 'setData', 'call' => 'orderedit', 'title' => 'Αλλαγή παραγγελίας', 'when' => 'Στην αποθήκευση ή έγκριση αλλαγής (Επεξεργασία παραγγελιών)', 'method' => 'POST',
+                'url' => $custom ? $epUrl('orderedit') : $base, 'request' => [], 'response' => ['success' => true, 'id' => 12345],
+                'note' => $custom ? 'Η υπηρεσία παίρνει τη λίστα CHANGES (FIELD, PATH, OLD, NEW) και το data με τα πεδία του παραστατικού· ενημερώνει το ίδιο παραστατικό (FINDOC).'
+                    : 'setData με KEY = FINDOC: μόνο τα πεδία που άλλαξαν. Σε αλλαγή γραμμών στέλνονται όλες οι γραμμές με το MTRLINES τους· όσες λείπουν διαγράφονται.',
+                'configured' => !$custom || $ep('orderedit') !== ''];
+        }
         $serCustom = $custom && $ep('series') !== '';
         $out[] = ['key' => $serCustom ? 'custom:series' : 'getSelectorData', 'call' => 'series', 'title' => 'Σειρές παραστατικών', 'when' => 'Με «Σειρές από SoftOne» στις ρυθμίσεις', 'method' => 'POST',
             'url' => $serCustom ? $epUrl('series') : $base, 'request' => [],

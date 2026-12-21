@@ -80,12 +80,12 @@ final class HttpClient implements Client
     public function setData(string $object, array $data, ?string $key = null): array
     {
         // Διόρθωση αποθέματος (μπλοκ SOFTIFY.COUNT) ή μετασχηματισμός· το αίτημα συντίθεται από τους κανόνες της κλήσης
-        $call = isset($data['SOFTIFY']['COUNT']) ? 'stockfix' : (isset($data['SOFTIFY']['TRANSFER']) ? 'transfer' : (isset($data['SOFTIFY']['RECEIPT']) ? 'receive' : 'convert'));
+        $call = isset($data['SOFTIFY']['COUNT']) ? 'stockfix' : (isset($data['SOFTIFY']['TRANSFER']) ? 'transfer' : (isset($data['SOFTIFY']['RECEIPT']) ? 'receive' : (isset($data['SOFTIFY']['EDIT']) ? 'orderedit' : 'convert')));
         $req = \App\Services\ApiPayload::build($call, ['object' => $object, 'data' => $data, 'custom' => $this->api() === 'custom']);
         if ($this->api() === 'custom') {
             // Η custom υπηρεσία μετασχηματισμού παίρνει την παραγγελία-πηγή και τις γραμμές/ποσότητες
             unset($req['service']);
-            $r = $this->custom(in_array($call, ['transfer', 'receive'], true) ? $call : 'convert', $req, true);
+            $r = $this->custom(in_array($call, ['transfer', 'receive', 'orderedit'], true) ? $call : 'convert', $req, true);
             return ['id' => (string) ($r['id'] ?? $r['FINDOC'] ?? ''), 'fincode' => (string) ($r['fincode'] ?? $r['FINCODE'] ?? $r['data']['FINCODE'] ?? '')];
         }
         $req['service'] = 'setData';
@@ -276,7 +276,7 @@ final class HttpClient implements Client
         ], 'login');
     }
 
-    private const ENDPOINT_NAMES = ['orders' => 'λήψης παραγγελιών', 'convert' => 'μετασχηματισμού', 'print' => 'εκτύπωσης παραστατικού', 'stock' => 'αποθέματος', 'image' => 'εικόνων ειδών', 'purchases' => 'παραγγελιών σε προμηθευτή', 'receive' => 'παραλαβής εμπορευμάτων', 'transfer' => 'ενδοδιακίνησης'];
+    private const ENDPOINT_NAMES = ['orders' => 'λήψης παραγγελιών', 'convert' => 'μετασχηματισμού', 'print' => 'εκτύπωσης παραστατικού', 'stock' => 'αποθέματος', 'image' => 'εικόνων ειδών', 'purchases' => 'παραγγελιών σε προμηθευτή', 'receive' => 'παραλαβής εμπορευμάτων', 'transfer' => 'ενδοδιακίνησης', 'orderedit' => 'αλλαγής παραγγελίας'];
 
     /**
      * Κλήση custom υπηρεσίας: POST {URL}/{διαδρομή} με clientID + appId και τις παραμέτρους.

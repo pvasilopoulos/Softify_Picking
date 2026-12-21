@@ -34,10 +34,10 @@ Modules::reset();
 Settings::set('modules', null);
 Modules::flush();
 $codes = array_keys(Modules::all());
-$want = ['ai', 'counts', 'labels', 'm365', 'receive', 'replenish', 'shipments', 'team', 'tv'];
+$want = ['ai', 'counts', 'labels', 'm365', 'orderedit', 'receive', 'replenish', 'shipments', 'team', 'tv'];
 sort($codes);
-check('Modules: οι προαιρετικές λειτουργίες είναι modules, όλες ενεργές από προεπιλογή (όπως πριν)', $codes === $want
-    && !array_filter($want, static fn($c) => !Modules::on($c)), json_encode($codes));
+check('Modules: οι προαιρετικές λειτουργίες είναι modules, ενεργές από προεπιλογή όσες υπήρχαν πριν· τα νέα κλειστά', $codes === $want
+    && !array_filter(array_diff($want, ['orderedit']), static fn($c) => !Modules::on($c)) && !Modules::on('orderedit'), json_encode($codes));
 check('Modules: τα δικαιώματα ανήκουν στο module τους· της εφαρμογής σε κανένα', Modules::permOwner('counts.run') === 'counts' && Modules::permOwner('ai.flags') === 'ai'
     && Modules::permOwner('cod.manage') === 'shipments' && Modules::permOwner('picking.run') === null && Modules::permOwner('execute.run') === null);
 

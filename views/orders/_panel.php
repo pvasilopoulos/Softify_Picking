@@ -34,6 +34,7 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
         <small>Παραγγελία</small>
         <b class="num"<?= cp_attr($hasNo ? $fincode : (string) $o['findoc'], 'Αριθμός παραγγελίας') ?>><?= $hasNo ? e($fincode) : (int) $o['findoc'] ?></b>
       </div>
+      <?php if (\App\Core\Modules::on('orderedit') && can('orderedit.use')): $oeN = \Modules\Orderedit\Edits::openCount((int) $o['findoc']); ?><a class="btn sm od-edit" href="/orders/<?= (int) $o['findoc'] ?>/edit" data-oe-edit title="Αλλαγή στοιχείων της παραγγελίας και ενημέρωση SoftOne"><?= icon('edit', 14) ?> Επεξεργασία<?php if ($oeN): ?> <i class="pill" title="Αλλαγές σε εξέλιξη"><?= $oeN ?></i><?php endif; ?></a><?php endif; ?>
       <button type="button" class="icon-btn od-close" data-drawer-close aria-label="Κλείσιμο"><?= icon('x', 18) ?></button>
     </div>
     <div class="od-tags">
@@ -147,6 +148,7 @@ $icMail = $svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-
         <?php if ($o['status'] === 'batched' && empty($o['packed_at']) && can('execute.run')): ?><button type="button" class="btn ghost sm" data-od-unbatch="<?= (int) $o['findoc'] ?>" data-fincode="<?= e($o['fincode']) ?>">↩ Αποδέσμευση</button><?php endif; ?></div><?php endif; ?>
       <?php if ($o['erp_doc']): ?><div class="od-kv"><span>Παραστατικό</span><b<?= cp_attr($o['erp_doc'], 'Παραστατικό') ?>><?= e($o['erp_doc']) ?></b><em><?= e(dt($o['executed_at'])) ?></em></div><?php endif; ?>
     </div>
+    <?php if (\App\Core\Modules::on('orderedit')): foreach (\Modules\Orderedit\Fields::all() as $xf): if (!$xf['custom'] || !$xf['on'] || ($xv = \Modules\Orderedit\Fields::value($xf, $o)) === '') { continue; } ?><div class="od-kv"><span><?= e($xf['label']) ?></span><b><?= e(\Modules\Orderedit\Fields::show($xf, $xv)) ?></b></div><?php endforeach; endif; ?>
     <?php if ($o['comments']): ?><div class="od-note"><?= icon('info', 14) ?> <span><?= nl2br(e($o['comments'])) ?></span></div><?php endif; ?>
     <?php $AF = \App\Services\Ai\Insights::storedFlags($o['ai_flags'] ?? null); if ($AF['tags'] || $AF['note'] !== ''): ?><div class="ai-tags od-ai"><?= icon('sparkles', 13) ?><?php foreach ($AF['tags'] as $t): ?><span class="ai-tag t-<?= e($t['key']) ?>"><?= e($t['label']) ?></span><?php endforeach; ?><?php if ($AF['note'] !== ''): ?><small><?= e($AF['note']) ?></small><?php endif; ?></div><?php endif; ?>
   </section>

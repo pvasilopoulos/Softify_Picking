@@ -40,7 +40,7 @@ $js = [
     'orders' => $data, 'requireCheck' => Execute::requireCheck(), 'convertMode' => Execute::convertMode(), 'strict' => Execute::reserveMode() === 'strict',
     'auto' => ['voucher' => (bool) App::config('app.voucher_on_execute', true), 'label' => in_array($printAfter, ['label', 'both'], true),
         'slip' => in_array($printAfter, ['slip', 'both'], true), 'doc' => (bool) App::config('app.print_doc', false)],
-    'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open', 'batchId' => (int) $b['id'], 'canDecide' => can('stock.issues'),
+    'carriers' => Carriers::enabled(), 'open' => $b['status'] === 'open', 'batchId' => (int) $b['id'], 'canDecide' => can('stock.issues'), 'canEdit' => \App\Core\Modules::on('orderedit') && can('orderedit.use'),
     'fields' => \App\Services\ItemFields::forJs('execute'),
 ];
 ?>

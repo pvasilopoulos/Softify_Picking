@@ -1803,6 +1803,7 @@ try {
     require __DIR__ . '/modules.php';
     require __DIR__ . '/unbatch.php';
     require __DIR__ . '/live.php';
+    require __DIR__ . '/orderedit.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

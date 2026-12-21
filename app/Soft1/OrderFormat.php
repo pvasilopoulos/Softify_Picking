@@ -90,6 +90,8 @@ final class OrderFormat
                 'PRIORITY' => 0,
                 'PARCELS' => max(1, (int) ($h['VoucherPieces'] ?? 1)),
                 'TOTAL' => (float) ($h['TotalAmount'] ?? 0),
+                // Πρόσθετα πεδία (Ρυθμίσεις: sync.extra_keys), π.χ. custom CCC… της επεξεργασίας παραγγελιών
+                'EXTRA' => \App\Services\OrderSync::extra($h),
             ];
             $lineSeen = [];
             $n = 0;

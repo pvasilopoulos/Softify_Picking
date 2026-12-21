@@ -355,6 +355,10 @@ final class Schema
                 'ALTER TABLE users ADD COLUMN email VARCHAR(150) NULL',
                 'CREATE INDEX ix_users_ms_oid ON users (tenant_id, ms_oid)',
             ],
+            35 => [
+                // Πρόσθετα πεδία κεφαλίδας από το SoftOne (κλειδιά στο sync.extra_keys), π.χ. custom πεδία CCC… για την επεξεργασία παραγγελιών
+                'ALTER TABLE orders ADD COLUMN extra TEXT NULL',
+            ],
         ];
     }
 

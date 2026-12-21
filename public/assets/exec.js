@@ -271,7 +271,8 @@
         (o.comments ? '<div class="xcomment">📝 ' + esc(o.comments) + '</div>' : '') +
         (o.decision && o.short > 0 ? '<div class="xcomment">½ ' + esc(o.decisionLabel || '') + ' · λείπουν ' + o.short + ' τεμ.' + (B.canDecide ? ' · <a href="' + shortUrl(o) + '">ενημέρωση πελάτη / αλλαγή</a>' : '') + '</div>' : '') + '</div>' +
         '<div class="xst"><span class="xstatus ' + status[0] + '">' + status[1] + '</span>' +
-        (!away(o) && !o.packed && !executed(o) ? '<button class="btn ghost sm xunb" data-unbatch title="Η παραγγελία βγαίνει από το batch και επιστρέφει στις εκκρεμείς">↩ Αποδέσμευση ' + KB.kbd('unbatch') + '</button>' : '') + '</div></div>' +
+        (!away(o) && !o.packed && !executed(o) ? '<button class="btn ghost sm xunb" data-unbatch title="Η παραγγελία βγαίνει από το batch και επιστρέφει στις εκκρεμείς">↩ Αποδέσμευση ' + KB.kbd('unbatch') + '</button>' : '') +
+        (B.canEdit && !executed(o) ? '<a class="btn ghost sm xedit" href="/orders/' + o.findoc + '/edit?back=' + encodeURIComponent(location.pathname) + '" title="Αλλαγή στοιχείων της παραγγελίας (διεύθυνση, τηλέφωνο, σχόλια…) και ενημέρωση SoftOne">✎ Επεξεργασία</a>' : '') + '</div></div>' +
       stepsHtml(o) +
       (res ? '<div class="result ' + (res.ok ? 'ok' : 'err') + '">' + (res.ok ? '✓ ' + esc(res.msg || '') : '✕ ' + esc(res.error) + (res.uncertain ? ' — ελέγξτε στο SoftOne πριν ξαναστείλετε' : '')) + '</div>' : '') +
       '<div class="xgrid"><div class="xcol">' +

@@ -31,6 +31,7 @@ final class ApiPayload
         'series'   => ['Σειρές παραστατικών', 'Με «Σειρές από SoftOne» στις ρυθμίσεις'],
         'purchases' => ['Παραγγελίες σε προμηθευτή', 'Στην οθόνη «Παραλαβή»'],
         'receive'  => ['Παραλαβή εμπορευμάτων', 'Στην καταχώριση παραλαβής'],
+        'orderedit' => ['Αλλαγή παραγγελίας', 'Στην αποθήκευση ή έγκριση αλλαγής (module «Επεξεργασία παραγγελιών»)'],
     ];
 
     public const TYPES = ['auto' => 'Αυτόματο', 'string' => 'Κείμενο', 'int' => 'Ακέραιος', 'float' => 'Δεκαδικός', 'bool' => 'Ναι/Όχι (1/0)',
@@ -60,6 +61,8 @@ final class ApiPayload
             'purchases' => $v + ['Αίτημα' => ['PO.FINDOC']],
             'receive'  => $v + ['Παραλαβή' => ['RECEIPT.ID', 'RECEIPT.PO_FINDOC', 'RECEIPT.PO_FINCODE', 'RECEIPT.SUPPLIER_ID', 'RECEIPT.SUPPLIER', 'RECEIPT.QTY', 'RECEIPT.LINES', 'RECEIPT.NOTE', 'RECEIPT.USER_ID'],
                 'Γραμμή (σε διαδρομές με *)' => ['LINE.MTRL', 'LINE.QTY1', 'LINE.FINDOCS', 'LINE.MTRLINESS', 'LINE.ITEM_CODE', 'LINE.ITEM_NAME', 'LINE.COLOR', 'LINE.SIZE', 'LINE.BIN', 'LINE.ORDERED', 'LINE.EXTRA']],
+            'orderedit' => $v + ['Αλλαγή' => ['EDIT.REQUEST', 'EDIT.FINDOC', 'EDIT.FINCODE', 'EDIT.USER', 'EDIT.USER_ID', 'EDIT.REASON', 'EDIT.FIELDS', 'EDIT.LINES'],
+                'Παραγγελία (τρέχουσες τιμές)' => ['DB.fincode', 'DB.customer_name', 'DB.ship_address', 'DB.ship_zip', 'DB.ship_city', 'DB.phone', 'DB.email', 'DB.courier_code', 'DB.status']],
             default    => $v,
         };
     }
@@ -80,6 +83,8 @@ final class ApiPayload
             'convert'  => array_merge($custom ? ['OBJECT', 'FINDOC'] : ['OBJECT'], ['data.SALDOC.SERIES', 'data.SALDOC.TRDR', 'data.SALDOC.COMMENTS', 'data.SALDOC.WHOUSE',
                 'data.SALDOC.TRNDATE', 'data.SALDOC.SHIPMENT', 'data.SALDOC.PAYMENT', 'data.MTRDOC.WHOUSE', 'data.MTRDOC.CCCVOUCHER', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.COMMENTS1',
                 'data.ITELINES.*.PRICE'], $custom ? ['data.SOFTIFY.SOURCE'] : []),
+            'orderedit' => array_merge($custom ? ['OBJECT', 'FINDOC', 'COMPANY', 'CHANGES', 'USER', 'REASON'] : ['OBJECT', 'KEY'], ['data.SALDOC.COMMENTS', 'data.SALDOC.REMARKS', 'data.SALDOC.SHIPMENT',
+                'data.MTRDOC.SHIPPINGADDR', 'data.MTRDOC.SHPZIP', 'data.MTRDOC.SHPCITY', 'data.ITELINES.*.MTRLINES', 'data.ITELINES.*.MTRL', 'data.ITELINES.*.QTY1']),
             default    => [],
         };
     }
@@ -422,6 +427,26 @@ final class ApiPayload
                 $po = (int) ($data['SOFTIFY']['RECEIPT']['PO_FINDOC'] ?? $data['ITELINES'][0]['FINDOCS'] ?? 0);
                 unset($data['SOFTIFY']);
                 return [$custom ? ['OBJECT' => $obj, 'FINDOC' => $po, 'COMPANY' => $company, 'data' => $data] : ['service' => 'setData', 'OBJECT' => $obj, 'data' => $data], $ctx];
+            case 'orderedit':
+                // Αλλαγή πεδίων της ίδιας παραγγελίας (module «Επεξεργασία παραγγελιών»): μόνο ό,τι άλλαξε
+                $data = (array) ($a['data'] ?? []);
+                $obj = (string) ($a['object'] ?? 'SALDOC');
+                $ed = (array) ($data['SOFTIFY']['EDIT'] ?? []);
+                $ctx = self::flat(['EDIT' => array_diff_key($ed, ['CHANGES' => 1])]);
+                $f = (int) ($ed['FINDOC'] ?? 0);
+                if ($f && ($o = App::db()->one('SELECT * FROM orders WHERE tenant_id = {T} AND findoc = ?', [$f]))) {
+                    foreach ($o as $k => $v) {
+                        if (is_scalar($v) || $v === null) {
+                            $ctx['DB.' . strtolower((string) $k)] = $v;
+                        }
+                    }
+                }
+                $ctx['@header'] = $obj;
+                $ctx['@lines'] = array_values((array) ($data['ITELINES'] ?? []));
+                unset($data['SOFTIFY']);
+                return [$custom ? ['OBJECT' => $obj, 'FINDOC' => $f, 'COMPANY' => $company, 'CHANGES' => array_values((array) ($ed['CHANGES'] ?? [])),
+                    'USER' => (string) ($ed['USER'] ?? ''), 'REASON' => (string) ($ed['REASON'] ?? ''), 'data' => $data]
+                    : ['service' => 'setData', 'OBJECT' => $obj, 'KEY' => (string) $f, 'data' => $data], $ctx];
         }
         return [[], []];
     }
@@ -478,6 +503,8 @@ final class ApiPayload
                 $rc = $db->one('SELECT * FROM receipts WHERE tenant_id = {T} ORDER BY id DESC LIMIT 1');
                 return $rc ? ['args' => ['object' => Receiving::config()['object'], 'data' => (new Receiving())->payload($rc)], 'note' => 'Από την παραλαβή R' . $rc['id']]
                     : ['args' => ['object' => Receiving::config()['object'], 'data' => Receiving::samplePayload()], 'note' => 'Ενδεικτική παραλαβή'];
+            case 'orderedit':
+                return class_exists(\Modules\Orderedit\Edits::class) ? \Modules\Orderedit\Edits::sample() : ['args' => [], 'note' => 'Το module «Επεξεργασία παραγγελιών» δεν υπάρχει'];
         }
         return ['args' => [], 'note' => ''];
     }

@@ -1487,6 +1487,12 @@ function thumbImg(t) {
   setInterval(function () { if (cur && !cur.isConnected) { hide(); } }, 400);
 })();
 
+// Επεξεργασία παραγγελίας (module orderedit): επιστροφή στη λίστα με τα ίδια φίλτρα
+document.addEventListener('click', function (e) {
+  var a = e.target.closest('a[data-oe-edit]'); if (!a) { return; }
+  a.href = a.getAttribute('href').split('?')[0] + '?back=' + encodeURIComponent(location.pathname + location.search);
+}, true);
+
 // Αποδέσμευση μίας παραγγελίας από το batch (πάνελ παραγγελίας)
 document.addEventListener('click', function (e) {
   var b = e.target.closest('[data-od-unbatch]'); if (!b) { return; }

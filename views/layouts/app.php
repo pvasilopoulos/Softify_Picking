@@ -42,7 +42,7 @@ $items = [
 // Modules: στοιχεία ανενεργών modules κρύβονται· τα modules προσθέτουν δικά τους στοιχεία στην ομάδα που δηλώνουν
 foreach ($items as $gi => [$gLabel, $gLinks]) {
     $gLinks = array_values(array_filter($gLinks, static fn($x) => \App\Core\Modules::navAllowed($x[0])));
-    $items[$gi][1] = array_merge($gLinks, \App\Core\Modules::menu($gLabel === '' ? 'Ροή εργασίας' : $gLabel));
+    $items[$gi][1] = array_merge($gLinks, $gLabel === '' ? [] : \App\Core\Modules::menu($gLabel));
 }
 $ini = mb_strtoupper(mb_substr($u['name'], 0, 1) . (mb_substr(explode(' ', $u['name'])[1] ?? '', 0, 1)));
 ?><!doctype html>

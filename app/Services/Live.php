@@ -32,6 +32,7 @@ final class Live
         '/counts' => ['counts'],
         '/stock/replenish' => ['stock'],
         '/team' => ['batches'],
+        '/m/orderedit' => ['orderedit'],
     ];
 
     public static function seconds(): int
@@ -70,6 +71,8 @@ final class Live
             in_array($type, ['execute', 'execute_failed', 'pack'], true) => array_merge(['orders', 'batches', 'ship'], $o),
             in_array($type, ['voucher', 'voucher_cancel', 'voucher_error', 'carrier_change'], true) => array_merge(['batches', 'ship'], $o),
             str_starts_with($type, 'order.') => array_merge(['orders', 'batches', 'issues'], $o),
+            $type === 'orderedit' || $type === 'orderedit.manual_done' => array_merge(['orders', 'batches', 'ship', 'orderedit'], $o, $b($data['batch_id'] ?? null)),
+            str_starts_with($type, 'orderedit.') => array_merge(['orderedit'], $o),
             $type === 'sync' => ($data['new'] ?? 0) || ($data['closed'] ?? 0) || ($data['changed'] ?? 0) ? ['orders', 'batches', 'issues', 'stock'] : [],
             str_starts_with($type, 'sync.') => ['orders', 'batches'],
             str_starts_with($type, 'stock.issue') || str_starts_with($type, 'stock.fix') => ['issues', 'stock'],
@@ -143,6 +146,9 @@ final class Live
             $c['type'] === 'pack' => "Συσκευάστηκε η $o$by",
             str_starts_with($c['type'], 'voucher') => "Voucher για την $o$by",
             str_starts_with($c['type'], 'order.') => "Απόφαση έλλειψης για την $o$by",
+            $c['type'] === 'orderedit' || $c['type'] === 'orderedit.manual_done' => "Άλλαξαν στοιχεία της $o$by",
+            $c['type'] === 'orderedit.request' => "Αλλαγή της $o προς έγκριση$by",
+            str_starts_with($c['type'], 'orderedit.') => "Αλλαγή της $o$by",
             str_starts_with($c['type'], 'sync') => 'Νέα δεδομένα από το SoftOne',
             in_array($c['type'], ['pick_finish', 'pick.take'], true) => "Αλλαγή σε picking$by",
             default => 'Νέες αλλαγές' . $by,

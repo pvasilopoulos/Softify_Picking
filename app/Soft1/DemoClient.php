@@ -146,6 +146,12 @@ final class DemoClient implements Client
         $t0 = microtime(true);
         $s = $this->state();
         $no = $s['next']++;
+        if (isset($data['SOFTIFY']['EDIT'])) {
+            // Αλλαγή παραγγελίας: ίδιο παραστατικό, χωρίς νέο αριθμό
+            $this->save($s);
+            $this->log('setData', $t0, 1);
+            return ['id' => (string) (int) ($data['SOFTIFY']['EDIT']['FINDOC'] ?? 0), 'fincode' => ''];
+        }
         if (isset($data['SOFTIFY']['RECEIPT'])) {
             $s['po_done'][] = (int) $data['SOFTIFY']['RECEIPT']['PO_FINDOC'];
             $this->save($s);
