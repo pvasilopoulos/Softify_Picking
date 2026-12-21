@@ -4204,3 +4204,23 @@ html.term .rc-send{min-width:0;flex-basis:100%}
 html.term .rc-send .input{display:none}
 html.term .rc-send .btn{flex:1;justify-content:center;height:46px}
 @media (max-width:820px){.rc-pos{grid-template-columns:1fr}}
+
+/* Ρυθμίσεις: το μενού ενοτήτων χωράει πάντα στην οθόνη και κυλά μόνο του (χωρίς μπάρα)· η αναζήτηση μένει πάνω */
+@media (min-width:901px){
+  .set-nav{max-height:calc(100vh - 86px - 16px);max-height:calc(100dvh - 86px - 16px);overflow-y:auto;overscroll-behavior-y:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .set-nav::-webkit-scrollbar{display:none}
+  .set-nav>a,.set-nav>.sep{flex:none}
+  .set-nav .set-search{position:sticky;top:-10px;z-index:2;flex:none;box-shadow:0 -10px 0 2px var(--surface),0 6px 10px -6px rgba(16,24,40,.12)}
+}
+
+/* Ρυθμίσεις: η μπάρα αποθήκευσης προσαρμόζεται στο πλάτος της στήλης, το κουμπί Αποθήκευση δεν κόβεται ποτέ */
+.set-wrap>div{container-type:inline-size;min-width:0}
+.save-bar{flex-wrap:wrap;row-gap:8px;min-width:0}
+.save-bar .save-state{flex:1 1 120px;min-width:0}
+.save-bar .save-state span{overflow:hidden;text-overflow:ellipsis}
+.save-bar .save-state i{flex:none}
+.save-bar>.btn,.save-bar>.save-keys{flex:none}
+.save-bar [data-save-next]{margin-left:0}
+@container (max-width:640px){.save-bar .save-keys{display:none}.save-bar{padding:8px 8px 8px 14px;gap:8px}}
+@container (max-width:480px){.save-bar [data-save-next]{display:none}}
+@container (max-width:380px){.save-bar .save-state span{display:none}.save-bar .save-state{flex:0 0 auto}.save-bar>.btn.primary{flex:1 1 auto;justify-content:center}}

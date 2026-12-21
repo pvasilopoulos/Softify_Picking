@@ -1417,6 +1417,12 @@ document.querySelectorAll('.sum-edit input').forEach(function (i) {
     panes.forEach(function (p) { p.classList.toggle('on', p.id === 'pane-' + k); });
     links.forEach(function (a) { a.classList.toggle('on', a.dataset.pane === k); });
     field.value = k;
+    // Η ενεργή ενότητα πάντα ορατή μέσα στο μενού (κύλιση μόνο του μενού, όχι της σελίδας)
+    var nav = document.querySelector('.set-nav'), on = nav && nav.querySelector('a.on');
+    if (on && nav.scrollHeight > nav.clientHeight) {
+      var top = on.offsetTop - nav.offsetTop, bot = top + on.offsetHeight;
+      if (top < nav.scrollTop + 56) { nav.scrollTop = Math.max(0, top - 56); } else if (bot > nav.scrollTop + nav.clientHeight - 12) { nav.scrollTop = bot - nav.clientHeight + 12; }
+    }
   }
   links.forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); history.replaceState(null, '', '#' + a.dataset.pane); show(a.dataset.pane); window.scrollTo(0, 0); }); });
   show((location.hash || '#<?= e($pane) ?>').slice(1));
