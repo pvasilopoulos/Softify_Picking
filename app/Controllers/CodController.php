@@ -7,21 +7,25 @@ use App\Carriers\Carriers;
 use App\Core\App;
 use App\Core\Tenant;
 use App\Services\CodRecon;
+use App\Services\CodReport;
 
 /** Συμφωνία αντικαταβολών: εκκρεμή ποσά ανά μεταφορέα, εισαγωγή αρχείου απόδοσης, διαφορές. */
 final class CodController
 {
-    public const TABS = ['pending' => 'Εκκρεμούν', 'diffs' => 'Διαφορές', 'imports' => 'Εισαγωγές'];
+    public const TABS = ['pending' => 'Εκκρεμούν', 'paid' => 'Αποδόθηκαν', 'diffs' => 'Διαφορές', 'imports' => 'Εισαγωγές'];
 
     public function index(): string
     {
         $tab = (string) input('tab', 'pending');
         $tab = isset(self::TABS[$tab]) ? $tab : 'pending';
-        $carrier = (string) input('carrier', '') ?: null;
+        $f = CodReport::filters($_GET, $tab);
         $diffs = CodRecon::openDiffs();
-        return view('cod/index', ['title' => 'Αντικαταβολές', 'nav' => 'cod', 'tab' => $tab, 'carrier' => $carrier, 'summary' => CodRecon::summary(),
-            'pending' => $tab === 'pending' ? CodRecon::pending($carrier) : [], 'diffs' => $diffs, 'imports' => $tab === 'imports' ? CodRecon::imports() : [],
-            'cfg' => CodRecon::config(), 'carriers' => self::carriers()]);
+        $paid = $tab === 'paid' ? CodReport::paid($f) : [];
+        return view('cod/index', ['title' => 'Αντικαταβολές', 'nav' => 'cod', 'tab' => $tab, 'f' => $f, 'carrier' => $f['carrier'], 'summary' => CodRecon::summary(),
+            'pending' => $tab === 'pending' ? CodReport::pending($f) : [], 'aging' => $tab === 'pending' ? CodReport::aging($f) : [],
+            'paid' => $paid, 'paidBy' => CodReport::paidByCarrier($paid), 'paidDays' => CodReport::paidByDay($paid, $f['from'], $f['to']),
+            'diffs' => $diffs, 'diffRows' => $tab === 'diffs' ? CodReport::diffs($f) : [], 'imports' => $tab === 'imports' ? CodReport::imports($f) : [],
+            'cfg' => CodRecon::config(), 'carriers' => self::carriers(), 'allCarriers' => CodReport::carriers()]);
     }
 
     /** Μεταφορείς με αντικαταβολές (για την επιλογή στην εισαγωγή). */
@@ -156,15 +160,17 @@ final class CodController
 
     public function export(): never
     {
-        $rows = CodRecon::pending((string) input('carrier', '') ?: null);
+        // Η εξαγωγή παίρνει την καρτέλα και τα φίλτρα της οθόνης
+        $tab = (string) input('tab', 'pending');
+        $tab = isset(self::TABS[$tab]) ? $tab : 'pending';
+        [$name, $head, $rows] = CodReport::export(CodReport::filters($_GET, $tab));
         header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="antikatavoles-ekkremeis-' . date('Ymd') . '.csv"');
+        header('Content-Disposition: attachment; filename="antikatavoles-' . $name . '-' . date('Ymd') . '.csv"');
         $out = fopen('php://output', 'w');
         fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['Voucher', 'Μεταφορέας', 'Παραγγελία', 'Πελάτης', 'Ποσό', 'Αποστολή', 'Παράδοση', 'Ημέρες', 'Καθυστέρηση'], ';');
+        fputcsv($out, $head, ';');
         foreach ($rows as $r) {
-            fputcsv($out, [$r['number'], Carriers::name($r['carrier']), $r['fincode'], $r['customer_name'], number_format((float) $r['cod'], 2, ',', ''), dt($r['created_at'], 'd/m/Y'),
-                $r['delivered_at'] ? dt($r['delivered_at'], 'd/m/Y') : '', $r['age'], $r['late'] ? 'ναι' : ''], ';');
+            fputcsv($out, array_map(static fn($v) => preg_match('/^[=+\-@]/', (string) $v) && !is_numeric(str_replace(',', '.', (string) $v)) ? "'" . $v : (string) $v, $r), ';');
         }
         exit;
     }

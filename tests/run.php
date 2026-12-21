@@ -1804,6 +1804,7 @@ try {
     require __DIR__ . '/unbatch.php';
     require __DIR__ . '/live.php';
     require __DIR__ . '/orderedit.php';
+    require __DIR__ . '/cod_report.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {
