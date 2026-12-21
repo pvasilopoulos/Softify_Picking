@@ -86,6 +86,18 @@ try {
 } catch (GraphException) {
 }
 check('M365: 401 από το Graph σβήνει την cache του token', (string) Settings::meta('m365_token') === '');
+Graph::token();
+$graph['GET /users/z'] = [403, ['error' => ['code' => 'Authorization_RequestDenied', 'message' => 'Insufficient privileges']]];
+try {
+    Graph::call('GET', '/users/z');
+} catch (GraphException) {
+}
+$b64 = static fn($x) => rtrim(strtr(base64_encode((string) json_encode($x)), '+/', '-_'), '=');
+$tokR = Graph::roles($b64(['alg' => 'RS256']) . '.' . $b64(['roles' => ['User.Read.All', 'Mail.Send']]) . '.sig');
+$cfgAll = ['sso' => true, 'mail' => true, 'cod_mailbox' => '', 'files' => true, 'calendar' => false];
+check('M365: 403 σβήνει την cache του token (νέο δικαίωμα ισχύει αμέσως)· η δοκιμή δείχνει τι δικαιώματα λείπουν',
+    (string) Settings::meta('m365_token') === '' && $tokR === ['Mail.Send', 'User.Read.All'] && Graph::roles('not-a-jwt') === []
+    && Graph::missing($tokR, $cfgAll) === ['GroupMember.Read.All', 'Sites.ReadWrite.All'] && Graph::missing(['Directory.Read.All', 'Sites.Selected', 'Mail.Send'], $cfgAll) === []);
 
 // ---------- Σύνδεση με Microsoft: id_token ----------
 $jwt = static function (array $p): string {

@@ -179,7 +179,7 @@ final class Sso
             'Σύνδεση με Microsoft χωρίς ρόλο: ' . $cl['upn'] . ($groups === null ? ' (οι ομάδες δεν διαβάστηκαν)' : ' · ομάδες: ' . count($groups)), 'security', 'security');
         $link = ' Αν έχετε ήδη χρήστη στην εφαρμογή, ο διαχειριστής μπορεί να γράψει το ' . $cl['upn'] . ' στο «Λογαριασμός Microsoft» του χρήστη σας.';
         if ($groups === null) {
-            return 'Δεν ήταν δυνατό να διαβαστούν οι ομάδες του λογαριασμού ' . $cl['upn'] . ' στο Entra: χρειάζεται το δικαίωμα GroupMember.Read.All (Application) με «Grant admin consent».' . $link;
+            return 'Δεν ήταν δυνατό να διαβαστούν οι ομάδες του λογαριασμού ' . $cl['upn'] . ' στο Entra: χρειάζεται το δικαίωμα GroupMember.Read.All (Application) με «Grant admin consent». Αν το δώσατε μόλις, δοκιμάστε ξανά: η «Δοκιμή σύνδεσης» στις Ρυθμίσεις δείχνει ποια δικαιώματα βλέπει η εφαρμογή.' . $link;
         }
         if (!$c['sso_groups'] && $c['sso_default'] === '') {
             return 'Δεν έχουν οριστεί ομάδες Entra με πρόσβαση (Ρυθμίσεις → Microsoft 365 → Ομάδες Entra → ρόλοι).' . $link;

@@ -198,8 +198,8 @@ final class Graph
             $raw = (string) json_encode($json, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
         $r = Http::send($method, $url, $h, $raw, 45);
-        if ($r['status'] === 401) {
-            Settings::setMeta('m365_token', '');   // ίσως ανακλήθηκε: την επόμενη φορά νέο token
+        if ($r['status'] === 401 || $r['status'] === 403) {
+            Settings::setMeta('m365_token', '');   // ανακλήθηκε ή δόθηκε νέο δικαίωμα μετά την έκδοσή του: την επόμενη φορά νέο token
         }
         if ($r['status'] >= 400) {
             $j = json_decode($r['body'], true) ?: [];
@@ -208,6 +208,42 @@ final class Graph
         return $r['body'] === '' ? [] : (json_decode($r['body'], true) ?: ['_raw' => $r['body']]);
     }
 
+    /** Τα δικαιώματα εφαρμογής (claim «roles») που περιέχει ένα access token. */
+    public static function roles(string $token): array
+    {
+        $p = explode('.', $token);
+        $j = count($p) === 3 ? json_decode((string) base64_decode(strtr($p[1], '-_', '+/'), true), true) : null;
+        $r = array_values(array_map('strval', (array) ($j['roles'] ?? [])));
+        sort($r);
+        return $r;
+    }
+
+    /**
+     * Ποια δικαιώματα λείπουν για τις ενεργές λειτουργίες (με τα ισοδύναμα ευρύτερα δικαιώματα).
+     * @return list<string>
+     */
+    public static function missing(array $roles, ?array $c = null): array
+    {
+        $c ??= self::config();
+        $need = [];
+        if ($c['sso']) {
+            $need['User.Read.All'] = ['User.Read.All', 'User.ReadWrite.All', 'Directory.Read.All', 'Directory.ReadWrite.All'];
+            $need['GroupMember.Read.All'] = ['GroupMember.Read.All', 'Group.Read.All', 'Group.ReadWrite.All', 'Directory.Read.All', 'Directory.ReadWrite.All'];
+        }
+        if ($c['mail']) {
+            $need['Mail.Send'] = ['Mail.Send'];
+        }
+        if ($c['cod_mailbox'] !== '') {
+            $need['Mail.ReadWrite'] = ['Mail.ReadWrite'];
+        }
+        if ($c['files']) {
+            $need['Sites.ReadWrite.All'] = ['Sites.ReadWrite.All', 'Sites.Selected', 'Sites.FullControl.All', 'Sites.Manage.All'];
+        }
+        if ($c['calendar']) {
+            $need['Calendars.ReadWrite'] = ['Calendars.ReadWrite'];
+        }
+        return array_keys(array_filter($need, static fn($alt) => !array_intersect($alt, $roles)));
+    }
     /** Λήψη αρχείου από προ-εξουσιοδοτημένο σύνδεσμο (@microsoft.graph.downloadUrl του SharePoint). */
     public static function download(string $url): string
     {
@@ -245,10 +281,15 @@ final class Graph
         $c = self::config();
         $out = [];
         try {
-            self::token();
-            $out[] = ['Σύνδεση εφαρμογής', true, 'Token από το Microsoft Entra'];
+            Settings::setMeta('m365_token', '');   // πάντα νέο token: δείχνει τα δικαιώματα όπως είναι τώρα στο Entra
+            $roles = self::roles(self::token());
+            $out[] = ['Σύνδεση εφαρμογής', true, 'Token από το Microsoft Entra · δικαιώματα: ' . ($roles ? implode(', ', $roles) : 'κανένα')];
         } catch (\Throwable $e) {
             return [['Σύνδεση εφαρμογής', false, $e->getMessage()]];
+        }
+        $missing = self::missing($roles, $c);
+        if ($missing) {
+            $out[] = ['Δικαιώματα', false, 'Λείπουν (Application, με «Grant admin consent»): ' . implode(', ', $missing)];
         }
         $try = static function (string $label, callable $fn) use (&$out): void {
             try {
