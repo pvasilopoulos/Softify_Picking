@@ -1661,3 +1661,36 @@ document.addEventListener('click', function (e) {
   }
   tick(); setInterval(tick, 30000);
 })();
+
+// «Την έχει ανοιχτή και…» (εκτέλεση, επεξεργασία παραγγελίας): η μπάρα μένει στη θέση της ώστε να μην καλύπτει «Πίσω» και κουμπιά.
+// Όταν η μπάρα φύγει από την οθόνη, εμφανίζεται μικρό chip κάτω από την κορυφή της σελίδας· με κλικ γυρίζει στη μπάρα.
+(function () {
+  var chip = null, raf = 0;
+  var check = function () {
+    raf = 0;
+    var bar = Array.prototype.find.call(document.querySelectorAll('.xwho'), function (b) { return !b.hidden && b.offsetParent !== null; });
+    var top = document.querySelector('.topbar');
+    // Η κορυφή (με το «Πίσω») μπορεί να μένει σταθερή: το chip μπαίνει πάντα από κάτω της, ποτέ πάνω της
+    var limit = top ? Math.max(0, top.getBoundingClientRect().bottom) : 0;
+    var show = !!bar && bar.getBoundingClientRect().bottom < limit;
+    if (show && !chip) {
+      chip = document.createElement('div'); chip.id = 'xwhoFloat'; chip.setAttribute('role', 'status');
+      chip.addEventListener('click', function () { var b = document.querySelector('.xwho:not([hidden])'); if (b) { b.scrollIntoView({ behavior: 'smooth', block: 'center' }); } });
+      document.body.appendChild(chip);
+    }
+    if (!chip) { return; }
+    if (show) {
+      var who = bar.querySelector('b'), c = (document.querySelector('.content') || document.body).getBoundingClientRect();
+      chip.innerHTML = '👤 <span>Ανοιχτή και από</span> <b></b>';
+      chip.querySelector('b').textContent = who ? who.textContent : '';
+      chip.title = bar.textContent.trim();
+      chip.style.left = Math.round(c.left + c.width / 2) + 'px';
+      chip.style.top = Math.round(limit + 8) + 'px';
+    }
+    chip.classList.toggle('on', show);
+  };
+  var later = function () { if (!raf) { raf = requestAnimationFrame(check); } };
+  window.addEventListener('scroll', later, { passive: true });
+  window.addEventListener('resize', later);
+  setInterval(later, 1500);   // η μπάρα εμφανίζεται/αλλάζει από τον παλμό
+})();

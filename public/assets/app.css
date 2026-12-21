@@ -4565,6 +4565,10 @@ div.tl-prev{padding:12px 14px;border:1px solid var(--line);border-left-width:4px
 .xwho{margin:-4px 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:13px;font-weight:600}
 /* Αλλαγές παραγγελιών: τοπική ενημέρωση */
 .oe-grid .oe-f-wide{grid-column:1/-1}
-/* «Την έχει ανοιχτή και…»: ακολουθεί διακριτικά το scroll */
-.xwho{position:sticky;top:8px;z-index:30;background:linear-gradient(var(--warn-soft),var(--warn-soft)),var(--surface);border:1px solid color-mix(in srgb,var(--warn) 25%,transparent);box-shadow:0 4px 14px rgba(0,0,0,.08)}
+/* «Την έχει ανοιχτή και…»: στη θέση της· όταν φύγει από την οθόνη (μαζί με την κορυφή με το «Πίσω») εμφανίζεται μικρό chip */
+.xwho{border:1px solid color-mix(in srgb,var(--warn) 25%,transparent)}
 .exec-card>.xwho{margin:10px 10px 0;border-radius:10px}
+#xwhoFloat{position:fixed;top:10px;z-index:60;transform:translate(-50%,-8px);opacity:0;pointer-events:none;max-width:min(520px,calc(100vw - 32px));display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);background:linear-gradient(var(--warn-soft),var(--warn-soft)),var(--surface);color:var(--warn);font-size:12px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.10);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;transition:opacity .18s,transform .18s}
+#xwhoFloat.on{opacity:.96;transform:translate(-50%,0);pointer-events:auto}
+#xwhoFloat b{overflow:hidden;text-overflow:ellipsis}
+@media print{#xwhoFloat{display:none}}
