@@ -242,13 +242,106 @@ function vendor_load(): bool
     if ($ok !== null) {
         return $ok;
     }
+    $GLOBALS['__vendor_error'] = null;
     if (!is_file(ROOT . '/vendor/autoload.php')) {
+        $GLOBALS['__vendor_error'] = 'δεν υπάρχει ο φάκελος vendor στον server';
         return $ok = false;
     }
     try {
         require_once ROOT . '/vendor/autoload.php';
         return $ok = true;
-    } catch (\Throwable) {
+    } catch (\Throwable $e) {
+        $GLOBALS['__vendor_error'] = mb_substr($e->getMessage(), 0, 200);
+    }
+    // Ο έλεγχος του Composer απέτυχε (συνήθως παλιότερη PHP από όσο θέλει ένα πακέτο, π.χ. το open-telemetry του AI SDK):
+    // φορτώνονται μόνο τα πακέτα που δουλεύουν στην τρέχουσα PHP (dompdf, PHPMailer κ.λπ.)
+    try {
+        return $ok = vendor_fallback();
+    } catch (\Throwable $e) {
+        $GLOBALS['__vendor_error'] .= ' · ' . mb_substr($e->getMessage(), 0, 150);
         return $ok = false;
     }
+}
+
+/** Γιατί δεν φορτώθηκε (ή φορτώθηκε μερικώς) ο φάκελος vendor· null = κανονικά. */
+function vendor_error(): ?string
+{
+    return $GLOBALS['__vendor_error'] ?? null;
+}
+
+/** Μήνυμα για βιβλιοθήκη που λείπει, με την αιτία και την έκδοση PHP. */
+function vendor_missing(string $lib): string
+{
+    vendor_load();
+    $why = vendor_error();
+    return 'Δεν φορτώθηκε η βιβλιοθήκη ' . $lib . ' (φάκελος vendor) στον server' . ($why ? ': ' . $why : '')
+        . ' · PHP ' . PHP_VERSION . '. Ανεβάστε ολόκληρο το πακέτο Plesk ή ορίστε PHP 8.3 στο Plesk → PHP Settings.';
+}
+
+/** Autoloader χωρίς τον έλεγχο πλατφόρμας του Composer, μόνο για πακέτα συμβατά με την τρέχουσα PHP. */
+function vendor_fallback(): bool
+{
+    $dir = ROOT . '/vendor';
+    if (!is_file("$dir/composer/ClassLoader.php") || !is_file("$dir/composer/installed.json")) {
+        return false;
+    }
+    $j = json_decode((string) file_get_contents("$dir/composer/installed.json"), true) ?: [];
+    $skip = [];
+    foreach ($j['packages'] ?? $j as $p) {
+        if (!vendor_php_ok((string) ($p['require']['php'] ?? ''))) {
+            $skip[] = "$dir/" . $p['name'] . '/';
+        }
+    }
+    $bad = static function (string $path) use ($skip): bool {
+        $path = str_replace('\\', '/', $path);
+        foreach ($skip as $s) {
+            if (str_starts_with($path, str_replace('\\', '/', $s))) {
+                return true;
+            }
+        }
+        return false;
+    };
+    require_once "$dir/composer/ClassLoader.php";
+    $loader = new \Composer\Autoload\ClassLoader($dir);
+    foreach ((array) (require "$dir/composer/autoload_psr4.php") as $ns => $paths) {
+        $paths = array_values(array_filter((array) $paths, static fn($p) => !$bad($p)));
+        if ($paths) {
+            $loader->setPsr4($ns, $paths);
+        }
+    }
+    foreach ((array) (require "$dir/composer/autoload_namespaces.php") as $ns => $paths) {
+        $paths = array_values(array_filter((array) $paths, static fn($p) => !$bad($p)));
+        if ($paths) {
+            $loader->set($ns, $paths);
+        }
+    }
+    $loader->addClassMap(array_filter((array) (require "$dir/composer/autoload_classmap.php"), static fn($p) => !$bad($p)));
+    $loader->register(true);
+    foreach ((array) (is_file("$dir/composer/autoload_files.php") ? require "$dir/composer/autoload_files.php" : []) as $file) {
+        if (!$bad($file) && is_file($file)) {
+            require_once $file;
+        }
+    }
+    if ($skip) {
+        $GLOBALS['__vendor_error'] .= ' (φορτώθηκαν τα υπόλοιπα πακέτα· εκτός: ' . implode(', ', array_map(static fn($s) => basename(dirname($s)) . '/' . basename($s), $skip)) . ')';
+    }
+    return true;
+}
+
+/** Ικανοποιεί η τρέχουσα PHP τον περιορισμό του πακέτου; (κατώτερο όριο οποιασδήποτε εναλλακτικής) */
+function vendor_php_ok(string $constraint): bool
+{
+    if (trim($constraint) === '') {
+        return true;
+    }
+    foreach (preg_split('/\s*\|\|?\s*/', $constraint) as $alt) {
+        if (!preg_match('/(\d+)\.(\d+)(?:\.(\d+))?/', $alt, $m)) {
+            return true;
+        }
+        $min = (int) $m[1] * 10000 + (int) $m[2] * 100 + (int) ($m[3] ?? 0);
+        if (PHP_VERSION_ID >= $min) {
+            return true;
+        }
+    }
+    return false;
 }

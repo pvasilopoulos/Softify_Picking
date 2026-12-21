@@ -1794,6 +1794,9 @@ try {
     $hv = partial('settings/_help');
     check('Τεκμηρίωση: εγχειρίδιο και δυνατότητες σε PDF, χωρίς άγνωστα ονόματα', str_starts_with((string) file_get_contents((string) $HC::path('manual')), '%PDF') && $HC::path('features') !== null && $HC::path('../config/config') === null && $HC::path('x') === null
         && substr_count($hv, 'data-help-view=') === 2 && str_contains($hv, 'href="/help/manual?dl=1"'));
+    check('vendor: έκδοση PHP ανά πακέτο (για φόρτωση χωρίς τον έλεγχο του Composer) και μήνυμα με την αιτία',
+        vendor_php_ok('^7.1 || ^8.0') && vendor_php_ok('>=8.0.0') && !vendor_php_ok('^9.0') && vendor_php_ok('') && vendor_php_ok('^7.2.0 || ~8.0.0 || ~8.1.0')
+        && str_contains(vendor_missing('dompdf'), 'dompdf') && str_contains(vendor_missing('dompdf'), 'PHP ' . PHP_VERSION));
     require __DIR__ . '/carriers_track.php';
     require __DIR__ . '/shipping.php';
     require __DIR__ . '/m365.php';

@@ -68,7 +68,7 @@ final class Mailer
             return 'Ορίστε διεύθυνση αποστολέα (From).';
         }
         if (self::$outbox === null && !class_exists(\PHPMailer\PHPMailer\PHPMailer::class) && (!vendor_load() || !class_exists(\PHPMailer\PHPMailer\PHPMailer::class))) {
-            return 'Λείπει η βιβλιοθήκη PHPMailer (φάκελος vendor) στον server — ανεβάστε το πλήρες πακέτο.';
+            return vendor_missing('PHPMailer');
         }
         return null;
     }
@@ -107,7 +107,7 @@ final class Mailer
         }
         $c = self::config();
         if (!class_exists(\PHPMailer\PHPMailer\PHPMailer::class) && (!vendor_load() || !class_exists(\PHPMailer\PHPMailer\PHPMailer::class))) {
-            throw new \RuntimeException('Λείπει η βιβλιοθήκη PHPMailer (φάκελος vendor) στον server — ανεβάστε το πλήρες πακέτο.');
+            throw new \RuntimeException(vendor_missing('PHPMailer'));
         }
         $m = new \PHPMailer\PHPMailer\PHPMailer(true);
         try {

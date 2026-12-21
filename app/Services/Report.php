@@ -258,7 +258,7 @@ final class Report
     public static function pdf(array $d): string
     {
         if (!class_exists(\Dompdf\Dompdf::class) && (!vendor_load() || !class_exists(\Dompdf\Dompdf::class))) {
-            throw new \RuntimeException('Λείπει η βιβλιοθήκη dompdf (φάκελος vendor) στον server — ανεβάστε το πλήρες πακέτο.');
+            throw new \RuntimeException(vendor_missing('dompdf'));
         }
         $cache = ROOT . '/storage/dompdf';
         if (!is_dir($cache)) {
