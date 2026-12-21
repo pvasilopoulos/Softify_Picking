@@ -29,7 +29,7 @@ final class Controller
         }
         return view('@orderedit/edit', $state + [
             'title' => 'Επεξεργασία · ' . ($o['fincode'] ?: $o['findoc']), 'nav' => 'orders', 'o' => $o, 'lines' => $lines, 'acc' => $acc, 'fields' => Fields::all(),
-            'locked' => Edits::locked((int) $findoc), 'busy' => Edits::busy((int) $findoc), 'history' => Edits::list(['findoc' => (int) $findoc], 50),
+            'locked' => Edits::locked((int) $findoc), 'busy' => Edits::busy((int) $findoc), 'history' => Timeline::build($o, array_column($lines, null, 'mtrlines')),
             'variants' => $variants, 'carriers' => Fields::carriers(), 'back' => self::back(), 'in' => null, 'errors' => [], 'conflicts' => [], 'preview' => null, 'reason' => '',
         ]);
     }

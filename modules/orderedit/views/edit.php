@@ -1,7 +1,7 @@
 <?php
 /**
  * Επεξεργασία παραγγελίας.
- * @var array $o @var list<array> $lines @var array $acc @var array $fields @var array $locked @var ?string $busy @var list<array> $history
+ * @var array $o @var list<array> $lines @var array $acc @var array $fields @var array $locked @var ?string $busy @var list<array> $history (Timeline::build)
  * @var array $variants @var array $carriers @var string $back @var ?array $in @var array $errors @var list<array> $conflicts @var ?list<array> $preview @var string $reason
  */
 use Modules\Orderedit\Edits;
@@ -198,11 +198,7 @@ $hidden = static function (array $in, string $reason): string {
     <?php endif; ?>
   </form>
 
-  <section class="card">
-    <div class="card-h"><?= icon('activity', 16) ?> Ιστορικό αλλαγών <span class="muted"><?= count($history) ?></span></div>
-    <?php if (!$history): ?><p class="oe-p muted">Καμία αλλαγή από την εφαρμογή ακόμη.</p>
-    <?php else: ?><?= partial('@orderedit/_requests', ['rows' => $history, 'showOrder' => false, 'back' => $self . $backQ, 'byMl' => $byMl]) ?><?php endif; ?>
-  </section>
+  <?= partial('@orderedit/_timeline', ['items' => $history, 'back' => $self . $backQ, 'byMl' => $byMl, 'fincode' => (string) ($o['fincode'] ?: $o['findoc'])]) ?>
 </div>
 <script>
 // Πολλά τερματικά: ποιος άλλος έχει ανοιχτή την παραγγελία (εκτέλεση ή επεξεργασία) — παλμός κάθε 5″

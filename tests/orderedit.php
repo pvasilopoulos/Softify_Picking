@@ -255,7 +255,7 @@ $_SERVER['REQUEST_URI'] = '/orders/' . $o1 . '/edit';
 $C = new \Modules\Orderedit\Controller();
 $html = $C->edit((string) $o1);
 check('Σελίδα επεξεργασίας: πεδία, γραμμές, ιστορικό', str_contains($html, 'Επεξεργασία παραγγελίας') && str_contains($html, 'name="f[phone]"') && str_contains($html, 'name="q[1]"')
-    && substr_count($html, 'Έλεγχος αλλαγών</button>') === 2 && str_contains($html, 'Ιστορικό αλλαγών') && str_contains($html, 'Στο SoftOne'));
+    && substr_count($html, 'Έλεγχος αλλαγών</button>') === 2 && str_contains($html, 'Ιστορικό παραγγελίας') && str_contains($html, 'Στο SoftOne'));
 $html2 = $C->edit((string) $o2);
 check('Σελίδα επεξεργασίας: με voucher η διεύθυνση κλειδωμένη με την αιτία', str_contains($html2, 'name="f[ship_address]"') && str_contains($html2, 'ακυρώστε το πρώτα') && str_contains($html2, 'disabled'));
 $_POST = ['f' => ['phone' => '6933333333'], 'base' => ['phone' => $ord($o1)['phone']], 'reason' => '', 'step' => 'preview'];
@@ -363,6 +363,22 @@ $_GET['tab'] = 'erp';
 $sh = $C->setup();
 check('Ρυθμίσεις: επιλογή «Ενημέρωση δεδομένων εφαρμογής»', str_contains($sh, 'name="local"') && str_contains($sh, 'value="local" selected'));
 unset($_GET['tab']);
+// Ιστορικό παραγγελίας: αλλαγές + συμβάντα σε ένα χρονολόγιο, με φίλτρα στη σελίδα
+event('voucher', (string) $o4, ['carrier' => 'acs', 'number' => 'V-TL-1', 'parcels' => 2]);
+event('order.shortage', 'OE-4', ['findoc' => $o4, 'decision' => 'partial', 'short' => 1, 'picked' => 1]);
+event('order.shortage', 'OE-4', ['findoc' => 999, 'decision' => 'wait']);   // ίδιος κωδικός, άλλη παραγγελία
+$tl = \Modules\Orderedit\Timeline::build($ord($o4), array_column(Edits::lines($o4), null, 'mtrlines'));
+$cats = array_count_values(array_column($tl, 'cat'));
+$v = array_values(array_filter($tl, static fn($i) => $i['cat'] === 'ship'));
+$s = array_values(array_filter($tl, static fn($i) => $i['cat'] === 'short'));
+check('Ιστορικό: αλλαγές και συμβάντα (voucher, έλλειψη) με λεπτομέρειες, χωρίς συμβάντα άλλης παραγγελίας, νεότερα πρώτα',
+    ($cats['edit'] ?? 0) === 3 && count($v) === 1 && str_contains($v[0]['detail'], 'V-TL-1') && str_contains($v[0]['detail'], '2 δέματα')
+    && count($s) === 1 && str_contains($s[0]['detail'], 'Μερική αποστολή') && $tl[0]['at'] >= end($tl)['at'], json_encode($tl, JSON_UNESCAPED_UNICODE));
+$_SERVER['REQUEST_URI'] = '/orders/' . $o4 . '/edit';
+$hp4 = $C->edit((string) $o4);
+check('Ιστορικό στη σελίδα: κατηγορίες, αναζήτηση, κατάσταση, ταξινόμηση, «Θέλουν ενέργεια», CSV', str_contains($hp4, 'data-oe-tl') && str_contains($hp4, 'data-tl-cat="ship"')
+    && str_contains($hp4, 'data-tl-q') && str_contains($hp4, 'data-tl-sort') && str_contains($hp4, 'data-tl-act') && str_contains($hp4, 'data-tl-csv') && str_contains($hp4, 'Μόνο τοπικά'));
+$od->run("DELETE FROM events WHERE tenant_id = {T} AND ((ref = ? AND type = 'voucher') OR (ref = 'OE-4' AND type = 'order.shortage'))", [(string) $o4]);
 $setLocal('erp');
 $od->run('DELETE FROM oe_items WHERE tenant_id = {T} AND request_id IN (SELECT id FROM oe_requests WHERE tenant_id = {T} AND findoc = ?)', [$o4]);
 $od->run('DELETE FROM oe_requests WHERE tenant_id = {T} AND findoc = ?', [$o4]);
