@@ -3,12 +3,16 @@
  * Ρυθμίσεις επιστροφών: γενικά, λόγοι, τρόποι επιστροφής χρημάτων, αντιστοίχιση πληρωμών, gift cards, πάροχοι API, SoftOne.
  * @var array $cfg @var array $rcfg @var array $raw
  */
+use Modules\Returns\Payments;
 use Modules\Returns\Refunds;
 
-$tabs = ['general' => ['sliders', 'Γενικά'], 'methods' => ['wallet', 'Τρόποι επιστροφής'], 'providers' => ['card', 'PayPal · Viva · Stripe'], 'erp' => ['database', 'SoftOne']];
+$tabs = ['general' => ['sliders', 'Γενικά'], 'methods' => ['wallet', 'Τρόποι επιστροφής'], 'providers' => ['card', 'Πάροχοι πληρωμών'], 'erp' => ['database', 'SoftOne']];
 $n2 = static fn($v) => e(number_format((float) $v, 2, ',', ''));
 $kinds = ['instant' => 'Άμεσα', 'giftcard' => 'Gift card', 'transfer' => 'Μεταφορά', 'api' => 'API παρόχου'];
 $rawProv = (array) ((((array) ($raw['refunds'] ?? []))['providers']) ?? []);
+$provIcons = ['paypal' => 'wallet', 'viva' => 'card', 'stripe' => 'card', 'wrapp' => 'printer'];
+$hooks = ['viva' => ['Webhook (Viva → Settings → API Access → Webhooks): «Transaction Payment Created» και «Transaction Failed»', Payments::publicUrl('viva')],
+    'wrapp' => ['Webhook endpoint (Wrapp → Ρυθμίσεις λογαριασμού)', Payments::publicUrl('wrapp')]];
 ?>
 <div class="topbar">
   <?= back_btn(can('settings.manage') ? '/settings#returns' : '/m/returns') ?>
@@ -99,10 +103,12 @@ $rawProv = (array) ((((array) ($raw['refunds'] ?? []))['providers']) ?? []);
 
     <section class="card" data-pane="providers" hidden>
       <div class="card-b">
-        <p class="muted">Με ρυθμισμένο πάροχο, η επιστροφή στέλνεται κατευθείαν στη συναλλαγή του πελάτη (μερική ή ολική). Χωρίς ρύθμιση, ο τρόπος λειτουργεί χειροκίνητα (καταγραφή). Τα μυστικά κλειδιά αποθηκεύονται κρυπτογραφημένα και δεν εμφανίζονται ξανά. Ξεκινήστε με <b>sandbox</b>.</p>
-        <?php foreach (Refunds::PROVIDERS as $k => [$label, $fields, $help]): $p = $rcfg['providers'][$k]; $rp = (array) ($rawProv[$k] ?? []); ?>
+        <p class="muted">Με ρυθμισμένο πάροχο, η επιστροφή στέλνεται κατευθείαν στη συναλλαγή του πελάτη (μερική ή ολική) και οι εισπράξεις γίνονται στο τερματικό ή με σύνδεσμο πληρωμής. Χωρίς ρύθμιση, ο τρόπος λειτουργεί χειροκίνητα (καταγραφή). Τα μυστικά κλειδιά αποθηκεύονται κρυπτογραφημένα και δεν εμφανίζονται ξανά. Ξεκινήστε με <b>sandbox</b> (στο Wrapp: staging).</p>
+        <label class="f"><span>Δημόσια διεύθυνση εφαρμογής</span><input class="input mono" name="public_url" value="<?= e((string) ($raw['public_url'] ?? '')) ?>" placeholder="https://picking.example.gr" autocomplete="off">
+          <small class="muted">Για τα webhooks και την επιστροφή του πελάτη από το PayPal. Κενό = η διεύθυνση από την οποία ανοίγετε την εφαρμογή.</small></label>
+        <?php foreach (Refunds::PROVIDERS as $k => [$label, $fields, $help, $optional]): $p = $rcfg['providers'][$k]; $rp = (array) ($rawProv[$k] ?? []); ?>
         <div class="rt-prov">
-          <div class="rt-prov-h"><span class="rt-mic"><?= icon(Refunds::METHODS[$k][1], 18) ?></span><b><?= e($label) ?></b>
+          <div class="rt-prov-h"><span class="rt-mic"><?= icon($provIcons[$k] ?? 'card', 18) ?></span><b><?= e($label) ?></b>
             <span class="badge sm <?= $p['mode'] === 'live' ? 'ok' : ($p['mode'] === 'sandbox' ? 'warn' : '') ?>"><?= ['off' => 'Ανενεργό', 'sandbox' => 'Sandbox', 'live' => 'Live'][$p['mode']] ?></span>
             <span class="grow"></span>
             <select class="input" name="prov[<?= $k ?>][mode]"><option value="off" <?= $p['mode'] === 'off' ? 'selected' : '' ?>>Ανενεργό (χειροκίνητα)</option><option value="sandbox" <?= $p['mode'] === 'sandbox' ? 'selected' : '' ?>>Sandbox (δοκιμές)</option><option value="live" <?= $p['mode'] === 'live' ? 'selected' : '' ?>>Live</option></select>
@@ -110,7 +116,7 @@ $rawProv = (array) ((((array) ($raw['refunds'] ?? []))['providers']) ?? []);
           </div>
           <div class="fgrid2">
             <?php foreach ($fields as $f => $fl): $secret = in_array($f, Refunds::SECRETS, true); $has = $secret && (string) ($rp[$f] ?? '') !== ''; ?>
-            <label class="f"><span><?= e($fl) ?></span>
+            <label class="f"><span><?= e($fl) ?><?= in_array($f, $optional, true) ? ' <i class="muted">· προαιρετικό</i>' : '' ?></span>
               <?php if ($secret): ?>
                 <input class="input mono" type="password" name="prov[<?= $k ?>][<?= $f ?>]" value="" autocomplete="new-password" placeholder="<?= $has ? '•••••••• (αποθηκευμένο · κενό = χωρίς αλλαγή)' : '' ?>">
                 <?php if ($has): ?><span class="rt-chk"><input type="checkbox" name="prov[<?= $k ?>][clear_<?= $f ?>]" value="1"> Διαγραφή αποθηκευμένου</span><?php endif; ?>
@@ -119,6 +125,12 @@ $rawProv = (array) ((((array) ($raw['refunds'] ?? []))['providers']) ?? []);
               <?php endif; ?></label>
             <?php endforeach; ?>
           </div>
+          <?php if ($k === 'wrapp'): ?>
+          <div class="rt-devs"><b>Τερματικά</b>
+            <?php if ($p['devices']): foreach ($p['devices'] as $d): ?><span class="badge"><?= icon('card', 12) ?> <?= e($d['name'] ?: $d['id']) ?><?= $d['terminal_id'] !== '' ? ' · TID ' . e($d['terminal_id']) : '' ?></span><?php endforeach; else: ?><span class="muted">Κανένα ακόμη.</span><?php endif; ?>
+            <button class="btn sm" formaction="/m/returns/setup/devices" formnovalidate title="Φέρνει τα τερματικά του λογαριασμού Wrapp (αποθηκεύστε πρώτα τα στοιχεία)"><?= icon('sync', 13) ?> Ενημέρωση από το Wrapp</button></div>
+          <?php endif; ?>
+          <?php if (isset($hooks[$k])): ?><div class="rt-hook"><small class="muted"><?= e($hooks[$k][0]) ?></small><span class="rt-link"><input class="input mono" value="<?= e($hooks[$k][1]) ?>" readonly onclick="this.select()"><button type="button" class="btn sm ghost" data-copy="<?= e($hooks[$k][1]) ?>"><?= icon('copy', 13) ?></button></span></div><?php endif; ?>
           <small class="muted"><?= icon('info', 12) ?> <?= e($help) ?></small>
           <small class="rt-test-msg" data-test-msg="<?= $k ?>"></small>
         </div>
@@ -155,6 +167,7 @@ $rawProv = (array) ((((array) ($raw['refunds'] ?? []))['providers']) ?? []);
     f.querySelectorAll('[data-tab]').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-tab') === t); });
     f.querySelector('[data-tab-in]').value = t;
   }
+  f.addEventListener('click', function (e) { var c = e.target.closest('[data-copy]'); if (c) { navigator.clipboard && navigator.clipboard.writeText(c.getAttribute('data-copy')); c.classList.add('ok'); setTimeout(function () { c.classList.remove('ok'); }, 1200); } });
   f.querySelectorAll('[data-tab]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); show(a.getAttribute('data-tab')); history.replaceState(null, '', '#' + a.getAttribute('data-tab')); }); });
   show(location.hash.slice(1) || 'general');
   f.addEventListener('click', function (e) { var d = e.target.closest('[data-del]'); if (d) d.parentNode.remove(); });

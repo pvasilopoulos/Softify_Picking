@@ -115,6 +115,7 @@ final class Controller
             'late' => $win > 0 && $days !== null && $days > $win, 'days' => $days, 'totals' => Returns::totals($r, $lines), 'refunds' => Refunds::forReturn((int) $r['id']),
             'remaining' => Refunds::remaining($r), 'methods' => Refunds::enabled(), 'suggest' => Refunds::suggest($r['payment_name']), 'txn' => Refunds::orderTxn($r['findoc'] ? (int) $r['findoc'] : null),
             'history' => Returns::history((int) $r['id']), 'cfg' => Returns::config(), 'rcfg' => Refunds::config(),
+            'payments' => Payments::forReturn((int) $r['id']), 'owed' => Payments::owed($r), 'payMethods' => Payments::methods(),
             'others' => $r['findoc'] ? App::db()->all("SELECT id, code, status FROM rt_returns WHERE tenant_id = {T} AND findoc = ? AND id <> ? ORDER BY id", [(int) $r['findoc'], (int) $r['id']]) : []]);
     }
 
@@ -274,6 +275,10 @@ final class Controller
                     $res = Refunds::execute((int) $rid);
                     flash($res['ok'] ? 'success' : 'error', $res['ok'] ? ($res['msg'] ?? 'Έγινε.') : $res['error']);
                     break;
+                case 'check':
+                    $res = Refunds::poll((int) $rid);
+                    flash($res['ok'] ? 'success' : 'error', $res['ok'] ? ($res['msg'] ?? 'Ενημερώθηκε.') : $res['error']);
+                    break;
                 case 'not_done':
                     Refunds::notDone((int) $rid);
                     flash('success', 'Σημειώθηκε ότι δεν έγινε· μπορείτε να τη στείλετε ξανά ή να την ακυρώσετε.');
@@ -289,6 +294,151 @@ final class Controller
             flash('error', $e->getMessage());
         }
         self::back((int) $r['id'], '#refund');
+    }
+
+    // ------------------------------------------------------------------ εισπράξεις
+
+    public function payments(): string
+    {
+        $f = ['status' => (string) input('status', ''), 'method' => (string) input('method', ''), 'q' => trim((string) input('q', ''))];
+        $w = Refunds::provider('wrapp');
+        return view('@returns/payments', ['title' => 'Εισπράξεις', 'nav' => 'payments', 'list' => Payments::list($f), 'f' => $f, 'stats' => Payments::stats(),
+            'methods' => Payments::methods(), 'devices' => $w['devices'] ?? [], 'new' => (int) input('new', 0)]);
+    }
+
+    /** Νέα είσπραξη (από τη σελίδα Εισπράξεις ή από επιστροφή με αλλαγή). */
+    public function paymentStore(): never
+    {
+        $in = array_map(static fn($v) => is_scalar($v) ? (string) $v : '', array_intersect_key($_POST, array_flip(['method', 'amount', 'title', 'return_id', 'name', 'email', 'phone', 'device', 'reference', 'code', 'minutes'])));
+        try {
+            $res = Payments::create($in);
+        } catch (\Throwable $e) {
+            $res = ['ok' => false, 'error' => $e->getMessage()];
+        }
+        if (is_json_request()) {
+            json_out($res);
+        }
+        flash($res['ok'] ? 'success' : 'error', $res['ok'] ? ($res['msg'] ?? 'Καταχωρήθηκε.') : $res['error']);
+        if (!$res['ok'] && empty($res['id'])) {
+            $_SESSION['rt_pay_form'] = array_diff_key($in, ['code' => 1]);
+        }
+        $rid = (int) ($in['return_id'] ?? 0);
+        redirect($rid ? '/m/returns/' . $rid . '#pay' : '/m/returns/payments' . (!empty($res['id']) ? '?new=' . (int) $res['id'] : ''));
+    }
+
+    public function paymentAction(string $pid): never
+    {
+        $p = Payments::get((int) $pid) ?? abort(404, 'Η είσπραξη δεν βρέθηκε.');
+        $do = (string) input('do', '');
+        try {
+            $res = match ($do) {
+                'check' => Payments::poll((int) $pid),
+                'cancel' => ($e = Payments::cancel((int) $pid)) ? ['ok' => false, 'error' => $e] : ['ok' => true, 'msg' => 'Ακυρώθηκε.'],
+                // Ο πελάτης πλήρωσε αλλά δεν ήρθε ειδοποίηση (π.χ. επιβεβαίωση από το site του παρόχου): χειροκίνητα
+                'done' => $p['status'] === 'waiting' || $p['status'] === 'failed'
+                    ? Payments::done((int) $pid, ['ref' => mb_substr(trim((string) input('reference', '')), 0, 120) ?: 'Χειροκίνητη επιβεβαίωση'])
+                    : ['ok' => false, 'error' => 'Η είσπραξη δεν περιμένει πληρωμή.'],
+                default => ['ok' => false, 'error' => 'Άγνωστη ενέργεια.'],
+            };
+        } catch (\RuntimeException $e) {
+            $res = ['ok' => false, 'error' => $e->getMessage()];
+        }
+        if (is_json_request()) {
+            json_out($res + ['status' => Payments::get((int) $pid)['status'] ?? null]);
+        }
+        flash($res['ok'] ? 'success' : 'error', $res['ok'] ? ($res['msg'] ?? 'Ενημερώθηκε.') : $res['error']);
+        redirect($p['return_id'] ? '/m/returns/' . (int) $p['return_id'] . '#pay' : '/m/returns/payments');
+    }
+
+    /** Ρυθμίσεις: τερματικά από το Wrapp. */
+    public function wrappDevices(): never
+    {
+        $p = Refunds::provider('wrapp');
+        if (!$p) {
+            flash('error', 'Συμπληρώστε και αποθηκεύστε πρώτα το API key, τον χρήστη και το περιβάλλον του Wrapp.');
+            redirect('/m/returns/setup#providers');
+        }
+        try {
+            $list = Wrapp::devices($p);
+        } catch (ProviderException $e) {
+            flash('error', $e->getMessage());
+            redirect('/m/returns/setup#providers');
+        }
+        $c = (array) (Settings::get('returns') ?? []);
+        $c['refunds']['providers']['wrapp']['devices'] = $list;
+        Settings::set('returns', $c);
+        Returns::reset();
+        Refunds::reset();
+        flash('success', count($list) ? 'Βρέθηκαν ' . count($list) . ' τερματικά.' : 'Δεν υπάρχουν τερματικά στο Wrapp· προσθέστε τα στον λογαριασμό Wrapp.');
+        redirect('/m/returns/setup#providers');
+    }
+
+    // ------------------------------------------------------------------ δημόσιες διευθύνσεις παρόχων
+
+    /** Viva: επαλήθευση webhook (GET) με το κλειδί του λογαριασμού. */
+    public function vivaVerify(string $key): never
+    {
+        if (!Payments::auth($key) || !($p = Refunds::provider('viva'))) {
+            abort(404);
+        }
+        try {
+            json_out(['Key' => Providers::vivaHookKey($p)]);
+        } catch (ProviderException) {
+            abort(502);
+        }
+    }
+
+    public function vivaHook(string $key): never
+    {
+        if (!Payments::auth($key)) {
+            abort(404);
+        }
+        $j = json_decode((string) file_get_contents('php://input'), true);
+        json_out(['ok' => true, 'result' => is_array($j) ? Payments::vivaHook($j) : 'ignored']);
+    }
+
+    /** Wrapp: issued-invoice / pos-payment, με υπογραφή X-Webhook-Secret (HMAC-SHA256 του σώματος με το API key). */
+    public function wrappHook(string $key): never
+    {
+        if (!Payments::auth($key) || !($p = Refunds::provider('wrapp'))) {
+            abort(404);
+        }
+        $raw = (string) file_get_contents('php://input');
+        if (!Wrapp::verify($p, $raw, (string) ($_SERVER['HTTP_X_WEBHOOK_SECRET'] ?? ''))) {
+            Audit::log('returns.hook_denied', 'wrapp', [], 'Webhook Wrapp με λάθος υπογραφή', 'security', 'returns');
+            abort(401);
+        }
+        $j = json_decode($raw, true);
+        json_out(['ok' => true, 'result' => is_array($j) ? Payments::wrappHook((string) ($_SERVER['HTTP_EVENT_TYPE'] ?? ''), $j) : 'ignored']);
+    }
+
+    /** PayPal: ο πελάτης επιστρέφει μετά την έγκριση → ολοκλήρωση πληρωμής (capture) και απλή σελίδα αποτελέσματος. */
+    public function paypalReturn(string $key, string $token): never
+    {
+        if (!Payments::auth($key) || !preg_match('/^[a-f0-9]{32}$/', $token)) {
+            abort(404);
+        }
+        $id = (int) App::db()->value("SELECT id FROM rt_payments WHERE tenant_id = {T} AND method = 'paypal' AND token = ?", [$token]);
+        if (!$id) {
+            abort(404);
+        }
+        $status = Payments::get($id)['status'];
+        if (!input('cancel') && $status === 'waiting') {
+            $status = (string) (Payments::poll($id)['status'] ?? 'waiting');
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        header('X-Robots-Tag: noindex, nofollow');
+        header('Referrer-Policy: no-referrer');
+        [$t, $m] = match (true) {
+            $status === 'done' => ['Ευχαριστούμε!', 'Η πληρωμή ολοκληρώθηκε.'],
+            (bool) input('cancel') => ['Η πληρωμή ακυρώθηκε', 'Δεν χρεωθήκατε. Μπορείτε να ανοίξετε ξανά τον σύνδεσμο που λάβατε.'],
+            $status === 'failed' => ['Η πληρωμή δεν ολοκληρώθηκε', 'Επικοινωνήστε με το κατάστημα.'],
+            default => ['Η πληρωμή είναι σε επεξεργασία', 'Θα ενημερωθείτε μόλις ολοκληρωθεί.'],
+        };
+        echo '<!doctype html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . e($t) . '</title>'
+            . '<style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f5f6f8;color:#1d2433}main{background:#fff;padding:32px 28px;border-radius:16px;max-width:420px;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.08)}h1{font-size:22px;margin:0 0 8px}</style>'
+            . '</head><body><main><h1>' . e($t) . '</h1><p>' . e($m) . '</p></main></body></html>';
+        exit;
     }
 
     public function bankCsv(): never
@@ -447,9 +597,15 @@ final class Controller
                     $providers[$k][$f] = mb_substr($v, 0, 120);
                 }
             }
+            if ($k === 'wrapp') {
+                $providers[$k]['devices'] = (array) ($prev['devices'] ?? []);
+            }
         }
         $order = array_values(array_filter(explode(',', (string) ($p['order'] ?? '')), static fn($x) => preg_match('/^[a-z0-9_]+$/', $x)));
+        $pub = rtrim(trim((string) ($p['public_url'] ?? '')), '/');
         $new = [
+            'hooks' => (string) ($old['hooks'] ?? ''),
+            'public_url' => preg_match('#^https?://[^\s/]+(/[^\s]*)?$#', $pub) ? mb_substr($pub, 0, 200) : '',
             'window_days' => max(0, min(365, (int) ($p['window_days'] ?? 30))),
             'reasons' => $reasons ?: Returns::DEFAULT_REASONS,
             'fee' => $num('fee'), 'shipping' => $num('shipping'), 'approve_over' => $num('approve_over'), 'cash_max' => $num('cash_max', 500),

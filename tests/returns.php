@@ -10,10 +10,12 @@ use App\Core\Modules;
 use App\Core\Settings;
 use App\Soft1\Soft1Exception;
 use Modules\Returns\GiftCards;
+use Modules\Returns\Payments;
 use Modules\Returns\ProviderException;
 use Modules\Returns\Providers;
 use Modules\Returns\Refunds;
 use Modules\Returns\Returns;
+use Modules\Returns\Wrapp;
 
 echo "▶ Επιστροφές & αλλαγές\n";
 $rd = App::db();
@@ -435,6 +437,158 @@ try {
 check('Δικαιώματα: χωρίς returns.run / returns.refund δεν ανοίγει η λίστα, ούτε φαίνεται στο μενού', $denied && !Menu_allowed_rt('returns'));
 $rtUser('admin');
 
+// ---------- Εισπράξεις & POS μέσω Wrapp, σύνδεσμοι Viva / IRIS / PayPal (ψεύτικο HTTP)
+$cfgP = Settings::get('returns');
+$cfgP['refunds']['on'] = ['pos' => true, 'iris' => true, 'cash' => true, 'viva' => true];
+$cfgP['refunds']['providers'] = [
+    'wrapp' => ['mode' => 'sandbox', 'api_key' => Crypto::encrypt('w-key'), 'user' => 'shop@example.test', 'book_sale' => 'book-111', 'book_credit' => 'book-114', 'vat' => '24', 'class_cat' => '', 'class_type' => '',
+        'devices' => [['id' => 'dev-1', 'name' => 'Ταμείο 1', 'terminal_id' => '160000001']]],
+    'viva' => ['mode' => 'sandbox', 'merchant_id' => 'm-1', 'api_key' => Crypto::encrypt('k-secret'), 'client_id' => 'sc-id', 'client_secret' => Crypto::encrypt('sc-secret'), 'source_code' => '1234'],
+    'paypal' => ['mode' => 'sandbox', 'client_id' => 'cid', 'secret' => Crypto::encrypt('psecret')],
+];
+$cfgP['hooks'] = str_repeat('ab', 16);
+Settings::set('returns', $cfgP);
+Returns::reset();
+$http = [];
+$wrappInv = [];   // id => απάντηση GET
+Providers::$fake = static function (string $method, string $url, array $headers, ?string $body) use (&$http, &$wrappInv): array {
+    $http[] = [$method, $url, $headers, $body];
+    $j = $body ? (json_decode($body, true) ?: []) : [];
+    return match (true) {
+        str_ends_with($url, 'staging.wrapp.ai/api/v1/login') => ($j['api_key'] ?? '') === 'w-key' && ($j['email'] ?? '') === 'shop@example.test'
+            ? [200, json_encode(['data' => ['type' => 'jwt', 'attributes' => ['jwt' => 'jwt-1']]])] : [403, '{"errors":[{"title":"Forbidden"}]}'],
+        str_ends_with($url, '/pos_devices') => [200, json_encode([['id' => 'dev-1', 'name' => 'Ταμείο 1', 'terminal_id' => '160000001', 'merchant_id' => null], ['id' => 'dev-2', 'name' => 'Ταμείο 2', 'terminal_id' => '160000002']])],
+        $method === 'POST' && str_ends_with($url, '/api/v1/invoices') => [200, json_encode(['id' => 'inv-' . $j['invoice_type_code'] . '-' . count($http), 'my_data_mark' => null, 'card_type' => null])],
+        $method === 'GET' && str_contains($url, '/api/v1/invoices/') => [200, json_encode($wrappInv[basename($url)] ?? ['id' => basename($url)])],
+        str_contains($url, '/abort_session') => [200, '{"message":"Session aborted successfully"}'],
+        str_ends_with($url, '/connect/token') => [200, '{"access_token":"viva-tok","expires_in":3600}'],
+        str_ends_with($url, '/checkout/v2/orders') => [200, '{"orderCode":7271532565172601}'],
+        str_contains($url, '/api/transactions?ordercode=7271532565172601') => [200, json_encode(['Transactions' => [['StatusId' => 'F', 'TransactionId' => 'viva-tx-9', 'Amount' => 12.5, 'TransactionTypeId' => 60]]])],
+        str_contains($url, '/api/messages/config/token') => [200, '{"Key":"hook-key-1"}'],
+        $method === 'DELETE' && str_contains($url, '/api/transactions/') => [200, json_encode(['Success' => true, 'TransactionId' => 'iris-refund-1'])],
+        str_ends_with($url, '/v1/oauth2/token') => [200, '{"access_token":"pp-tok"}'],
+        $method === 'POST' && str_ends_with($url, '/v2/checkout/orders') => [201, json_encode(['id' => 'PP-ORDER-1', 'status' => 'PAYER_ACTION_REQUIRED', 'links' => [['rel' => 'payer-action', 'href' => 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1']]])],
+        $method === 'GET' && str_ends_with($url, '/v2/checkout/orders/PP-ORDER-1') => [200, '{"id":"PP-ORDER-1","status":"APPROVED"}'],
+        str_ends_with($url, '/v2/checkout/orders/PP-ORDER-1/capture') => [201, json_encode(['id' => 'PP-ORDER-1', 'status' => 'COMPLETED', 'purchase_units' => [['payments' => ['captures' => [['id' => 'CAP-77', 'status' => 'COMPLETED']]]]]])],
+        default => [404, '{}'],
+    };
+};
+$pm = Payments::methods();
+check('Εισπράξεις: τρόποι έτοιμοι με τους παρόχους (POS με βιβλίο και τερματικό, Viva με Smart Checkout, PayPal)', $pm['pos']['ready'] && $pm['viva']['ready'] && $pm['iris']['ready'] && $pm['paypal']['ready'] && $pm['cash']['ready']);
+// Χρέωση στο τερματικό
+$p1 = Payments::create(['method' => 'pos', 'amount' => '24,80', 'title' => 'Αγορά gift card', 'device' => 'dev-1', 'name' => 'Ελένη Δ.']);
+$inv = array_values(array_filter($http, static fn($h) => $h[0] === 'POST' && str_ends_with($h[1], '/invoices')));
+$ib = json_decode((string) ($inv[0][3] ?? '{}'), true);
+check('POS (Wrapp): απόδειξη 11.1 με κάρτα και τερματικό, σύνολα με ΦΠΑ 24%, Bearer JWT, περιμένει την κάρτα', $p1['ok'] && $p1['status'] === 'waiting'
+    && ($ib['invoice_type_code'] ?? '') === '11.1' && $ib['payment_method_type'] === 3 && $ib['pos_device_id'] === 'dev-1' && $ib['billing_book_id'] === 'book-111'
+    && abs($ib['net_total_amount'] - 20.0) < 0.001 && abs($ib['vat_total_amount'] - 4.8) < 0.001 && abs($ib['payable_total_amount'] - 24.8) < 0.001
+    && $ib['invoice_lines'][0]['vat_rate'] === 24 && $ib['counterpart']['name'] === 'Ελένη Δ.' && in_array('Authorization: Bearer jwt-1', $inv[0][2], true)
+    && str_starts_with($ib['external_id'], 'softify-'), json_encode([$p1, $ib], JSON_UNESCAPED_UNICODE));
+$pRow = Payments::get($p1['id']);
+$wrappInv[$pRow['provider_ref']] = ['id' => $pRow['provider_ref']];
+$c1 = Payments::poll($p1['id']);
+$wrappInv[$pRow['provider_ref']] = ['id' => $pRow['provider_ref'], 'card_type' => 'VISA', 'card_number' => 'XXXX-XXXX-XXXX-1234', 'transaction_id' => 'sig-1', 'my_data_mark' => '400001', 'wrapp_invoice_url' => 'https://wrapp.ai/i/1'];
+$c2 = Payments::poll($p1['id']);
+$pd = json_decode((string) Payments::get($p1['id'])['details'], true);
+check('POS: «Έλεγχος» → αναμονή μέχρι την κάρτα, μετά «Πληρώθηκε» με κάρτα, ΜΑΡΚ και απόδειξη', $c1['status'] === 'waiting' && $c2['status'] === 'done'
+    && Payments::get($p1['id'])['status'] === 'done' && $pd['card'] === 'VISA XXXX-XXXX-XXXX-1234' && $pd['mark'] === '400001' && $pd['receipt'] === 'https://wrapp.ai/i/1', json_encode([$c1, $c2, $pd], JSON_UNESCAPED_UNICODE));
+$p0 = Payments::create(['method' => 'pos', 'amount' => '5', 'device' => 'dev-9']);
+$px = Payments::create(['method' => 'cash', 'amount' => '0']);
+check('Εισπράξεις: άγνωστο τερματικό, μηδενικό ποσό → μήνυμα', !$p0['ok'] && str_contains($p0['error'], 'τερματικό') && !$px['ok']);
+// Webhook Wrapp
+$p2 = Payments::create(['method' => 'pos', 'amount' => '10', 'device' => 'dev-1']);
+$ref2 = (string) Payments::get($p2['id'])['provider_ref'];
+$raw = json_encode(['id' => $ref2, 'card_type' => 'MASTERCARD', 'card_number' => 'XXXX-0001', 'transaction_id' => 'sig-2']);
+$wp = Refunds::provider('wrapp');
+check('Webhook Wrapp: υπογραφή HMAC-SHA256 με το API key· λάθος υπογραφή απορρίπτεται', Wrapp::verify($wp, $raw, hash_hmac('sha256', $raw, 'w-key')) && !Wrapp::verify($wp, $raw, hash_hmac('sha256', $raw, 'other')) && !Wrapp::verify($wp, $raw, ''));
+$p3 = Payments::create(['method' => 'pos', 'amount' => '3', 'device' => 'dev-1']);
+$h1 = Payments::wrappHook('issued-invoice', json_decode($raw, true));
+$h2 = Payments::wrappHook('pos-payment', ['errors' => 'Η συναλλαγή ακυρώθηκε από τον χρήστη (1000)', 'invoice_id' => (string) Payments::get($p3['id'])['provider_ref']]);
+$h3 = Payments::wrappHook('issued-invoice', ['id' => 'άγνωστο']);
+check('Webhook Wrapp: issued-invoice → πληρώθηκε· pos-payment → απέτυχε με το μήνυμα του τερματικού· άγνωστο αγνοείται', $h1 === 'done' && Payments::get($p2['id'])['status'] === 'done'
+    && $h2 === 'failed' && Payments::get($p3['id'])['status'] === 'failed' && str_contains((string) Payments::get($p3['id'])['error'], '(1000)') && $h3 === 'unknown');
+$p4 = Payments::create(['method' => 'pos', 'amount' => '4', 'device' => 'dev-1']);
+check('Ακύρωση είσπραξης στο τερματικό: abort_session στο Wrapp', Payments::cancel($p4['id']) === null && Payments::get($p4['id'])['status'] === 'cancelled'
+    && str_contains(end($http)[1], '/pos_sessions/') && Payments::cancel($p1['id']) !== null);
+// Σύνδεσμος Viva / IRIS
+$http = [];
+$p5 = Payments::create(['method' => 'iris', 'amount' => '12,50', 'title' => 'Διαφορά', 'email' => 'eleni@example.test', 'phone' => '6911111111']);
+$ob = json_decode((string) ($http[1][3] ?? '{}'), true);
+check('IRIS (Viva): token Smart Checkout (demo), παραγγελία σε λεπτά με πηγή πληρωμών, σύνδεσμος με IRIS προεπιλεγμένο', $p5['ok'] && $p5['status'] === 'waiting'
+    && $http[0][1] === 'https://demo-accounts.vivapayments.com/connect/token' && in_array('Authorization: Basic ' . base64_encode('sc-id:sc-secret'), $http[0][2], true)
+    && $http[1][1] === 'https://demo-api.vivapayments.com/checkout/v2/orders' && $ob['amount'] === 1250 && $ob['sourceCode'] === '1234' && $ob['customer']['email'] === 'eleni@example.test'
+    && $p5['url'] === 'https://demo.vivapayments.com/web2?ref=7271532565172601&paymentMethod=29', json_encode([$p5, $ob], JSON_UNESCAPED_UNICODE));
+check('Viva: κλειδί επαλήθευσης webhook', Providers::vivaHookKey(Refunds::provider('viva')) === 'hook-key-1');
+$vh = Payments::vivaHook(['EventTypeId' => 1796, 'EventData' => ['OrderCode' => 7271532565172601, 'TransactionId' => 'viva-tx-9', 'StatusId' => 'F']]);
+$p5r = Payments::get($p5['id']);
+check('Webhook Viva 1796: επιβεβαίωση με το API (όχι με το σώμα) → πληρώθηκε με IRIS, συναλλαγή αποθηκευμένη', $vh === 'done' && $p5r['status'] === 'done' && $p5r['txn'] === 'viva-tx-9'
+    && Payments::vivaHook(['EventTypeId' => 1796, 'EventData' => ['OrderCode' => 1]]) === 'unknown' && Payments::vivaHook(['EventTypeId' => 1797]) === 'ignored', json_encode($p5r, JSON_UNESCAPED_UNICODE));
+// PayPal
+$http = [];
+$p6 = Payments::create(['method' => 'paypal', 'amount' => '30']);
+$pb = json_decode((string) ($http[1][3] ?? '{}'), true);
+$tok6 = (string) Payments::get($p6['id'])['token'];
+check('PayPal: παραγγελία CAPTURE με επιστροφή στη δημόσια διεύθυνση της εφαρμογής, σύνδεσμος έγκρισης', $p6['ok'] && $p6['url'] === 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1'
+    && $pb['intent'] === 'CAPTURE' && $pb['purchase_units'][0]['amount']['value'] === '30.00' && str_contains($pb['payment_source']['paypal']['experience_context']['return_url'], '/hooks/returns/' . \App\Core\Tenant::id() . '.' . str_repeat('ab', 16) . '/paypal/' . $tok6),
+    json_encode([$p6, $pb], JSON_UNESCAPED_UNICODE));
+$c6 = Payments::poll($p6['id']);
+check('PayPal: εγκεκριμένη → capture → πληρώθηκε με capture ID (για μελλοντική επιστροφή)', $c6['status'] === 'done' && Payments::get($p6['id'])['txn'] === 'CAP-77' && str_ends_with($http[count($http) - 1][1], '/capture'));
+check('Δημόσιο κλειδί: σωστό → εταιρεία· λάθος → όχι', Payments::auth(\App\Core\Tenant::id() . '.' . str_repeat('ab', 16)) && !Payments::auth(\App\Core\Tenant::id() . '.' . str_repeat('cd', 16)) && !Payments::auth('x'));
+// Επιστροφή με αλλαγή: ο πελάτης χρωστά
+$owId = $rd->insert('rt_returns', ['code' => 'RT-PAYT', 'status' => 'done', 'due' => -15, 'customer_name' => 'Πελάτης Αλλαγής', 'email' => 'a@example.test', 'created_at' => now()]);
+$ow = Returns::get($owId);
+$q1 = Payments::create(['method' => 'cash', 'amount' => '20', 'return_id' => $owId]);
+$q2 = Payments::create(['method' => 'cash', 'amount' => '10', 'return_id' => $owId]);
+$q3 = Payments::create(['method' => 'viva', 'amount' => '5', 'return_id' => $owId]);
+check('Διαφορά αλλαγής: χρωστά 15 €, όχι παραπάνω· μετρητά αμέσως, σύνδεσμος δεσμεύει το υπόλοιπο', Payments::owed($ow) === 0.0 && !$q1['ok'] && str_contains($q1['error'], '15,00')
+    && $q2['ok'] && $q2['status'] === 'done' && $q3['ok'] && Payments::owed(Returns::get($owId)) === 0.0 && count(Payments::forReturn($owId)) === 2
+    && str_contains(implode(' ', array_column(Returns::history($owId), 'text')), 'Είσπραξη'), json_encode([$q1, $q2, $q3], JSON_UNESCAPED_UNICODE));
+// Επιστροφή χρημάτων στο τερματικό και IRIS μέσω Viva
+$rfId = $rd->insert('rt_returns', ['code' => 'RT-POSR', 'status' => 'refund', 'due' => 40, 'customer_name' => 'Πελάτης POS', 'created_at' => now()]);
+$http = [];
+$e1 = Refunds::add($rfId, ['method' => 'pos', 'amount' => '25', 'device' => 'dev-1']);
+$cb = json_decode((string) (array_values(array_filter($http, static fn($h) => $h[0] === 'POST' && str_ends_with($h[1], '/invoices')))[0][3] ?? '{}'), true);
+$e1r = Refunds::get($e1['id']);
+check('Επιστροφή στο POS (Wrapp): πιστωτικό 11.4 με aade_preloaded στο τερματικό, «σε εξέλιξη» και δεσμεύει το ποσό', $e1['ok'] && $e1['status'] === 'sending'
+    && $cb['invoice_type_code'] === '11.4' && $cb['aade_preloaded'] === true && $cb['billing_book_id'] === 'book-114' && $cb['pos_device_id'] === 'dev-1'
+    && $e1r['status'] === 'sending' && $e1r['provider_ref'] !== '' && abs(Refunds::remaining(Returns::get($rfId)) - 15.0) < 0.001, json_encode([$e1, $cb], JSON_UNESCAPED_UNICODE));
+$wrappInv[$e1r['provider_ref']] = ['id' => $e1r['provider_ref'], 'card_type' => 'VISA', 'card_number' => 'XXXX-9999', 'my_data_mark' => '400002'];
+$e1p = Refunds::poll($e1['id']);
+check('Επιστροφή στο POS: «Έλεγχος» → έγινε με την κάρτα', $e1p['ok'] && Refunds::get($e1['id'])['status'] === 'done' && str_contains((string) Refunds::get($e1['id'])['reference'], 'XXXX-9999')
+    && abs((float) Returns::get($rfId)['refunded'] - 25.0) < 0.001);
+$e2 = Refunds::add($rfId, ['method' => 'pos', 'amount' => '5', 'device' => 'dev-1']);
+Payments::wrappHook('pos-payment', ['errors' => 'Δεν βάλθηκε κάρτα', 'invoice_id' => (string) Refunds::get($e2['id'])['provider_ref']]);
+check('Επιστροφή στο POS: αποτυχία στο τερματικό (webhook) → «Απέτυχε», ακυρώνεται και αποδεσμεύει το ποσό', Refunds::get($e2['id'])['status'] === 'failed'
+    && Refunds::cancel($e2['id']) === null && abs(Refunds::remaining(Returns::get($rfId)) - 15.0) < 0.001);
+$e3 = Refunds::add($rfId, ['method' => 'iris', 'amount' => '15', 'txn' => 'iris-tx-1']);
+check('IRIS μέσω Viva: με ID συναλλαγής IRIS → επιστροφή στη συναλλαγή με το API της Viva → ολοκληρώθηκε η επιστροφή', $e3['ok'] && $e3['status'] === 'done'
+    && str_contains(end($http)[1], '/api/transactions/iris-tx-1?amount=1500') && Returns::get($rfId)['status'] === 'done', json_encode($e3, JSON_UNESCAPED_UNICODE));
+$_SERVER['REQUEST_URI'] = '/m/returns/payments';
+$_GET = ['new' => (string) $p5['id']];
+$hp = $C->payments();
+$_GET = [];
+$_SERVER['REQUEST_URI'] = '/m/returns/' . $owId;
+$hpo = $C->show((string) $owId);
+$_SERVER['REQUEST_URI'] = '/m/returns/' . $rfId;
+$hpr = $C->show((string) $rfId);
+$_SERVER['REQUEST_URI'] = '/m/returns/setup';
+$hps = $C->setup();
+check('Σελίδες εισπράξεων: λίστα με κωδικό και τρόπους, είσπραξη στην αλλαγή, POS στην επιστροφή, Wrapp και webhooks στις ρυθμίσεις χωρίς μυστικά', str_contains($hp, 'ΕΙΣ-') && str_contains($hp, 'data-rt-payf') && str_contains($hp, 'Ταμείο 1')
+    && str_contains($hpo, 'id="pay"') && str_contains($hpo, 'Καλύφθηκε') && str_contains($hpr, 'τερματικό Ταμείο 1') && str_contains($hpr, 'μέσω Viva')
+    && str_contains($hps, 'prov[wrapp][api_key]') && str_contains($hps, '/hooks/returns/') && str_contains($hps, '160000001') && !str_contains($hps, 'w-key') && !str_contains($hps, 'sc-secret'),
+    json_encode([substr(strip_tags($hpr), 0, 0)], JSON_UNESCAPED_UNICODE));
+$rh = new \App\Core\Router();
+$rh->hook('/hooks/t/{key}', static fn(string $key) => 'hooked-' . $key);
+$rh->post('/plain-public', static fn() => 'plain', null, true);
+$postPrev = $_POST;
+$_POST = [];
+$hk = $rh->dispatch('POST', '/hooks/t/abc');
+$csrf = 0;
+try { $rh->dispatch('POST', '/plain-public'); } catch (\App\Core\HttpError $e) { $csrf = $e->getCode() ?: 419; }
+$_POST = $postPrev;
+check('Router: webhook δεχεται POST χωρίς CSRF (έχει δικό του κλειδί), οι υπόλοιπες δημόσιες POST όχι', $hk === 'hooked-abc' && $csrf !== 0);
+Providers::$fake = null;
+$rd->run('DELETE FROM rt_payments WHERE tenant_id = {T}');
 // ---------- Μεγάλη θέση από τη γραμμή παραγγελίας (πολλές θέσεις, έως 160)
 $longBin = rtrim(str_repeat('D3A / D3B / D2AK1 / ', 8), ' /');
 $rd->run('UPDATE order_lines SET bin = ? WHERE tenant_id = {T} AND findoc = ?', [$longBin, $ro2]);

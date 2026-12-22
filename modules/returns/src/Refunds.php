@@ -16,7 +16,8 @@ use App\Core\Settings;
  *  - instant   γίνεται επιτόπου (μετρητά, κάρτα στο POS, πίστωση πελάτη, δικοί σας): «Έγινε» αμέσως ή αργότερα
  *  - transfer  μεταφορά που εκτελείται έξω από την εφαρμογή (τράπεζα, IRIS): μένει «σε αναμονή» μέχρι «Πληρώθηκε»
  *  - giftcard  νέα gift card ή επαναφόρτιση (με προαιρετικό μπόνους)
- *  - api       PayPal / Viva / Stripe: επιστροφή στη συναλλαγή της πληρωμής μέσω API (ή χειροκίνητα, αν δεν έχει ρυθμιστεί)
+ *  - api       PayPal / Viva / Stripe: επιστροφή στη συναλλαγή της πληρωμής μέσω API (ή χειροκίνητα, αν δεν έχει ρυθμιστεί)·
+ *              κάρτα στο POS μέσω Wrapp (πιστωτικό 11.4 με επιστροφή στο τερματικό)· IRIS μέσω Viva όταν υπάρχει η συναλλαγή IRIS
  * Πάνω από το όριο έγκρισης, ο χρήστης χωρίς returns.approve δημιουργεί αίτημα που εκτελείται με την έγκριση.
  * Σε timeout του API η επιστροφή μένει «προς έλεγχο» και δεν ξαναστέλνεται μόνη της (κίνδυνος διπλής επιστροφής).
  */
@@ -26,6 +27,7 @@ final class Refunds
     public const METHODS = [
         'cash' => ['Μετρητά', 'cash', 'instant', 'Στο ταμείο ή στο κατάστημα.'],
         'card' => ['Κάρτα (POS)', 'card', 'instant', 'Επιστροφή στην κάρτα από το τερματικό POS.'],
+        'pos' => ['Κάρτα στο POS (Wrapp)', 'card', 'api', 'Πιστωτικό λιανικής από το Wrapp και επιστροφή στο τερματικό (Cardlink, Nexi, Worldline, myPOS, Viva…).'],
         'giftcard_new' => ['Νέα gift card', 'gift', 'giftcard', 'Εκδίδεται κωδικός με το ποσό (και μπόνους, αν έχει οριστεί).'],
         'giftcard_recharge' => ['Επαναφόρτιση gift card', 'gift', 'giftcard', 'Το ποσό προστίθεται σε υπάρχουσα gift card του πελάτη.'],
         'bank' => ['Τραπεζική μεταφορά', 'bank', 'transfer', 'Σε IBAN του πελάτη· μένει σε αναμονή μέχρι να γίνει η μεταφορά.'],
@@ -36,14 +38,22 @@ final class Refunds
         'credit' => ['Πίστωση λογαριασμού πελάτη', 'user', 'instant', 'Υπόλοιπο στην καρτέλα του πελάτη (SoftOne / e-shop).'],
     ];
 
+    /** code => [όνομα, πεδία, οδηγία, προαιρετικά πεδία] */
     public const PROVIDERS = [
-        'paypal' => ['PayPal', ['client_id' => 'Client ID', 'secret' => 'Secret'], 'Developer Dashboard → Apps & Credentials (REST API app).'],
-        'viva' => ['Viva Wallet', ['merchant_id' => 'Merchant ID', 'api_key' => 'API Key'], 'Viva → Settings → API Access (Merchant ID / API Key).'],
-        'stripe' => ['Stripe', ['secret' => 'Secret key (sk_…) ή restricted key με δικαίωμα Refunds'], 'Dashboard → Developers → API keys.'],
+        'paypal' => ['PayPal', ['client_id' => 'Client ID', 'secret' => 'Secret'], 'Developer Dashboard → Apps & Credentials (REST API app). Για εισπράξεις χρειάζεται και το «Accept payments».', []],
+        'viva' => ['Viva Wallet', ['merchant_id' => 'Merchant ID', 'api_key' => 'API Key', 'client_id' => 'Smart Checkout Client ID', 'client_secret' => 'Smart Checkout Client Secret', 'source_code' => 'Πηγή πληρωμών (4 ψηφία)'],
+            'Viva → Settings → API Access: Merchant ID / API Key για επιστροφές (με «Allow refunds»)· Smart Checkout credentials και πηγή πληρωμών για συνδέσμους πληρωμής με κάρτα ή IRIS.', ['client_id', 'client_secret', 'source_code']],
+        'stripe' => ['Stripe', ['secret' => 'Secret key (sk_…) ή restricted key με δικαίωμα Refunds'], 'Dashboard → Developers → API keys.', []],
+        'wrapp' => ['Wrapp · τερματικά POS', ['api_key' => 'API key', 'user' => 'Email ή Wrapp user ID', 'book_sale' => 'Βιβλίο αποδείξεων 11.1 (ID)', 'book_credit' => 'Βιβλίο πιστωτικών 11.4 (ID)',
+            'vat' => 'ΦΠΑ % (προεπιλογή 24)', 'class_cat' => 'Κατηγορία χαρακτηρισμού (category1_1)', 'class_type' => 'Τύπος χαρακτηρισμού (E3_561_003)'],
+            'Wrapp → Ρυθμίσεις → API. Τα τερματικά (Cardlink, Nexi, Worldline, myPOS, Viva…) προστίθενται στο Wrapp. Webhook endpoint: η διεύθυνση που φαίνεται εδώ.', ['book_sale', 'book_credit', 'vat', 'class_cat', 'class_type']],
     ];
 
+    /** Τρόπος → πάροχος API, όταν διαφέρουν. */
+    public const PROVIDER_OF = ['pos' => 'wrapp'];
+
     /** Μυστικά πεδία παρόχων (κρυπτογραφούνται, δεν εμφανίζονται ποτέ). */
-    public const SECRETS = ['secret', 'api_key'];
+    public const SECRETS = ['secret', 'api_key', 'client_secret'];
 
     public const STATUSES = [
         'pending' => 'Σε αναμονή', 'sending' => 'Αποστέλλεται', 'done' => 'Έγινε', 'failed' => 'Απέτυχε',
@@ -95,6 +105,10 @@ final class Refunds
             $prov[$k] = ['mode' => in_array($p['mode'] ?? '', ['off', 'sandbox', 'live'], true) ? $p['mode'] : 'off', 'currency' => 'EUR'];
             foreach (array_keys($fields) as $f) {
                 $prov[$k][$f] = (string) ($p[$f] ?? '');
+            }
+            if ($k === 'wrapp') {
+                // Τερματικά από το Wrapp (Ενημέρωση στις ρυθμίσεις): id, όνομα, TID
+                $prov[$k]['devices'] = array_values(array_filter((array) ($p['devices'] ?? []), static fn($d) => is_array($d) && !empty($d['id'])));
             }
         }
         $gc = (array) ($c['giftcard'] ?? []);
@@ -161,11 +175,12 @@ final class Refunds
     /** Ρυθμισμένος πάροχος API για τον τρόπο (null = χειροκίνητα). */
     public static function provider(string $method): ?array
     {
+        $method = self::PROVIDER_OF[$method] ?? $method;
         $p = self::config()['providers'][$method] ?? null;
         if (!$p || $p['mode'] === 'off') {
             return null;
         }
-        foreach (array_keys(self::PROVIDERS[$method][1]) as $f) {
+        foreach (array_diff(array_keys(self::PROVIDERS[$method][1]), self::PROVIDERS[$method][3]) as $f) {
             if ($p[$f] === '') {
                 return null;
             }
@@ -283,10 +298,30 @@ final class Refunds
                 $details = ['iban' => $iban, 'beneficiary' => $s('beneficiary', 100), 'bank' => $s('bank', 60)];
                 break;
             case 'iris':
+                // Πληρωμή IRIS μέσω Viva: επιστροφή στην ίδια συναλλαγή με το API· αλλιώς μεταφορά IRIS εκτός εφαρμογής
+                if ($s('txn') !== '' && self::provider('viva')) {
+                    $details = ['txn' => $s('txn'), 'via' => 'viva'];
+                    break;
+                }
                 if ($s('alias', 40) === '') {
-                    return ['ok' => false, 'error' => 'Συμπληρώστε κινητό, ΑΦΜ ή IBAN για το IRIS.'];
+                    return ['ok' => false, 'error' => 'Συμπληρώστε κινητό, ΑΦΜ ή IBAN για το IRIS (ή το ID της συναλλαγής IRIS στη Viva).'];
                 }
                 $details = ['alias' => $s('alias', 40), 'beneficiary' => $s('beneficiary', 100)];
+                break;
+            case 'pos':
+                $p = self::provider('pos');
+                if (!$p) {
+                    return ['ok' => false, 'error' => 'Το Wrapp δεν έχει ρυθμιστεί (Ρυθμίσεις επιστροφών → Πάροχοι).'];
+                }
+                if ($p['book_credit'] === '') {
+                    return ['ok' => false, 'error' => 'Wrapp: ορίστε το βιβλίο πιστωτικών 11.4 στις ρυθμίσεις.'];
+                }
+                $dev = $s('device', 60);
+                if ($dev === '' || !in_array($dev, array_column($p['devices'], 'id'), true)) {
+                    return ['ok' => false, 'error' => 'Επιλέξτε τερματικό POS.'];
+                }
+                $details = ['device' => $dev, 'device_name' => (string) (array_column($p['devices'], 'name', 'id')[$dev] ?? ''),
+                    'original' => Payments::posInvoiceFor($r)];
                 break;
             case 'giftcard_recharge':
                 $card = GiftCards::find($s('code', 40));
@@ -422,7 +457,7 @@ final class Refunds
             $db->update('rt_refunds', ['status' => 'done', 'giftcard_id' => (int) $card['id'], 'reference' => $card['code'], 'done_by' => Auth::id(), 'done_at' => now(), 'error' => null], 'id = ?', [$rid]);
             Returns::log((int) $f['return_id'], 'refund.done', $m['label'] . ' ' . $card['code'] . ' · ' . money($total));
             $res = ['ok' => true, 'id' => $rid, 'status' => 'done', 'msg' => 'Gift card ' . $card['code'] . ' · υπόλοιπο ' . money($card['balance']), 'giftcard' => $card['code']];
-        } elseif ($m['kind'] === 'api' && empty($d['manual'])) {
+        } elseif (($m['kind'] === 'api' && empty($d['manual'])) || ($f['method'] === 'iris' && ($d['via'] ?? '') === 'viva')) {
             $res = self::sendApi($f, $r, $d);
         } elseif ($now) {
             self::complete($rid, (string) ($f['reference'] ?? ''));
@@ -437,13 +472,26 @@ final class Refunds
     {
         $db = App::db();
         $rid = (int) $f['id'];
-        $p = self::provider($f['method']);
+        $prov = $f['method'] === 'iris' ? 'viva' : (self::PROVIDER_OF[$f['method']] ?? $f['method']);
+        $p = self::provider($prov);
         if (!$p) {
-            return self::fail($rid, 'Ο πάροχος ' . self::label($f['method']) . ' δεν έχει ρυθμιστεί (Ρυθμίσεις → Επιστροφές).', false);
+            return self::fail($rid, 'Ο πάροχος ' . self::PROVIDERS[$prov][0] . ' δεν έχει ρυθμιστεί (Ρυθμίσεις → Επιστροφές).', false);
         }
         $db->update('rt_refunds', ['status' => 'sending', 'error' => null], 'id = ?', [$rid]);
+        $key = 'softify-' . \App\Core\Tenant::id() . '-refund-' . $rid;
+        if ($prov === 'wrapp') {
+            // Πιστωτικό στο Wrapp και επιστροφή στο τερματικό: ολοκληρώνεται όταν ο πελάτης βάλει την κάρτα (webhook ή «Έλεγχος»)
+            try {
+                $out = Wrapp::refund($p, (string) $d['device'], (float) $f['amount'], 'Επιστροφή ' . $r['code'], $key, ($d['original'] ?? null) ?: null, ['name' => $r['customer_name'], 'email' => $r['email']]);
+            } catch (ProviderException $e) {
+                return self::fail($rid, $e->getMessage(), $e->uncertain);
+            }
+            $db->update('rt_refunds', ['provider_ref' => mb_substr($out['invoice'], 0, 120), 'error' => 'Στο τερματικό ' . ($d['device_name'] ?? '') . ': ο πελάτης βάζει την κάρτα'], 'id = ?', [$rid]);
+            Returns::log((int) $f['return_id'], 'refund.sent', self::label($f['method']) . ' ' . money($f['amount']) . ' · στάλθηκε στο τερματικό');
+            return $out['status'] === 'done' ? self::posDone($rid, $out) : ['ok' => true, 'id' => $rid, 'status' => 'sending', 'msg' => 'Στάλθηκε στο τερματικό ' . ($d['device_name'] ?? '') . '· ο πελάτης βάζει την κάρτα.'];
+        }
         try {
-            $out = Providers::refund($f['method'], $p, (string) ($d['txn'] ?? ''), (float) $f['amount'], 'softify-' . \App\Core\Tenant::id() . '-refund-' . $rid, 'Επιστροφή ' . $r['code']);
+            $out = Providers::refund($prov, $p, (string) ($d['txn'] ?? ''), (float) $f['amount'], $key, 'Επιστροφή ' . $r['code']);
         } catch (ProviderException $e) {
             return self::fail($rid, $e->getMessage(), $e->uncertain);
         }
@@ -455,6 +503,49 @@ final class Refunds
             'done_by' => Auth::id(), 'done_at' => now(), 'error' => $out['note'] ?? null], 'id = ?', [$rid]);
         Returns::log((int) $f['return_id'], 'refund.done', self::label($f['method']) . ' ' . money($f['amount']) . ' · ' . $out['id']);
         return ['ok' => true, 'id' => $rid, 'status' => 'done', 'msg' => self::label($f['method']) . ': η επιστροφή έγινε (' . $out['id'] . ').'];
+    }
+
+    /** Επιστροφή στο τερματικό ολοκληρώθηκε (webhook / έλεγχος). */
+    public static function posDone(int $rid, array $out): array
+    {
+        $f = self::get($rid);
+        if (!$f || $f['status'] === 'done') {
+            return ['ok' => true, 'id' => $rid, 'status' => 'done'];
+        }
+        App::db()->update('rt_refunds', ['status' => 'done', 'reference' => mb_substr(trim(($out['card'] ?? '') . ' ' . ($out['mark'] ?? '')) ?: (string) $f['provider_ref'], 0, 120),
+            'done_at' => now(), 'error' => null], 'id = ?', [$rid]);
+        Returns::log((int) $f['return_id'], 'refund.done', self::label($f['method']) . ' ' . money($f['amount']) . (!empty($out['card']) ? ' · ' . $out['card'] : ''));
+        Audit::log('returns.refund_done', Returns::code((int) $f['return_id']), ['refund' => $rid, 'method' => $f['method'], 'amount' => (float) $f['amount']],
+            'Επιστράφηκαν ' . money($f['amount']) . ' στο τερματικό POS', 'info', 'returns');
+        Returns::touch((int) $f['return_id']);
+        return ['ok' => true, 'id' => $rid, 'status' => 'done', 'msg' => 'Η επιστροφή στην κάρτα ολοκληρώθηκε' . (!empty($out['card']) ? ' (' . $out['card'] . ')' : '') . '.'];
+    }
+
+    /** Επιστροφή στο τερματικό: έλεγχος στο Wrapp. */
+    public static function poll(int $rid): array
+    {
+        $f = self::get($rid) ?? throw new \RuntimeException('Η επιστροφή χρημάτων δεν βρέθηκε.');
+        if ($f['method'] !== 'pos' || $f['status'] !== 'sending' || !$f['provider_ref'] || !($p = self::provider('pos'))) {
+            return ['ok' => false, 'error' => 'Δεν υπάρχει συναλλαγή τερματικού σε εξέλιξη.'];
+        }
+        try {
+            $out = Wrapp::status($p, (string) $f['provider_ref']);
+        } catch (ProviderException $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+        if ($out['status'] === 'done') {
+            return self::posDone($rid, $out);
+        }
+        return $out['status'] === 'cancelled' ? self::fail($rid, 'Το πιστωτικό ακυρώθηκε στο Wrapp.', false) : ['ok' => true, 'status' => 'sending', 'msg' => 'Περιμένει ακόμη την κάρτα στο τερματικό.'];
+    }
+
+    /** Αποτυχία στο τερματικό (webhook pos-payment): ξανά διαθέσιμο για νέα αποστολή ή άλλον τρόπο. */
+    public static function posFailed(int $rid, string $error): void
+    {
+        $f = self::get($rid);
+        if ($f && in_array($f['status'], ['sending', 'pending'], true)) {
+            self::fail($rid, 'Τερματικό: ' . $error, false);
+        }
     }
 
     private static function fail(int $rid, string $error, bool $uncertain): array
@@ -503,6 +594,16 @@ final class Refunds
     public static function cancel(int $rid, string $why = ''): ?string
     {
         $f = self::get($rid) ?? throw new \RuntimeException('Η επιστροφή χρημάτων δεν βρέθηκε.');
+        if ($f['method'] === 'pos' && $f['status'] === 'sending') {
+            // Στο τερματικό, χωρίς κάρτα ακόμη: ακύρωση της συναλλαγής όπου γίνεται (το πιστωτικό του Wrapp μένει· ακυρώστε το στο Wrapp αν χρειάζεται)
+            if ($f['provider_ref'] && ($w = self::provider('pos'))) {
+                try {
+                    Wrapp::abort($w, (string) $f['provider_ref']);
+                } catch (ProviderException) {
+                }
+            }
+            $f['status'] = 'failed';
+        }
         if (!in_array($f['status'], ['pending', 'failed'], true)) {
             return $f['status'] === 'uncertain' ? 'Ελέγξτε πρώτα στον πάροχο αν έγινε η επιστροφή.' : 'Δεν ακυρώνεται: η επιστροφή χρημάτων έχει γίνει.';
         }

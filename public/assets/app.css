@@ -5072,3 +5072,16 @@ button.rt-m:focus-visible>span{outline:2px solid var(--brand)}
 .rt-alloc-bar>i.ok{background:var(--ok)}.rt-alloc-bar>i.bad{background:var(--bad)}
 .rt-alloc-t{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13.5px}
 .rt-alloc .rt-gc-calc{font-size:12.5px}
+/* εισπράξεις: POS (Wrapp), σύνδεσμοι Viva / IRIS / PayPal */
+.rt-pay-grid{display:grid;grid-template-columns:minmax(320px,420px) 1fr;gap:16px;align-items:start}
+@media (max-width:1000px){.rt-pay-grid{grid-template-columns:1fr}}
+.rt-pay-c .rt-refs{margin:0 0 4px}
+.rt-payf{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
+.rt-payf-f{display:flex;flex-direction:column;gap:10px}
+.rt-m.off>span{opacity:.5;cursor:not-allowed}
+.rt-link{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.rt-link .input{flex:1 1 220px;padding:5px 8px;font-size:12px}
+.rt-devs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;margin:4px 0}
+.rt-hook{display:flex;flex-direction:column;gap:4px;margin:4px 0}
+.rt-hook .input{flex:1;font-size:12px;padding:5px 8px}
+[data-copy].ok{color:var(--ok);border-color:var(--ok)}

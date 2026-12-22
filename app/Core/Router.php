@@ -24,6 +24,15 @@ final class Router
         $this->routes[] = ['POST', $path, $h, $perm, $public, $this->module];
     }
 
+    /**
+     * Webhook παρόχου (PayPal / Viva / Wrapp…): δημόσιο POST χωρίς CSRF. Ο handler ελέγχει μόνος του το κλειδί της διεύθυνσης
+     * και την υπογραφή του αιτήματος, και ορίζει την εταιρεία.
+     */
+    public function hook(string $path, callable|array $h): void
+    {
+        $this->routes[] = ['POST', $path, $h, null, true, $this->module, true];
+    }
+
     /** Routes ενός module: δίνουν 404 όσο το module δεν είναι ενεργό στην εταιρεία. */
     public function module(string $code, callable $register): void
     {
@@ -39,7 +48,9 @@ final class Router
     public function dispatch(string $method, string $uri): string
     {
         $path = rtrim((string) parse_url($uri, PHP_URL_PATH), '/') ?: '/';
-        foreach ($this->routes as [$m, $pattern, $h, $perm, $public, $module]) {
+        foreach ($this->routes as $route) {
+            [$m, $pattern, $h, $perm, $public, $module] = $route;
+            $hook = !empty($route[6]);
             $re = '#^' . preg_replace('#\{(\w+)\}#', '(?P<$1>[^/]+)', $pattern) . '$#';
             if ($m !== $method || !preg_match($re, $path, $mm)) {
                 continue;
@@ -59,7 +70,7 @@ final class Router
                 $_SESSION['intended'] = $method === 'GET' ? $uri : null;
                 redirect('/login');
             }
-            if ($method === 'POST') {
+            if ($method === 'POST' && !$hook) {
                 $token = $_POST['_csrf'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
                 if (!hash_equals(csrf_token(), (string) $token)) {
                     abort(419);

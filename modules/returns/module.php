@@ -6,7 +6,7 @@ use Modules\Returns\Controller;
 
 return [
     'name' => 'Επιστροφές & αλλαγές',
-    'description' => 'Παραλαβή επιστροφών με scan, λόγοι και κατάσταση ειδών, αλλαγές μεγέθους / χρώματος, επιστροφή χρημάτων με πολλούς τρόπους (μετρητά, κάρτα, gift card, τράπεζα, IRIS, PayPal, Viva, Stripe), πιστωτικό στο SoftOne και αναφορές.',
+    'description' => 'Παραλαβή επιστροφών με scan, λόγοι και κατάσταση ειδών, αλλαγές μεγέθους / χρώματος, επιστροφή χρημάτων και εισπράξεις με πολλούς τρόπους (μετρητά, κάρτα στο POS μέσω Wrapp, gift card, τράπεζα, IRIS, PayPal, Viva, Stripe), πιστωτικό στο SoftOne και αναφορές.',
     'icon' => 'undo',
     'version' => '1.0',
     'author' => 'Softify',
@@ -17,12 +17,14 @@ return [
             'returns.refund' => 'Επιστροφή χρημάτων στον πελάτη (όλοι οι τρόποι)',
             'returns.approve' => 'Έγκριση επιστροφών χρημάτων πάνω από το όριο',
             'returns.giftcards' => 'Gift cards: έκδοση, επαναφόρτιση, χρέωση, μπλοκάρισμα',
-            'returns.manage' => 'Ρυθμίσεις επιστροφών: λόγοι, τρόποι επιστροφής χρημάτων, PayPal / Viva / Stripe, SoftOne',
+            'returns.collect' => 'Εισπράξεις: χρέωση στο POS, σύνδεσμοι πληρωμής Viva / IRIS / PayPal',
+            'returns.manage' => 'Ρυθμίσεις επιστροφών: λόγοι, τρόποι επιστροφής χρημάτων, PayPal / Viva / Stripe / Wrapp, SoftOne',
         ]],
     ],
     'menu' => [
         ['returns', '/m/returns', 'undo', 'Επιστροφές', ['returns.run', 'returns.refund'], 'Ροή εργασίας', static fn(): ?int => \Modules\Returns\Returns::attention() ?: null],
         ['giftcards', '/m/returns/giftcards', 'gift', 'Gift cards', 'returns.giftcards', 'Ροή εργασίας', null],
+        ['payments', '/m/returns/payments', 'wallet', 'Εισπράξεις', 'returns.collect', 'Ροή εργασίας', static fn(): ?int => \Modules\Returns\Payments::stats()['waiting'] ?: null],
     ],
     'settings' => [
         ['returns', 'undo', 'Επιστροφές', 'Λόγοι · τρόποι επιστροφής χρημάτων · SoftOne', '@returns/settings', 'flow'],
@@ -43,6 +45,15 @@ return [
         $r->get('/m/returns/giftcards/lookup', [Controller::class, 'giftcardLookup']);   // returns.giftcards ή returns.refund
         $r->get('/m/returns/giftcards/{id}', [Controller::class, 'giftcard'], 'returns.giftcards');
         $r->post('/m/returns/giftcards/{id}', [Controller::class, 'giftcardMove'], 'returns.giftcards');
+        $r->get('/m/returns/payments', [Controller::class, 'payments'], 'returns.collect');
+        $r->post('/m/returns/payments', [Controller::class, 'paymentStore'], 'returns.collect');
+        $r->post('/m/returns/payments/{pid}', [Controller::class, 'paymentAction'], 'returns.collect');
+        $r->post('/m/returns/setup/devices', [Controller::class, 'wrappDevices'], 'returns.manage');
+        // Δημόσιες διευθύνσεις παρόχων: κλειδί {εταιρεία}.{token}, ελέγχεται στον controller
+        $r->get('/hooks/returns/{key}/viva', [Controller::class, 'vivaVerify'], null, true);
+        $r->hook('/hooks/returns/{key}/viva', [Controller::class, 'vivaHook']);
+        $r->hook('/hooks/returns/{key}/wrapp', [Controller::class, 'wrappHook']);
+        $r->get('/hooks/returns/{key}/paypal/{token}', [Controller::class, 'paypalReturn'], null, true);
         $r->get('/m/returns/{id}', [Controller::class, 'show']);   // returns.run ή returns.refund (έλεγχος στον controller)
         $r->post('/m/returns/{id}/scan', [Controller::class, 'scan'], 'returns.run');
         $r->post('/m/returns/{id}/lines', [Controller::class, 'saveLines'], 'returns.run');
@@ -113,6 +124,22 @@ return [
                 }
             },
         ],
+        // Εισπράξεις: POS (Wrapp), συνδέσμοι Viva / IRIS / PayPal, επιτόπου
+        3 => [
+            static function (App\Core\Db $db): void {
+                $pk = $db->driver === 'mysql' ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+                $tail = $db->driver === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
+                $txt = $db->driver === 'mysql' ? 'MEDIUMTEXT' : 'TEXT';
+                $db->pdo->exec("CREATE TABLE rt_payments (id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, return_id INTEGER NULL, findoc BIGINT NULL, method VARCHAR(20) NOT NULL,
+                    amount DECIMAL(12,2) NOT NULL, title VARCHAR(200) NULL, status VARCHAR(12) NOT NULL DEFAULT 'waiting', token VARCHAR(32) NOT NULL,
+                    provider_ref VARCHAR(120) NULL, txn VARCHAR(120) NULL, url VARCHAR(500) NULL, reference VARCHAR(120) NULL,
+                    customer_name VARCHAR(100) NULL, email VARCHAR(160) NULL, phone VARCHAR(40) NULL, details $txt NULL, error VARCHAR(500) NULL,
+                    created_by INTEGER NULL, created_at DATETIME NOT NULL, done_by INTEGER NULL, done_at DATETIME NULL)" . $tail);
+                $db->pdo->exec('CREATE INDEX ix_rt_payments_ret ON rt_payments (tenant_id, return_id)');
+                $db->pdo->exec('CREATE INDEX ix_rt_payments_ref ON rt_payments (tenant_id, provider_ref)');
+                $db->pdo->exec('CREATE INDEX ix_rt_payments_st ON rt_payments (tenant_id, status)');
+            },
+        ],
     ],
-    'tables' => ['rt_returns', 'rt_lines', 'rt_refunds', 'rt_giftcards', 'rt_gc_moves', 'rt_log'],
+    'tables' => ['rt_returns', 'rt_lines', 'rt_refunds', 'rt_giftcards', 'rt_gc_moves', 'rt_log', 'rt_payments'],
 ];

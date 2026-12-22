@@ -130,13 +130,12 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
         <?php endif; ?>
       </form>
 
-      <?php if (in_array($r['status'], ['refund', 'done'], true) || $refunds): ?>
+      <?php if ((in_array($r['status'], ['refund', 'done'], true) && $due >= 0) || $refunds): ?>
       <section class="card rt-refund" id="refund">
         <div class="card-h"><h3><?= icon('euro', 16) ?> Επιστροφή χρημάτων</h3><span class="grow"></span>
           <?php if ($due > 0): $open = round($due - (float) $r['refunded'] - $remaining, 2); ?><span class="rt-left <?= $remaining > 0.004 || $open > 0.004 ? '' : 'ok' ?>"><?=
             $remaining > 0.004 ? 'Μένουν <b class="num">' . money($remaining) . '</b> από ' . money($due) . ($open > 0.004 ? ' · ' . money($open) . ' σε εξέλιξη' : '')
             : ($open > 0.004 ? 'Όλο το ποσό καταχωρίστηκε · <b class="num">' . money($open) . '</b> σε εξέλιξη' : icon('check', 14) . ' Επιστράφηκαν όλα') ?></span><?php endif; ?></div>
-        <?php if ($due < 0): ?><div class="rt-owes"><?= icon('info', 15) ?> Αλλαγή με ακριβότερο είδος: ο πελάτης πληρώνει τη διαφορά <b><?= money(-$due) ?></b> (στο e-shop ή στο κατάστημα).</div><?php endif; ?>
         <?php if ($refunds): ?>
         <div class="rt-refs">
           <?php foreach ($refunds as $f): $m = $rcfg['methods'][$f['method']] ?? ['label' => $f['method'], 'icon' => 'wallet', 'kind' => 'instant']; $d = json_decode((string) $f['details'], true) ?: []; $wait = $f['needs_approval'] && !$f['approved_by']; ?>
@@ -148,7 +147,8 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
                 $parts = [];
                 if (isset($d['iban'])) { $parts[] = '<span class="mono">' . e(Refunds::ibanFormat($d['iban'])) . '</span>' . (!empty($d['beneficiary']) ? ' · ' . e($d['beneficiary']) : ''); }
                 if (isset($d['alias'])) { $parts[] = 'IRIS <span class="mono">' . e($d['alias']) . '</span>' . (!empty($d['beneficiary']) ? ' · ' . e($d['beneficiary']) : ''); }
-                if (!empty($d['txn'])) { $parts[] = 'συναλλαγή <span class="mono">' . e($d['txn']) . '</span>'; }
+                if (!empty($d['txn'])) { $parts[] = (($d['via'] ?? '') === 'viva' ? 'μέσω Viva · ' : '') . 'συναλλαγή <span class="mono">' . e($d['txn']) . '</span>'; }
+                if (!empty($d['device_name'])) { $parts[] = 'τερματικό ' . e($d['device_name']); }
                 if (!empty($d['manual']) && $m['kind'] === 'api') { $parts[] = 'χειροκίνητα'; }
                 if ($f['reference']) { $parts[] = '<span class="mono">' . e($f['reference']) . '</span>'; }
                 $parts[] = e(trim(($f['created_name'] ?? '') . ' ' . dt($f['created_at'], 'd/m H:i')));
@@ -162,11 +162,13 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
             </div>
             <div class="rt-ref-s">
               <span class="badge <?= $rtTones[$f['status']] ?? '' ?>"><?= $wait ? 'Προς έγκριση' : e(Refunds::STATUSES[$f['status']] ?? $f['status']) ?></span>
-              <?php if (can('returns.refund') && in_array($f['status'], ['pending', 'failed', 'uncertain'], true)): ?>
-              <details class="xmore rt-ref-act"><summary class="btn sm"><?= $f['status'] === 'uncertain' ? 'Έλεγχος' : 'Ενέργειες' ?></summary>
+              <?php if (can('returns.refund') && (in_array($f['status'], ['pending', 'failed', 'uncertain'], true) || ($f['status'] === 'sending' && $f['method'] === 'pos'))): ?>
+              <details class="xmore rt-ref-act"><summary class="btn sm"><?= in_array($f['status'], ['uncertain', 'sending'], true) ? 'Έλεγχος' : 'Ενέργειες' ?></summary>
                 <div class="xmore-m">
                   <form method="post" action="/m/returns/<?= (int) $r['id'] ?>/refund/<?= (int) $f['id'] ?>"><?= csrf_field() ?>
-                    <?php if ($wait): ?>
+                    <?php if ($f['status'] === 'sending'): ?>
+                      <button class="xm-item" name="do" value="check"><?= icon('sync', 16) ?><span><b>Έλεγχος στο Wrapp</b><small>Αν ο πελάτης έβαλε την κάρτα</small></span></button>
+                    <?php elseif ($wait): ?>
                       <?php if (can('returns.approve')): ?><button class="xm-item" name="do" value="approve"><?= icon('shield', 16) ?><span><b>Έγκριση</b><small><?= $m['kind'] === 'giftcard' || ($m['kind'] === 'api' && empty($d['manual'])) ? 'Εκτελείται αμέσως' : 'Και μετά «Έγινε»' ?></small></span></button>
                       <?php else: ?><p class="muted">Περιμένει έγκριση από χρήστη με το δικαίωμα «Έγκριση επιστροφών χρημάτων».</p><?php endif; ?>
                     <?php elseif ($f['status'] === 'uncertain'): ?>
@@ -217,12 +219,22 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
                         } elseif ($k === 'iris') {
                             $h .= '<input class="input mono" name="' . $n('alias') . '" value="' . e((string) $r['phone']) . '" maxlength="40" placeholder="Κινητό / ΑΦΜ / IBAN">'
                                 . '<input class="input" name="' . $n('beneficiary') . '" value="' . e((string) $r['customer_name']) . '" maxlength="100" placeholder="Δικαιούχος">';
+                            if (Refunds::provider('viva')) {
+                                $h .= '<input class="input mono" name="' . $n('txn') . '" maxlength="120" placeholder="ή Transaction ID IRIS της Viva" title="Αν ο πελάτης πλήρωσε με IRIS μέσω Viva, η επιστροφή γίνεται αυτόματα στην ίδια συναλλαγή">';
+                            }
                         } else {
                             $h .= '<input class="input mono" name="' . $n('reference') . '" maxlength="120" placeholder="Αριθμός αναφοράς (προαιρετικό)">';
                         }
                         $h .= $now('Πληρώθηκε ήδη', 'αλλιώς μένει σε αναμονή', false);
                         break;
                     case 'api':
+                        if ($k === 'pos') {
+                            $devs = $pr['devices'] ?? [];
+                            $h .= $devs ? '<select class="input" name="' . $n('device') . '" data-device>' . implode('', array_map(static fn($d) => '<option value="' . e($d['id']) . '">' . e($d['name'] ?: $d['id']) . ($d['terminal_id'] !== '' ? ' · ' . e($d['terminal_id']) : '') . '</option>', $devs)) . '</select>'
+                                . '<small class="muted">Εκδίδεται πιστωτικό από το Wrapp και η επιστροφή πάει στο τερματικό· ο πελάτης βάζει την κάρτα.</small>'
+                                : '<small class="bad">Δεν υπάρχουν τερματικά: Ρυθμίσεις επιστροφών → Πάροχοι πληρωμών → Wrapp → Ενημέρωση.</small>';
+                            break;
+                        }
                         $h .= '<input class="input mono" name="' . $n('txn') . '" value="' . e($txn) . '" maxlength="120" placeholder="' . e(['paypal' => 'Capture ID PayPal', 'viva' => 'Transaction ID Viva', 'stripe' => 'pi_… ή ch_…'][$k] ?? 'ID συναλλαγής') . '">';
                         if ($pr) {
                             $h .= '<label class="rt-chk"><input type="checkbox" name="' . $n('manual') . '" value="1" data-manual> Χειροκίνητα <small class="muted">έγινε ήδη στο site του παρόχου</small></label>'
@@ -279,6 +291,10 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
           <p class="muted rt-p">Την επιστροφή χρημάτων την κάνει χρήστης με το δικαίωμα «Επιστροφή χρημάτων».</p>
         <?php endif; ?>
       </section>
+      <?php endif; ?>
+
+      <?php if (($due < 0 && in_array($r['status'], ['refund', 'done'], true)) || $payments): ?>
+      <?= partial('@returns/_pay', ['r' => $r, 'payments' => $payments, 'owed' => $owed, 'payMethods' => $payMethods, 'due' => $due, 'rcfg' => $rcfg]) ?>
       <?php endif; ?>
     </div>
 
