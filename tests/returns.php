@@ -435,6 +435,20 @@ try {
 check('Δικαιώματα: χωρίς returns.run / returns.refund δεν ανοίγει η λίστα, ούτε φαίνεται στο μενού', $denied && !Menu_allowed_rt('returns'));
 $rtUser('admin');
 
+// ---------- Μεγάλη θέση από τη γραμμή παραγγελίας (πολλές θέσεις, έως 160)
+$longBin = rtrim(str_repeat('D3A / D3B / D2AK1 / ', 8), ' /');
+$rd->run('UPDATE order_lines SET bin = ? WHERE tenant_id = {T} AND findoc = ?', [$longBin, $ro2]);
+try {
+    $lbId = Returns::create(['findoc' => $ro2, 'received' => true]);
+    $lbLines = Returns::lines($lbId);
+    $lbOk = $lbLines && $lbLines[0]['bin'] === $longBin;
+    $lbErr = Returns::saveLines($lbId, ['l' => [(int) $lbLines[0]['id'] => ['bin' => str_repeat('Χ', 200)]]]);
+    $lbOk = $lbOk && !$lbErr && mb_strlen((string) Returns::lines($lbId)[0]['bin']) === 160;
+} catch (\Throwable $e) {
+    $lbOk = false;
+    $lbErrMsg = $e->getMessage();
+}
+check('Θέση: η μεγάλη θέση της παραγγελίας (' . mb_strlen($longBin) . ' χαρ.) περνά στην επιστροφή, η χειροκίνητη κόβεται στους 160', $lbOk, $lbErrMsg ?? '');
 // ---------- Καθαρισμός
 $rd->run('DELETE FROM rt_gc_moves WHERE tenant_id = {T}');
 $rd->run('DELETE FROM rt_giftcards WHERE tenant_id = {T}');

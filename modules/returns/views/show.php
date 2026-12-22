@@ -95,7 +95,7 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
               </select>
               <?php endif; ?>
               <label class="rt-rs" title="Επιστρέφει στο ράφι για πώληση"><input type="checkbox" name="l[<?= $lid ?>][restock]" value="1" <?= (int) $l['restock'] ? 'checked' : '' ?> data-restock> Στο ράφι</label>
-              <input class="input rt-bin" name="l[<?= $lid ?>][bin]" value="<?= e((string) $l['bin']) ?>" placeholder="Θέση" maxlength="30" title="Θέση ραφιού για την τοποθέτηση">
+              <input class="input rt-bin" name="l[<?= $lid ?>][bin]" value="<?= e((string) $l['bin']) ?>" placeholder="Θέση" maxlength="160" title="Θέση ραφιού για την τοποθέτηση">
               <input class="input rt-note" name="l[<?= $lid ?>][note]" value="<?= e((string) $l['note']) ?>" placeholder="Σημείωση (π.χ. λεκές στο μανίκι)" maxlength="250">
               <?php if (!$l['mtrlines']): ?><label class="rt-rm"><input type="checkbox" name="l[<?= $lid ?>][remove]" value="1"> Αφαίρεση</label><?php endif; ?>
             </div>

@@ -194,7 +194,7 @@ final class Returns
         $unit = $qo > 0 && (float) $l['lineval'] > 0 ? round((float) $l['lineval'] / $qo, 4) : (float) $l['price'];
         return ['mtrl' => (int) $l['mtrl'], 'erp_mtrl' => $l['erp_mtrl'] ?? null, 'dim1' => $l['dim1'] ?? null, 'dim2' => $l['dim2'] ?? null, 'dim3' => $l['dim3'] ?? null,
             'item_code' => $l['item_code'], 'item_name' => $l['item_name'], 'barcode' => $l['barcode'], 'model_code' => $l['model_code'],
-            'color' => $l['color'], 'size' => $l['size'], 'image_url' => $l['image_url'], 'bin' => $l['bin'], 'price' => $unit];
+            'color' => $l['color'], 'size' => $l['size'], 'image_url' => $l['image_url'], 'bin' => $l['bin'] !== null ? mb_substr((string) $l['bin'], 0, 160) : null, 'price' => $unit];
     }
 
     public static function code(int $id): string
@@ -302,7 +302,7 @@ final class Returns
                 $upd['restock'] = 0;
             }
             $bin = trim((string) ($in['bin'] ?? ''));
-            $upd['bin'] = $bin !== '' ? mb_substr($bin, 0, 30) : $l['bin'];
+            $upd['bin'] = $bin !== '' ? mb_substr($bin, 0, 160) : $l['bin'];
             if ($ex && $ex !== (int) $l['exchange_mtrl']) {
                 $v = array_column(self::variants($l), null, 'mtrl')[$ex] ?? null;
                 if ($v) {

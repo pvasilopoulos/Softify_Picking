@@ -78,7 +78,7 @@ return [
                 $db->pdo->exec("CREATE TABLE rt_lines (id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, return_id INTEGER NOT NULL, mtrlines BIGINT NULL,
                     mtrl BIGINT NULL, erp_mtrl BIGINT NULL, dim1 VARCHAR(20) NULL, dim2 VARCHAR(20) NULL, dim3 VARCHAR(20) NULL,
                     item_code VARCHAR(60) NULL, item_name VARCHAR(255) NULL, barcode VARCHAR(60) NULL, model_code VARCHAR(60) NULL,
-                    color VARCHAR(60) NULL, size VARCHAR(30) NULL, image_url VARCHAR(500) NULL, bin VARCHAR(30) NULL,
+                    color VARCHAR(60) NULL, size VARCHAR(30) NULL, image_url VARCHAR(500) NULL, bin VARCHAR(160) NULL,
                     qty_sold DECIMAL(12,3) NOT NULL DEFAULT 0, qty DECIMAL(12,3) NOT NULL DEFAULT 0, qty_scanned DECIMAL(12,3) NOT NULL DEFAULT 0,
                     price DECIMAL(12,4) NOT NULL DEFAULT 0, reason VARCHAR(30) NULL, cond VARCHAR(12) NULL, restock INTEGER NOT NULL DEFAULT 1,
                     exchange_mtrl BIGINT NULL, exchange_label VARCHAR(160) NULL, exchange_price DECIMAL(12,4) NULL, note VARCHAR(250) NULL)" . $tail);
@@ -103,6 +103,14 @@ return [
                 $db->pdo->exec("CREATE TABLE rt_log (id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, return_id INTEGER NOT NULL, at DATETIME NOT NULL, user_id INTEGER NULL,
                     type VARCHAR(30) NOT NULL, text VARCHAR(500) NULL)" . $tail);
                 $db->pdo->exec('CREATE INDEX ix_rt_log ON rt_log (tenant_id, return_id)');
+            },
+        ],
+        // Η θέση έρχεται από τη γραμμή παραγγελίας, όπου ένα είδος μπορεί να έχει πολλές θέσεις («D3A / D3B / D2AK1…», έως 160)
+        2 => [
+            static function (App\Core\Db $db): void {
+                if ($db->driver === 'mysql') {
+                    $db->pdo->exec('ALTER TABLE rt_lines MODIFY bin VARCHAR(160) NULL');
+                }
             },
         ],
     ],
