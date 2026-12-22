@@ -458,8 +458,81 @@ final class Controller
         exit;
     }
 
-    // ------------------------------------------------------------------ αναφορές
+    // ------------------------------------------------------------------ κλείσιμο ταμείου
 
+    private static function closeDay(): string
+    {
+        $d = (string) input('day', '');
+        return Closing::valid($d) && $d <= date('Y-m-d') ? $d : date('Y-m-d');
+    }
+
+    public function cashClose(): string
+    {
+        $day = self::closeDay();
+        $d = Closing::day($day);
+        $c = Closing::get($day);
+        $form = $_SESSION['rt_close_form'] ?? [];
+        unset($_SESSION['rt_close_form']);
+        return view('@returns/close', ['title' => 'Κλείσιμο ταμείου', 'nav' => 'cashclose', 'day' => $day, 'd' => $d, 'c' => $c,
+            'opening' => $c ? (float) $c['opening'] : Closing::opening($day), 'drift' => $c ? Closing::drift($c, $d) : null, 'recent' => Closing::recent(), 'form' => $form]);
+    }
+
+    public function cashCloseStore(): never
+    {
+        $day = self::closeDay();
+        if (input('do') === 'reopen') {
+            if (!can('returns.manage')) {
+                abort(403);
+            }
+            $res = Closing::reopen($day, (string) input('why', ''));
+            flash($res['ok'] ? 'success' : 'error', $res['ok'] ? 'Η ημέρα άνοιξε ξανά.' : $res['error']);
+            redirect('/m/returns/close?day=' . $day);
+        }
+        $in = ['opening' => input('opening'), 'counted' => input('counted'), 'deposit' => input('deposit'), 'note' => (string) input('note', ''),
+            'devices' => array_map(static fn($v) => is_scalar($v) ? (string) $v : '', (array) ($_POST['devices'] ?? []))];
+        $res = Closing::close($day, $in);
+        if (!$res['ok']) {
+            $_SESSION['rt_close_form'] = $in;
+            flash('error', $res['error']);
+        } else {
+            flash('success', 'Το ταμείο της ' . date('d/m/Y', (int) strtotime($day)) . ' έκλεισε.');
+        }
+        redirect('/m/returns/close?day=' . $day);
+    }
+
+    public function cashCloseCsv(): never
+    {
+        $day = self::closeDay();
+        $d = Closing::day($day);
+        $c = Closing::get($day);
+        Audit::log('returns.cash_export', $day, ['n' => $d['totals']['n']], 'Εξαγωγή κινήσεων ταμείου ' . date('d/m/Y', (int) strtotime($day)), 'info', 'returns');
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="cash-' . $day . '.csv"');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['Ώρα', 'Κίνηση', 'Κωδικός', 'Τρόπος', 'Ομάδα', 'Είσπραξη', 'Επιστροφή', 'Χρήστης', 'Τερματικό', 'Κάρτα', 'ΜΑΡΚ', 'Αναφορά', 'Επιστροφή #', 'Πελάτης / αιτιολογία'], ';');
+        foreach ($d['moves'] as $m) {
+            fputcsv($out, [dt($m['at'], 'H:i'), $m['dir'] === 'in' ? 'Είσπραξη' : 'Επιστροφή χρημάτων', $m['code'], $m['label'], Closing::CHANNELS[$m['channel']][0],
+                $m['dir'] === 'in' ? self::n($m['amount']) : '', $m['dir'] === 'out' ? self::n($m['amount']) : '', $m['user'], $m['device'], $m['card'], $m['mark'], $m['ref'], $m['return'], $m['who']], ';');
+        }
+        fputcsv($out, [], ';');
+        foreach ($d['channels'] as $ch) {
+            if ($ch['n']) {
+                fputcsv($out, ['', 'Σύνολο', '', $ch['label'], '', self::n($ch['in']), self::n($ch['out'])], ';');
+            }
+        }
+        fputcsv($out, ['', 'Σύνολο ημέρας', '', '', '', self::n($d['totals']['in']), self::n($d['totals']['out'])], ';');
+        if ($c && $c['status'] === 'closed') {
+            fputcsv($out, [], ';');
+            foreach (['Μετρητά αρχής' => 'opening', 'Αναμενόμενα μετρητά' => 'cash_expected', 'Καταμετρήθηκαν' => 'cash_counted', 'Διαφορά' => 'cash_diff', 'Κατάθεση' => 'deposit', 'Μένουν στο ταμείο' => 'carry'] as $l => $k) {
+                fputcsv($out, ['', $l, '', '', '', self::n($c[$k])], ';');
+            }
+        }
+        fclose($out);
+        exit;
+    }
+
+    // ------------------------------------------------------------------ αναφορές
     public function reports(): string
     {
         self::any();

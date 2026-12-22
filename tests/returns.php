@@ -9,6 +9,7 @@ use App\Core\Crypto;
 use App\Core\Modules;
 use App\Core\Settings;
 use App\Soft1\Soft1Exception;
+use Modules\Returns\Closing;
 use Modules\Returns\GiftCards;
 use Modules\Returns\Payments;
 use Modules\Returns\ProviderException;
@@ -587,6 +588,69 @@ $csrf = 0;
 try { $rh->dispatch('POST', '/plain-public'); } catch (\App\Core\HttpError $e) { $csrf = $e->getCode() ?: 419; }
 $_POST = $postPrev;
 check('Router: webhook δεχεται POST χωρίς CSRF (έχει δικό του κλειδί), οι υπόλοιπες δημόσιες POST όχι', $hk === 'hooked-abc' && $csrf !== 0);
+// ---------- Κλείσιμο ταμείου
+check('Κλείσιμο: ποσά με κόμμα, τελεία χιλιάδων ή δεκαδικών', Closing::num('1.234,50') === 1234.5 && Closing::num('1234.5') === 1234.5 && Closing::num('1.250') === 1250.0
+    && Closing::num('12,3 €') === 12.3 && Closing::num('') === null && is_nan(Closing::num('abc')) && Closing::valid('2026-02-28') && !Closing::valid('2026-02-30') && !Closing::valid('x'));
+$cd = '2026-01-15';
+$rd->run("DELETE FROM rt_closes WHERE tenant_id = {T}");
+$clRet = $rd->insert('rt_returns', ['code' => 'RT-CLOSE', 'status' => 'done', 'due' => 50, 'customer_name' => 'Πελάτης Ταμείου', 'created_at' => $cd . ' 09:00:00']);
+$ccUid = \App\Core\Auth::id();
+$ccPay = static fn(string $m, float $a, string $at, array $d = [], string $st = 'done') => $rd->insert('rt_payments', ['method' => $m, 'amount' => $a, 'status' => $st, 'token' => bin2hex(random_bytes(8)),
+    'details' => json_encode($d, JSON_UNESCAPED_UNICODE), 'created_by' => $ccUid, 'created_at' => $at, 'done_by' => $st === 'done' ? $ccUid : null, 'done_at' => $st === 'done' ? $at : null, 'title' => 'Δοκιμή']);
+$ccRef = static fn(string $m, float $a, string $at, array $d = [], string $st = 'done') => $rd->insert('rt_refunds', ['return_id' => $clRet, 'method' => $m, 'amount' => $a, 'status' => $st,
+    'details' => json_encode($d, JSON_UNESCAPED_UNICODE), 'created_by' => $ccUid, 'created_at' => $at, 'done_by' => $st === 'done' ? $ccUid : null, 'done_at' => $st === 'done' ? $at : null]);
+$ccPay('cash', 100, $cd . ' 10:00:00');
+$ccPay('cash', 20.5, $cd . ' 11:00:00');
+$ccPay('pos', 80, $cd . ' 12:00:00', ['device_name' => 'Ταμείο 1', 'card' => 'VISA 1234', 'mark' => '400100']);
+$ccPay('pos', 40, $cd . ' 12:30:00', ['device_name' => 'Ταμείο 2']);
+$ccPay('iris', 15, $cd . ' 13:00:00');
+$ccPay('cash', 999, '2026-01-14 23:59:59');
+$ccPay('cash', 999, '2026-01-16 00:00:00');
+$ccPay('viva', 30, $cd . ' 14:00:00', [], 'waiting');
+$ccRef('cash', 25, $cd . ' 15:00:00');
+$ccRef('pos', 10, $cd . ' 15:30:00', ['device_name' => 'Ταμείο 1']);
+$ccRef('bank', 60, $cd . ' 16:00:00', ['iban' => 'GR16']);
+$ccRef('giftcard_new', 35, $cd . ' 16:30:00');
+$ccRef('paypal', 12, $cd . ' 17:00:00', [], 'uncertain');
+$ccDay = Closing::day($cd);
+$ccCh = $ccDay['channels'];
+check('Κλείσιμο: σύνολα ημέρας ανά ομάδα (μόνο ολοκληρωμένες, μόνο της ημέρας), μετρητά, τερματικά, χρήστες, εκκρεμότητες', abs($ccDay['totals']['in'] - 255.5) < 0.001 && abs($ccDay['totals']['out'] - 130) < 0.001
+    && $ccDay['totals']['n'] === 9 && $ccCh['cash']['in'] === 120.5 && $ccCh['cash']['out'] === 25.0 && $ccCh['pos']['in'] === 120.0 && $ccCh['pos']['out'] === 10.0 && $ccCh['online']['in'] === 15.0
+    && $ccCh['bank']['out'] === 60.0 && $ccCh['giftcard']['out'] === 35.0 && $ccDay['devices']['Ταμείο 1'] === ['in' => 80.0, 'out' => 10.0, 'n' => 2] && $ccDay['devices']['Ταμείο 2']['in'] === 40.0
+    && count($ccDay['pending']['payments']) >= 1 && count($ccDay['pending']['refunds']) >= 1 && array_sum(array_column($ccDay['users'], 'n')) === 9
+    && abs(array_sum(array_column($ccDay['users'], 'cash')) - 95.5) < 0.001, json_encode([$ccDay['totals'], $ccDay['channels']['cash'], $ccDay['devices']], JSON_UNESCAPED_UNICODE));
+$cl0 = Closing::close($cd, ['opening' => '50', 'counted' => '140']);
+$cl1 = Closing::close($cd, ['opening' => '50', 'counted' => '', 'deposit' => '']);
+$cl2 = Closing::close($cd, ['opening' => '50', 'counted' => '145,50', 'deposit' => '200']);
+check('Κλείσιμο: διαφορά χωρίς αιτιολογία, χωρίς καταμέτρηση, κατάθεση πάνω από τα μετρητά → μήνυμα', !$cl0['ok'] && str_contains($cl0['error'], 'αιτιολογία') && str_contains($cl0['error'], '5,50')
+    && !$cl1['ok'] && !$cl2['ok'] && Closing::get($cd) === null, json_encode([$dl0 ?? null, $cl0, $cl1, $cl2], JSON_UNESCAPED_UNICODE));
+$k1 = md5('Ταμείο 1');
+$cl3 = Closing::close($cd, ['opening' => '50', 'counted' => '145,50', 'deposit' => '100', 'devices' => [$k1 => '69']]);
+$c3 = Closing::get($cd);
+check('Κλείσιμο: αρχή 50 + 120,50 − 25 = 145,50 συμφωνεί, κατάθεση 100 → μένουν 45,50· batch τερματικού με διαφορά −1', $cl3['ok'] && $c3['status'] === 'closed'
+    && (float) $c3['cash_expected'] === 145.5 && (float) $c3['cash_diff'] === 0.0 && (float) $c3['carry'] === 45.5 && (float) $c3['pos_diff'] === -1.0
+    && (float) $c3['data']['devices']['Ταμείο 1']['diff'] === -1.0 && $c3['data']['devices']['Ταμείο 2']['batch'] === null && Closing::opening('2026-01-16') === 45.5 && Closing::opening($cd) === 0.0
+    && !Closing::close($cd, ['counted' => '1'])['ok'] && Closing::drift($c3, $ccDay) === null, json_encode([$cl3, $c3], JSON_UNESCAPED_UNICODE));
+$ccPay('cash', 5, $cd . ' 18:00:00');
+$ccDrift = Closing::drift(Closing::get($cd), Closing::day($cd));
+$ccRo0 = Closing::reopen($cd, '');
+$ccRo1 = Closing::reopen($cd, 'Ξεχάστηκε είσπραξη');
+$cl4 = Closing::close($cd, ['counted' => '149', 'note' => 'Έλειπαν 1,50 από ρέστα']);
+$c4 = Closing::get($cd);
+check('Κλείσιμο: αλλαγή μετά το κλείσιμο φαίνεται· άνοιγμα ξανά με αιτιολογία· νέο κλείσιμο με διαφορά και σημείωση (αρχή από το προηγούμενο = 0)', $ccDrift !== null && !$ccRo0['ok'] && $ccRo1['ok']
+    && $cl4['ok'] && (float) $c4['opening'] === 0.0 && (float) $c4['cash_expected'] === 100.5 && (float) $c4['cash_diff'] === 48.5 && str_contains((string) $c4['note'], 'Ξεχάστηκε')
+    && count(array_filter(Closing::recent(), static fn($x) => $x['day'] === $cd)) === 1 && Closing::close('2999-01-01', ['counted' => '1'])['ok'] === false, json_encode([$cl4, $c4], JSON_UNESCAPED_UNICODE));
+$_SERVER['REQUEST_URI'] = '/m/returns/close';
+$_GET = ['day' => $cd];
+$hc = $C->cashClose();
+$_GET = ['day' => '2026-01-16'];
+$hc2 = $C->cashClose();
+$_GET = [];
+check('Σελίδα κλεισίματος: κλειστή ημέρα με σύνοψη, τερματικά και κινήσεις· επόμενη ανοιχτή με φόρμα και αρχή ό,τι έμεινε (149)', str_contains($hc, 'Κλειστή') && str_contains($hc, 'Ταμείο 1') && str_contains($hc, 'VISA 1234')
+    && str_contains($hc, 'Άνοιγμα ξανά') && str_contains($hc2, 'data-rt-close') && str_contains($hc2, 'name="opening" value="149,00"'));
+$rd->run("DELETE FROM rt_refunds WHERE tenant_id = {T} AND return_id = ?", [$clRet]);
+$rd->run("DELETE FROM rt_returns WHERE tenant_id = {T} AND id = ?", [$clRet]);
+$rd->run("DELETE FROM rt_closes WHERE tenant_id = {T}");
 Providers::$fake = null;
 $rd->run('DELETE FROM rt_payments WHERE tenant_id = {T}');
 // ---------- Μεγάλη θέση από τη γραμμή παραγγελίας (πολλές θέσεις, έως 160)

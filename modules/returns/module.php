@@ -18,6 +18,7 @@ return [
             'returns.approve' => 'Έγκριση επιστροφών χρημάτων πάνω από το όριο',
             'returns.giftcards' => 'Gift cards: έκδοση, επαναφόρτιση, χρέωση, μπλοκάρισμα',
             'returns.collect' => 'Εισπράξεις: χρέωση στο POS, σύνδεσμοι πληρωμής Viva / IRIS / PayPal',
+            'returns.close' => 'Κλείσιμο ταμείου: ημερήσια σύνοψη, καταμέτρηση μετρητών, σύνολα τερματικών',
             'returns.manage' => 'Ρυθμίσεις επιστροφών: λόγοι, τρόποι επιστροφής χρημάτων, PayPal / Viva / Stripe / Wrapp, SoftOne',
         ]],
     ],
@@ -25,6 +26,7 @@ return [
         ['returns', '/m/returns', 'undo', 'Επιστροφές', ['returns.run', 'returns.refund'], 'Ροή εργασίας', static fn(): ?int => \Modules\Returns\Returns::attention() ?: null],
         ['giftcards', '/m/returns/giftcards', 'gift', 'Gift cards', 'returns.giftcards', 'Ροή εργασίας', null],
         ['payments', '/m/returns/payments', 'wallet', 'Εισπράξεις', 'returns.collect', 'Ροή εργασίας', static fn(): ?int => \Modules\Returns\Payments::stats()['waiting'] ?: null],
+        ['cashclose', '/m/returns/close', 'euro', 'Κλείσιμο ταμείου', 'returns.close', 'Ροή εργασίας', null],
     ],
     'settings' => [
         ['returns', 'undo', 'Επιστροφές', 'Λόγοι · τρόποι επιστροφής χρημάτων · SoftOne', '@returns/settings', 'flow'],
@@ -49,6 +51,9 @@ return [
         $r->post('/m/returns/payments', [Controller::class, 'paymentStore'], 'returns.collect');
         $r->post('/m/returns/payments/{pid}', [Controller::class, 'paymentAction'], 'returns.collect');
         $r->post('/m/returns/setup/devices', [Controller::class, 'wrappDevices'], 'returns.manage');
+        $r->get('/m/returns/close', [Controller::class, 'cashClose'], 'returns.close');
+        $r->post('/m/returns/close', [Controller::class, 'cashCloseStore'], 'returns.close');
+        $r->get('/m/returns/close.csv', [Controller::class, 'cashCloseCsv'], 'returns.close');
         // Δημόσιες διευθύνσεις παρόχων: κλειδί {εταιρεία}.{token}, ελέγχεται στον controller
         $r->get('/hooks/returns/{key}/viva', [Controller::class, 'vivaVerify'], null, true);
         $r->hook('/hooks/returns/{key}/viva', [Controller::class, 'vivaHook']);
@@ -140,6 +145,23 @@ return [
                 $db->pdo->exec('CREATE INDEX ix_rt_payments_st ON rt_payments (tenant_id, status)');
             },
         ],
+        // Ημερήσιο κλείσιμο ταμείου
+        4 => [
+            static function (App\Core\Db $db): void {
+                $pk = $db->driver === 'mysql' ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+                $tail = $db->driver === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
+                $txt = $db->driver === 'mysql' ? 'MEDIUMTEXT' : 'TEXT';
+                $db->pdo->exec("CREATE TABLE rt_closes (id $pk, tenant_id INTEGER NOT NULL DEFAULT 1, day VARCHAR(10) NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'closed',
+                    opening DECIMAL(12,2) NOT NULL DEFAULT 0, cash_in DECIMAL(12,2) NOT NULL DEFAULT 0, cash_out DECIMAL(12,2) NOT NULL DEFAULT 0,
+                    cash_expected DECIMAL(12,2) NOT NULL DEFAULT 0, cash_counted DECIMAL(12,2) NOT NULL DEFAULT 0, cash_diff DECIMAL(12,2) NOT NULL DEFAULT 0,
+                    deposit DECIMAL(12,2) NOT NULL DEFAULT 0, carry DECIMAL(12,2) NOT NULL DEFAULT 0, pos_diff DECIMAL(12,2) NOT NULL DEFAULT 0,
+                    total_in DECIMAL(12,2) NOT NULL DEFAULT 0, total_out DECIMAL(12,2) NOT NULL DEFAULT 0, moves INTEGER NOT NULL DEFAULT 0, data $txt NULL, note $txt NULL,
+                    closed_by INTEGER NULL, closed_at DATETIME NULL, reopened_by INTEGER NULL, reopened_at DATETIME NULL)" . $tail);
+                $db->pdo->exec('CREATE UNIQUE INDEX ux_rt_closes_day ON rt_closes (tenant_id, day)');
+                $db->pdo->exec('CREATE INDEX ix_rt_payments_done ON rt_payments (tenant_id, status, done_at)');
+                $db->pdo->exec('CREATE INDEX ix_rt_refunds_done ON rt_refunds (tenant_id, status, done_at)');
+            },
+        ],
     ],
-    'tables' => ['rt_returns', 'rt_lines', 'rt_refunds', 'rt_giftcards', 'rt_gc_moves', 'rt_log', 'rt_payments'],
+    'tables' => ['rt_returns', 'rt_lines', 'rt_refunds', 'rt_giftcards', 'rt_gc_moves', 'rt_log', 'rt_payments', 'rt_closes'],
 ];

@@ -5085,3 +5085,21 @@ button.rt-m:focus-visible>span{outline:2px solid var(--brand)}
 .rt-hook{display:flex;flex-direction:column;gap:4px;margin:4px 0}
 .rt-hook .input{flex:1;font-size:12px;padding:5px 8px}
 [data-copy].ok{color:var(--ok);border-color:var(--ok)}
+/* κλείσιμο ταμείου */
+.rt-day{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.rt-day form{display:flex}.rt-day .input{height:32px;padding:4px 8px}
+.rt-close-h{display:flex;align-items:center;gap:10px;margin:0 0 12px;flex-wrap:wrap}.rt-close-h h2{margin:0;font-size:18px}
+.rt-ctbl .rt-ch td{background:var(--surface-2)}.rt-ctbl .rt-sub td:first-child{padding-left:34px;font-size:12.5px}
+.rt-ctbl tfoot th{border-top:2px solid var(--line);font-size:13.5px}
+.rt-c2{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:14px}
+.rt-gchips{display:flex;flex-wrap:wrap;gap:6px;padding:12px 16px}
+.rt-count .rt-cform{display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.rt-dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;padding:12px 16px;font-size:13px}.rt-cform .rt-dl{padding:0}
+.rt-dl dt{color:var(--text-2)}.rt-dl dd{margin:0;text-align:right}
+.rt-dl .ok,.rt-cdiff.ok,td.ok{color:var(--ok)}.rt-dl .bad,.rt-cdiff.bad,td.bad{color:var(--bad)}.rt-dl .warn,.rt-cdiff.warn,td.warn{color:var(--warn)}
+.rt-cdiff{font-weight:600;font-size:13px;padding:8px 10px;border-radius:9px;background:var(--surface-2)}
+.rt-cdev{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px dashed var(--line);border-radius:10px;font-size:13px}
+.input.num.lg{font-size:20px;height:44px;font-weight:600}
+.rt-reopen{padding:0 16px 14px}.rt-reopen form{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.rt-recent tr{cursor:pointer}.rt-recent tr.on td{background:var(--brand-soft)}
+@media (max-width:1000px){.rt-close .rt-grid{grid-template-columns:1fr}.rt-close .rt-side{position:static}}
+@media print{.no-print,.sidebar,.side,nav.side,.topbar .btn,.rt-reopen{display:none!important}.rt-close .rt-grid{grid-template-columns:1fr 280px}.rt-close .card{box-shadow:none;break-inside:avoid}}
