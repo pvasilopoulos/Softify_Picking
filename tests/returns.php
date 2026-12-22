@@ -173,6 +173,31 @@ $i2 = $rf(['method' => 'iris', 'amount' => '1', 'alias' => '6911111111']);
 check('IRIS: χρειάζεται κινητό / ΑΦΜ / IBAN, σε αναμονή, ακύρωση αποδεσμεύει το ποσό', !$i1['ok'] && $i2['ok'] && $i2['status'] === 'pending'
     && Refunds::cancel($i2['id']) === null && Refunds::get($i2['id'])['status'] === 'cancelled' && abs(Refunds::remaining(Returns::get($id)) - 15.5) < 0.001);
 
+// ---------- Πολλοί τρόποι μαζί
+$nRf = static fn() => (int) App::db()->value('SELECT COUNT(*) FROM rt_refunds WHERE tenant_id = {T} AND return_id = ?', [$id]);
+$n0 = $nRf();
+$m1 = Refunds::addMany($id, [['method' => 'giftcard_new', 'amount' => '5'], ['method' => 'bank', 'amount' => '5', 'iban' => 'GR16 0110 1250 0000 0001 2300 696', 'beneficiary' => 'Ε.']]);
+$m2 = Refunds::addMany($id, [['method' => 'card', 'amount' => '10', 'now' => '1'], ['method' => 'giftcard_new', 'amount' => '10']]);
+$m3 = Refunds::addMany($id, [['method' => 'cash', 'amount' => '6', 'now' => '1'], ['method' => 'cash', 'amount' => '6', 'now' => '1']]);
+$m4 = Refunds::addMany($id, [['method' => 'cash', 'amount' => '', 'now' => '1'], ['method' => '', 'amount' => '3']]);
+check('Πολλοί τρόποι: λάθος σε έναν → δεν καταχωρίζεται κανένας (με τον τρόπο και τη γραμμή), σύνολο πάνω από το υπόλοιπο, όριο μετρητών αθροιστικά, κενές γραμμές',
+    !$m1['ok'] && ($m1['row'] ?? null) === 1 && str_contains($m1['error'], 'IBAN') && !$m2['ok'] && str_contains($m2['error'], '15,50') && !$m3['ok'] && str_contains($m3['error'], 'μετρητών')
+    && !$m4['ok'] && $nRf() === $n0 && abs(Refunds::remaining(Returns::get($id)) - 15.5) < 0.001, json_encode([$m1, $m2, $m3, $m4], JSON_UNESCAPED_UNICODE));
+$m5 = Refunds::addMany($id, [['method' => 'bank', 'amount' => '4,50', 'iban' => 'GR16 0110 1250 0000 0001 2300 695', 'beneficiary' => 'Ελένη Δ.'], ['method' => 'cash', 'amount' => '2', 'now' => '1'],
+    ['method' => 'giftcard_new', 'amount' => '5']]);
+$gcM = GiftCards::find((string) Refunds::get((int) $m5['results'][0]['id'])['reference']);
+check('Πολλοί τρόποι: gift card + μεταφορά + μετρητά σε μία κίνηση, gift card πρώτη, μπόνους μόνο στην κάρτα, μένουν 4,00',
+    $m5['ok'] && count($m5['results']) === 3 && $m5['results'][0]['method'] === 'giftcard_new' && $m5['results'][2]['method'] === 'bank' && $m5['results'][2]['status'] === 'pending'
+    && $gcM && abs($gcM['balance'] - 5.5) < 0.001 && abs(Refunds::remaining(Returns::get($id)) - 4.0) < 0.001 && $nRf() === $n0 + 3, json_encode($m5, JSON_UNESCAPED_UNICODE));
+// Τα επόμενα tests συνεχίζουν από 15,50: σβήνονται οι δοκιμαστικές κινήσεις
+App::db()->run('DELETE FROM rt_refunds WHERE tenant_id = {T} AND id IN (' . \App\Core\Db::in($m5['results']) . ')', array_map(static fn($x) => (int) $x['id'], $m5['results']));
+if ($gcM) {
+    App::db()->run('DELETE FROM rt_gc_moves WHERE tenant_id = {T} AND card_id = ?', [(int) $gcM['id']]);
+    App::db()->run('DELETE FROM rt_giftcards WHERE tenant_id = {T} AND id = ?', [(int) $gcM['id']]);
+}
+Returns::touch($id);
+check('Πολλοί τρόποι: μετά τον καθαρισμό μένουν πάλι 15,50', abs(Refunds::remaining(Returns::get($id)) - 15.5) < 0.001);
+
 // ---------- Πάροχοι API (ψεύτικο HTTP)
 $m1 = $rf(['method' => 'viva', 'amount' => '1', 'txn' => '']);
 check('Viva χωρίς ρύθμιση API: καταγράφεται χειροκίνητα', $m1['ok'] && json_decode((string) Refunds::get($m1['id'])['details'], true)['manual'] === true && Refunds::get($m1['id'])['status'] === 'pending');

@@ -224,25 +224,34 @@ final class Controller
     public function addRefund(string $id): never
     {
         $r = self::load($id);
-        $in = array_map(static fn($v) => is_scalar($v) ? (string) $v : '', array_intersect_key($_POST, array_flip(['method', 'amount', 'now', 'reference', 'iban', 'beneficiary', 'bank', 'alias',
-            'code', 'register', 'email', 'txn', 'manual', 'note'])));
+        $keys = array_flip(['method', 'amount', 'now', 'reference', 'iban', 'beneficiary', 'bank', 'alias', 'code', 'register', 'email', 'txn', 'manual', 'note']);
+        $clean = static fn($a) => array_map(static fn($v) => is_scalar($v) ? (string) $v : '', array_intersect_key((array) $a, $keys));
+        // Πολλοί τρόποι: split[n][method, amount, …]· ένας τρόπος: τα πεδία στη ρίζα (API / παλιές φόρμες)
+        $rows = isset($_POST['split']) && is_array($_POST['split']) ? array_values(array_map($clean, array_slice($_POST['split'], 0, 12))) : [$clean($_POST)];
         try {
-            $res = Refunds::add((int) $r['id'], $in);
+            $res = Refunds::addMany((int) $r['id'], $rows);
         } catch (\Throwable $e) {
             $res = ['ok' => false, 'error' => $e->getMessage()];
         }
         if (is_json_request()) {
             json_out($res);
         }
-        if (!$res['ok']) {
+        if (!$res['ok'] && empty($res['results'])) {
+            // Τίποτα δεν καταχωρήθηκε: η φόρμα ξαναγεμίζει όπως ήταν
             flash('error', $res['error']);
-            $_SESSION['rt_refund_form'] = array_diff_key($in, ['iban' => 1]) + ['iban' => isset($in['iban']) ? $in['iban'] : ''];
+            $_SESSION['rt_refund_form'] = ['rows' => $rows, 'row' => $res['row'] ?? null];
             self::back((int) $r['id'], '#refund');
         }
-        flash('success', $res['msg'] ?? ($res['status'] === 'done' ? 'Η επιστροφή χρημάτων καταχωρήθηκε.' : 'Καταχωρήθηκε· σε αναμονή μέχρι να ολοκληρωθεί.'));
+        if (!$res['ok']) {
+            flash('error', $res['error']);
+        }
+        $done = array_filter($res['results'], static fn($x) => $x['ok']);
+        if ($done) {
+            flash('success', count($res['results']) === 1 && $res['ok'] ? ($res['results'][0]['msg'] ?? (($res['results'][0]['status'] ?? '') === 'done' ? 'Η επιστροφή χρημάτων καταχωρήθηκε.' : 'Καταχωρήθηκε· σε αναμονή μέχρι να ολοκληρωθεί.'))
+                : 'Καταχωρήθηκαν ' . count($done) . ' τρόποι: ' . implode(' · ', array_map(static fn($x) => $x['label'] . ' ' . (($x['status'] ?? '') === 'done' ? '✓' : '(σε αναμονή)'), $done)) . (($gc = implode(' · ', array_column(array_filter($done, static fn($x) => isset($x['giftcard'])), 'msg'))) !== '' ? ' · ' . $gc : ''));
+        }
         self::back((int) $r['id'], '#refund');
     }
-
     public function refundAction(string $id, string $rid): never
     {
         $r = self::load($id);

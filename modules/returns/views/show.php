@@ -17,7 +17,6 @@ $due = $edit ? $totals['due'] : (float) $r['due'];
 $canRefund = $r['status'] === 'refund' && can('returns.refund') && $remaining > 0.004;
 $form = $_SESSION['rt_refund_form'] ?? [];
 unset($_SESSION['rt_refund_form']);
-$fv = static fn(string $k, string $d = '') => e((string) ($form[$k] ?? $d));
 $gcBonus = (float) $rcfg['giftcard']['bonus'];
 $rtTones = ['pending' => 'warn', 'sending' => 'info', 'done' => 'ok', 'failed' => 'bad', 'uncertain' => 'bad', 'cancelled' => ''];
 $wh = $cfg['erp'];
@@ -193,54 +192,88 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
         </div>
         <?php endif; ?>
 
-        <?php if ($canRefund): ?>
-        <form method="post" action="/m/returns/<?= (int) $r['id'] ?>/refund" class="rt-pay" data-rt-pay>
+        <?php if ($canRefund):
+            $rowsInit = $form['rows'] ?? [['method' => $suggest && isset($methods[$suggest]) ? $suggest : (string) array_key_first($methods), 'amount' => number_format($remaining, 2, ',', '')]];
+            $mm = static function (string $k, array $m) use ($r, $txn, $cfg): string {
+                $pr = $m['kind'] === 'api' ? Refunds::provider($k) : null;
+                $n = static fn(string $f) => 'split[__][' . $f . ']';
+                $now = static fn(string $label, string $sub, bool $on) => '<label class="rt-chk rt-now"><input type="checkbox" name="' . $n('now') . '" value="1"' . ($on ? ' checked' : '') . '> ' . $label . ' <small class="muted">' . $sub . '</small></label>';
+                $h = '';
+                switch ($m['kind']) {
+                    case 'giftcard':
+                        if ($k === 'giftcard_new') {
+                            $h .= '<input class="input" type="email" name="' . $n('email') . '" value="' . e((string) $r['email']) . '" maxlength="160" placeholder="Email για τον κωδικό">';
+                        } else {
+                            $h .= '<span class="rt-amt-in"><input class="input mono" name="' . $n('code') . '" maxlength="40" autocomplete="off" placeholder="Κωδικός gift card" data-gc-code><button type="button" class="btn sm" data-gc-check>Έλεγχος</button></span>'
+                                . '<label class="rt-chk" data-gc-reg hidden><input type="checkbox" name="' . $n('register') . '" value="1"> Καταχώριση κάρτας του e-shop</label><small data-gc-msg></small>';
+                        }
+                        $h .= '<small class="rt-gc-calc" data-gc-calc></small>';
+                        break;
+                    case 'transfer':
+                        if ($k === 'bank') {
+                            $h .= '<input class="input mono" name="' . $n('iban') . '" maxlength="40" placeholder="IBAN" autocomplete="off" data-iban><small class="muted" data-iban-msg></small>'
+                                . '<input class="input" name="' . $n('beneficiary') . '" value="' . e((string) $r['customer_name']) . '" maxlength="100" placeholder="Δικαιούχος">'
+                                . '<input class="input" name="' . $n('bank') . '" maxlength="60" placeholder="Τράπεζα (προαιρετικό)">';
+                        } elseif ($k === 'iris') {
+                            $h .= '<input class="input mono" name="' . $n('alias') . '" value="' . e((string) $r['phone']) . '" maxlength="40" placeholder="Κινητό / ΑΦΜ / IBAN">'
+                                . '<input class="input" name="' . $n('beneficiary') . '" value="' . e((string) $r['customer_name']) . '" maxlength="100" placeholder="Δικαιούχος">';
+                        } else {
+                            $h .= '<input class="input mono" name="' . $n('reference') . '" maxlength="120" placeholder="Αριθμός αναφοράς (προαιρετικό)">';
+                        }
+                        $h .= $now('Πληρώθηκε ήδη', 'αλλιώς μένει σε αναμονή', false);
+                        break;
+                    case 'api':
+                        $h .= '<input class="input mono" name="' . $n('txn') . '" value="' . e($txn) . '" maxlength="120" placeholder="' . e(['paypal' => 'Capture ID PayPal', 'viva' => 'Transaction ID Viva', 'stripe' => 'pi_… ή ch_…'][$k] ?? 'ID συναλλαγής') . '">';
+                        if ($pr) {
+                            $h .= '<label class="rt-chk"><input type="checkbox" name="' . $n('manual') . '" value="1" data-manual> Χειροκίνητα <small class="muted">έγινε ήδη στο site του παρόχου</small></label>'
+                                . '<small class="muted" data-api-note>Στέλνεται στο ' . e($m['label']) . ($pr['mode'] === 'live' ? '' : ' (' . e($pr['mode']) . ')') . ' με την καταχώριση.</small>';
+                        } else {
+                            $h .= $now('Έγινε', 'χωρίς API: καταγραφή', true);
+                        }
+                        break;
+                    default:
+                        if ($k !== 'cash') {
+                            $h .= '<input class="input mono" name="' . $n('reference') . '" maxlength="120" placeholder="' . ($k === 'card' ? 'Αρ. έγκρισης POS (προαιρετικό)' : 'Αναφορά (προαιρετικό)') . '">';
+                        } else {
+                            $h .= '<small class="muted">Όριο ' . money($cfg['cash_max']) . ' ανά συναλλαγή</small>';
+                        }
+                        $h .= $now('Έγινε τώρα', 'αλλιώς μένει σε αναμονή', true);
+                }
+                $h .= '<input class="input rt-rnote" name="' . $n('note') . '" maxlength="250" placeholder="Σημείωση">';
+                return $h;
+            };
+        ?>
+        <form method="post" action="/m/returns/<?= (int) $r['id'] ?>/refund" class="rt-pay" data-rt-pay data-left="<?= e((string) $remaining) ?>" data-bonus="<?= e((string) $gcBonus) ?>"
+          data-init="<?= e(json_encode(array_values($rowsInit), JSON_UNESCAPED_UNICODE)) ?>" data-err="<?= e((string) ($form['row'] ?? '')) ?>">
           <?= csrf_field() ?>
-          <div class="rt-methods" role="radiogroup" aria-label="Τρόπος επιστροφής χρημάτων">
+          <div class="rt-pal-h"><b>Τρόποι επιστροφής</b><small class="muted">Κλικ για προσθήκη· το ποσό συμπληρώνεται με ό,τι μένει. Μπορείτε να μοιράσετε το ποσό σε όσους τρόπους θέλετε.</small></div>
+          <div class="rt-methods rt-pal">
             <?php foreach ($methods as $k => $m): $pr = $m['kind'] === 'api' ? Refunds::provider($k) : null; ?>
-            <label class="rt-m"><input type="radio" name="method" value="<?= e($k) ?>" data-kind="<?= e($m['kind']) ?>" data-api="<?= $pr ? 1 : 0 ?>" <?= ($form['method'] ?? $suggest) === $k ? 'checked' : '' ?>>
-              <span><?= icon($m['icon'], 18) ?><b><?= e($m['label']) ?></b><?php if ($suggest === $k): ?><i class="rt-sug" title="Όπως πληρώθηκε η παραγγελία (<?= e((string) $r['payment_name']) ?>)">όπως πληρώθηκε</i><?php endif; ?>
+            <button type="button" class="rt-m" data-add="<?= e($k) ?>"><span><?= icon($m['icon'], 18) ?><b><?= e($m['label']) ?></b><?php if ($suggest === $k): ?><i class="rt-sug" title="Όπως πληρώθηκε η παραγγελία (<?= e((string) $r['payment_name']) ?>)">όπως πληρώθηκε</i><?php endif; ?>
               <?php if ($m['kind'] === 'giftcard' && $gcBonus > 0): ?><i class="rt-bonus">+<?= e(rtrim(rtrim(number_format($gcBonus, 1, ',', ''), '0'), ',')) ?>%</i><?php endif; ?>
-              <?php if ($m['kind'] === 'api'): ?><small><?= $pr ? 'API ' . ($pr['mode'] === 'live' ? '' : '· ' . $pr['mode']) : 'χειροκίνητα' ?></small><?php endif; ?></span></label>
+              <?php if ($m['kind'] === 'api'): ?><small><?= $pr ? 'API' . ($pr['mode'] === 'live' ? '' : ' · ' . $pr['mode']) : 'χειροκίνητα' ?></small><?php endif; ?></span></button>
             <?php endforeach; ?>
           </div>
-          <div class="rt-pay-f">
-            <label class="f rt-amt"><span>Ποσό</span>
-              <span class="rt-amt-in"><input class="input num" name="amount" value="<?= $fv('amount', number_format($remaining, 2, ',', '')) ?>" inputmode="decimal" required data-amt>
-                <button type="button" class="btn sm ghost" data-fill="<?= e(number_format($remaining, 2, ',', '')) ?>">Όλο</button>
-                <button type="button" class="btn sm ghost" data-fill="<?= e(number_format(round($remaining / 2, 2), 2, ',', '')) ?>">Μισό</button></span>
-              <small class="muted" data-hint-split>Για επιστροφή με δύο τρόπους (π.χ. μέρος σε gift card), βάλτε μέρος του ποσού και μετά προσθέστε δεύτερο τρόπο.</small></label>
-
-            <div data-for="cash" hidden><p class="muted"><?= icon('info', 13) ?> Όριο μετρητών <?= money($cfg['cash_max']) ?> ανά συναλλαγή.</p></div>
-            <div data-for="card" hidden><label class="f"><span>Αρ. έγκρισης POS</span><input class="input mono" name="reference" value="<?= $fv('reference') ?>" maxlength="120" placeholder="Προαιρετικό"></label></div>
-            <div data-for="bank" hidden class="fgrid2">
-              <label class="f"><span>IBAN</span><input class="input mono" name="iban" value="<?= $fv('iban') ?>" maxlength="40" placeholder="GR16 0110 1250 0000 0001 2300 695" autocomplete="off" data-iban><small class="muted" data-iban-msg></small></label>
-              <label class="f"><span>Δικαιούχος</span><input class="input" name="beneficiary" value="<?= $fv('beneficiary', (string) $r['customer_name']) ?>" maxlength="100"></label>
-              <label class="f"><span>Τράπεζα</span><input class="input" name="bank" value="<?= $fv('bank') ?>" maxlength="60" placeholder="Προαιρετικό"></label>
-            </div>
-            <div data-for="iris" hidden class="fgrid2">
-              <label class="f"><span>Κινητό / ΑΦΜ / IBAN για IRIS</span><input class="input mono" name="alias" value="<?= $fv('alias', (string) $r['phone']) ?>" maxlength="40"></label>
-              <label class="f"><span>Δικαιούχος</span><input class="input" name="beneficiary" value="<?= $fv('beneficiary', (string) $r['customer_name']) ?>" maxlength="100" data-dup></label>
-            </div>
-            <div data-for="giftcard_new" hidden>
-              <label class="f"><span>Email για τον κωδικό</span><input class="input" type="email" name="email" value="<?= $fv('email', (string) $r['email']) ?>" maxlength="160"></label>
-              <p class="rt-gc-calc" data-gc-calc></p>
-            </div>
-            <div data-for="giftcard_recharge" hidden>
-              <label class="f"><span>Κωδικός gift card</span><span class="rt-amt-in"><input class="input mono" name="code" value="<?= $fv('code') ?>" maxlength="40" autocomplete="off" data-gc-code><button type="button" class="btn sm" data-gc-check>Έλεγχος</button></span>
-                <small data-gc-msg></small></label>
-              <label class="f toggle" data-gc-reg hidden><input type="checkbox" name="register" value="1"><span>Καταχώριση υπάρχουσας κάρτας<small class="muted">Κάρτα του e-shop που δεν έχει εκδοθεί από εδώ</small></span></label>
-              <p class="rt-gc-calc" data-gc-calc></p>
-            </div>
-            <div data-for="api" hidden>
-              <label class="f"><span>ID συναλλαγής πληρωμής</span><input class="input mono" name="txn" value="<?= $fv('txn', $txn) ?>" maxlength="120" placeholder="π.χ. capture ID / transaction ID / pi_…"><small class="muted" data-api-hint></small></label>
-              <label class="f toggle" data-api-manual><input type="checkbox" name="manual" value="1" <?= !empty($form['manual']) ? 'checked' : '' ?>><span>Χειροκίνητα<small class="muted">Έγινε ήδη από το site του παρόχου· απλή καταγραφή</small></span></label>
-            </div>
-            <label class="f"><span>Σημείωση</span><input class="input" name="note" value="<?= $fv('note') ?>" maxlength="250"></label>
-            <label class="f toggle" data-now><input type="checkbox" name="now" value="1" checked><span data-now-l>Έγινε τώρα<small class="muted">Ξετσεκάρετε αν θα γίνει αργότερα (μένει σε αναμονή)</small></span></label>
-            <?php if ($cfg['approve_over'] > 0 && !can('returns.approve')): ?><p class="muted rt-hint"><?= icon('shield', 13) ?> Πάνω από <?= money($cfg['approve_over']) ?> χρειάζεται έγκριση.</p><?php endif; ?>
-            <button class="btn primary lg" data-pay-go><?= icon('check', 16) ?> <span data-pay-l>Επιστροφή χρημάτων</span></button>
+          <div class="rt-rows" data-rows></div>
+          <div class="rt-alloc" data-alloc>
+            <div class="rt-alloc-bar"><i data-alloc-bar></i></div>
+            <div class="rt-alloc-t"><span>Καταχωρίζονται <b class="num" data-sum>0,00 €</b> από <?= money($remaining) ?></span><span data-rest-l></span>
+              <span class="grow"></span><button type="button" class="btn sm ghost" data-even title="Το ποσό μοιράζεται ισόποσα στους τρόπους">Ισόποσα</button></div>
+            <small class="rt-gc-calc" data-gc-total></small>
           </div>
+          <?php if ($cfg['approve_over'] > 0 && !can('returns.approve')): ?><p class="muted rt-hint"><?= icon('shield', 13) ?> Τρόπος πάνω από <?= money($cfg['approve_over']) ?> χρειάζεται έγκριση.</p><?php endif; ?>
+          <button class="btn primary lg" data-pay-go><?= icon('check', 16) ?> <span data-pay-l>Επιστροφή χρημάτων</span></button>
+          <?php foreach ($methods as $k => $m): ?>
+          <template data-tpl="<?= e($k) ?>"><div class="rt-row" data-row data-method="<?= e($k) ?>" data-kind="<?= e($m['kind']) ?>">
+            <input type="hidden" name="split[__][method]" value="<?= e($k) ?>">
+            <div class="rt-row-h"><span class="rt-mic"><?= icon($m['icon'], 16) ?></span><b><?= e($m['label']) ?></b>
+              <span class="grow"></span>
+              <span class="rt-amt-in"><input class="input num" name="split[__][amount]" inputmode="decimal" data-ramt placeholder="0,00"><span class="muted">€</span>
+                <button type="button" class="btn sm ghost" data-rest title="Συμπλήρωση με ό,τι μένει">Υπόλοιπο</button></span>
+              <button type="button" class="btn ghost sm" data-del-row title="Αφαίρεση τρόπου"><?= icon('x', 14) ?></button></div>
+            <div class="rt-row-f"><?= $mm($k, $m) ?></div>
+          </div></template>
+          <?php endforeach; ?>
         </form>
         <?php elseif ($r['status'] === 'refund' && !can('returns.refund')): ?>
           <p class="muted rt-p">Την επιστροφή χρημάτων την κάνει χρήστης με το δικαίωμα «Επιστροφή χρημάτων».</p>
@@ -387,50 +420,96 @@ $logIc = ['created' => 'plus', 'received' => 'box', 'inspected' => 'check', 'reo
     });
   }
 
-  // ---- επιστροφή χρημάτων
+  // ---- επιστροφή χρημάτων: πολλοί τρόποι, ο καθένας με το ποσό του
   var pf = root.querySelector('[data-rt-pay]');
   if (pf) {
-    var amt = pf.querySelector('[data-amt]'), bonus = <?= json_encode($gcBonus) ?>, apiHints = { paypal: 'Capture ID της πληρωμής PayPal (π.χ. 3C679366HH908993F)', viva: 'Transaction ID της Viva (GUID)', stripe: 'Payment intent (pi_…) ή charge (ch_…)' };
-    function sel() { return pf.querySelector('[name=method]:checked'); }
-    function update() {
-      var m = sel(), k = m ? m.value : '', kind = m ? m.getAttribute('data-kind') : '', api = m && m.getAttribute('data-api') === '1';
-      pf.querySelectorAll('[data-for]').forEach(function (d) { var f = d.getAttribute('data-for'); d.hidden = !(f === k || (f === 'api' && kind === 'api')); d.querySelectorAll('input,select').forEach(function (i) { i.disabled = d.hidden; }); });
-      var now = pf.querySelector('[data-now]'), manual = pf.querySelector('[data-api-manual] input');
-      now.hidden = kind === 'giftcard' || (kind === 'api' && api && !(manual && manual.checked));
-      pf.querySelector('[data-now-l]').firstChild.textContent = kind === 'transfer' ? 'Πληρώθηκε ήδη' : 'Έγινε τώρα';
-      if (kind === 'transfer') pf.querySelector('[data-now] input').checked = false;
-      if (kind === 'instant') pf.querySelector('[data-now] input').checked = true;
-      pf.querySelector('[data-api-manual]').hidden = !api;
-      var h = pf.querySelector('[data-api-hint]'); if (h) h.textContent = (apiHints[k] || '') + (api ? '' : ' · δεν έχει ρυθμιστεί API: καταγραφή χειροκίνητα');
-      var lbl = { giftcard: k === 'giftcard_new' ? 'Έκδοση gift card' : 'Επαναφόρτιση', api: api && !(manual && manual.checked) ? 'Επιστροφή μέσω ' + (m ? m.parentNode.querySelector('b').textContent : '') : 'Καταγραφή', transfer: 'Καταχώριση μεταφοράς', instant: 'Επιστροφή χρημάτων' }[kind] || 'Επιστροφή χρημάτων';
-      pf.querySelector('[data-pay-l]').textContent = lbl + (amt.value ? ' ' + fmt(num(amt.value)) : '');
-      pf.querySelectorAll('[data-gc-calc]').forEach(function (p) { var a = num(amt.value), b = Math.round(a * bonus) / 100; p.innerHTML = bonus > 0 ? 'Η κάρτα παίρνει <b>' + fmt(a + b) + '</b> (' + fmt(a) + ' + μπόνους ' + fmt(b) + ')' : ''; });
-      pf.querySelector('[data-pay-go]').disabled = !m;
+    var rows = pf.querySelector('[data-rows]'), left = parseFloat(pf.getAttribute('data-left')) || 0, bonus = parseFloat(pf.getAttribute('data-bonus')) || 0, seqR = 0;
+    var r2 = function (n) { return Math.round(n * 100) / 100; };
+    var str = function (n) { return r2(n).toFixed(2).replace('.', ','); };
+    function all() { return [].slice.call(rows.querySelectorAll('[data-row]')); }
+    function amt(row) { return num(row.querySelector('[data-ramt]').value); }
+    function sum(except) { return r2(all().reduce(function (s, row) { return row === except ? s : s + amt(row); }, 0)); }
+    function addRow(code, amount, vals) {
+      var tpl = pf.querySelector('template[data-tpl="' + code + '"]'); if (!tpl) return null;
+      var i = seqR++, w = document.createElement('div'); w.innerHTML = tpl.innerHTML.replace(/split\[__\]/g, 'split[' + i + ']');
+      var row = w.firstElementChild; rows.appendChild(row);
+      row.querySelector('[data-ramt]').value = amount > 0 ? str(amount) : '';
+      Object.keys(vals || {}).forEach(function (k) {
+        if (k === 'method' || k === 'amount') return;
+        var el = row.querySelector('[name="split[' + i + '][' + k + ']"]'); if (!el) return;
+        if (el.type === 'checkbox') el.checked = vals[k] === '1'; else el.value = vals[k];
+      });
+      if (vals && vals.amount) row.querySelector('[data-ramt]').value = vals.amount;
+      return row;
     }
-    pf.addEventListener('change', update); amt.addEventListener('input', update);
-    pf.addEventListener('click', function (e) { var b = e.target.closest('[data-fill]'); if (b) { amt.value = b.getAttribute('data-fill'); update(); } });
-    // IBAN: μορφή και έλεγχος mod 97 όσο γράφει
-    var ib = pf.querySelector('[data-iban]'), ibm = pf.querySelector('[data-iban-msg]');
+    function update() {
+      var s = sum(), rest = r2(left - s), list = all(), gcVal = 0, gcBonus = 0, api = 0;
+      list.forEach(function (row) {
+        var a = amt(row), kind = row.getAttribute('data-kind');
+        if (kind === 'giftcard') { var b = r2(a * bonus / 100); gcVal += a + b; gcBonus += b; var c = row.querySelector('[data-gc-calc]'); if (c) c.textContent = bonus > 0 && a > 0 ? 'Η κάρτα παίρνει ' + fmt(a + b) + ' (με μπόνους ' + fmt(b) + ')' : ''; }
+        var man = row.querySelector('[data-manual]'); if (kind === 'api' && man && !man.checked) api++;
+        var note = row.querySelector('[data-api-note]'); if (note && man) note.hidden = man.checked;
+        row.classList.toggle('zero', a <= 0);
+      });
+      pf.querySelector('[data-sum]').textContent = fmt(s);
+      var rl = pf.querySelector('[data-rest-l]');
+      rl.className = rest < -0.004 ? 'bad' : (rest > 0.004 ? 'warn' : 'ok');
+      rl.textContent = rest < -0.004 ? 'Πάνω από το υπόλοιπο κατά ' + fmt(-rest) : (rest > 0.004 ? 'Μένουν ' + fmt(rest) + ' για αργότερα' : '✓ Καλύπτεται όλο το ποσό');
+      var bar = pf.querySelector('[data-alloc-bar]'); bar.style.width = Math.min(100, left > 0 ? 100 * s / left : 0) + '%'; bar.className = rest < -0.004 ? 'bad' : (rest > 0.004 ? '' : 'ok');
+      pf.querySelector('[data-gc-total]').textContent = gcBonus > 0 ? 'Μπόνους gift card ' + fmt(gcBonus) + ' (σύνολο σε κάρτες ' + fmt(gcVal) + ')' : '';
+      pf.querySelector('[data-even]').hidden = list.length < 2;
+      var n = list.filter(function (row) { return amt(row) > 0; }).length, go = pf.querySelector('[data-pay-go]');
+      go.disabled = !n || rest < -0.004;
+      pf.querySelector('[data-pay-l]').textContent = !n ? 'Συμπληρώστε ποσό' : 'Επιστροφή ' + fmt(s) + (n > 1 ? ' με ' + n + ' τρόπους' : ' · ' + list.filter(function (row) { return amt(row) > 0; })[0].querySelector('.rt-row-h b').textContent) + (api ? ' (API)' : '');
+      pf.querySelectorAll('[data-add]').forEach(function (b) { b.classList.toggle('on', !!rows.querySelector('[data-method="' + b.getAttribute('data-add') + '"]')); });
+    }
+    pf.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-add]');
+      if (a) {
+        var code = a.getAttribute('data-add'), ex = rows.querySelector('[data-method="' + code + '"]'), rest = r2(left - sum());
+        if (ex) { if (rest > 0) ex.querySelector('[data-ramt]').value = str(amt(ex) + rest); ex.querySelector('[data-ramt]').focus(); }
+        else {
+          // Αν όλο το ποσό είναι ήδη σε έναν τρόπο, ο νέος παίρνει τα μισά από αυτόν
+          var one = all().length === 1 && rest <= 0.004 ? all()[0] : null, give = rest > 0.004 ? rest : 0;
+          if (one) { give = r2(amt(one) / 2); one.querySelector('[data-ramt]').value = str(amt(one) - give); }
+          var row = addRow(code, give); if (row) { var f = row.querySelector('.rt-row-f input:not([type=hidden]):not([type=checkbox])'); (give > 0 && f ? f : row.querySelector('[data-ramt]')).focus(); }
+        }
+        update(); return;
+      }
+      var rs = e.target.closest('[data-rest]');
+      if (rs) { var row2 = rs.closest('[data-row]'); row2.querySelector('[data-ramt]').value = str(Math.max(0, left - sum(row2))); update(); return; }
+      var d = e.target.closest('[data-del-row]');
+      if (d) { d.closest('[data-row]').remove(); if (all().length === 1) all()[0].querySelector('[data-ramt]').value = str(left); update(); return; }
+      if (e.target.closest('[data-even]')) {
+        var list = all(), each = Math.floor(left / list.length * 100) / 100;
+        list.forEach(function (row, i) { row.querySelector('[data-ramt]').value = str(i === list.length - 1 ? left - each * (list.length - 1) : each); }); update(); return;
+      }
+      var gcb = e.target.closest('[data-gc-check]'); if (gcb) check(gcb.closest('[data-row]'));
+    });
+    pf.addEventListener('input', function (e) {
+      if (e.target.matches('[data-ramt]')) update();
+      if (e.target.matches('[data-iban]')) { var ib = e.target, m = ib.parentNode.querySelector('[data-iban-msg]'), v = ib.value.replace(/\s+/g, ''); m.textContent = v.length < 15 ? '' : (ibanOk(v) ? '✓ Έγκυρο IBAN' : '✗ Λάθος IBAN'); m.className = v.length < 15 ? 'muted' : (ibanOk(v) ? 'ok' : 'bad'); }
+    });
+    pf.addEventListener('change', function (e) { if (e.target.matches('[data-gc-code]')) check(e.target.closest('[data-row]')); update(); });
     function ibanOk(v) { v = v.replace(/\s+/g, '').toUpperCase(); if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v)) return false; if (v.slice(0, 2) === 'GR' && v.length !== 27) return false; var s = (v.slice(4) + v.slice(0, 4)).replace(/[A-Z]/g, function (c) { return c.charCodeAt(0) - 55; }), m = 0; for (var i = 0; i < s.length; i += 7) m = +(m + s.substr(i, 7)) % 97; return m === 1; }
-    if (ib) ib.addEventListener('input', function () { var v = ib.value.replace(/\s+/g, ''); ibm.textContent = v.length < 15 ? '' : (ibanOk(v) ? '✓ Έγκυρο IBAN' : '✗ Λάθος IBAN'); ibm.className = v.length < 15 ? 'muted' : (ibanOk(v) ? 'ok' : 'bad'); });
-    // Gift card: έλεγχος υπολοίπου
-    var gc = pf.querySelector('[data-gc-code]'), gm = pf.querySelector('[data-gc-msg]'), greg = pf.querySelector('[data-gc-reg]');
-    function check() {
-      if (!gc.value.trim()) return;
+    function check(row) {
+      var gc = row.querySelector('[data-gc-code]'), gm = row.querySelector('[data-gc-msg]'), greg = row.querySelector('[data-gc-reg]');
+      if (!gc || !gc.value.trim()) return;
       fetch('/m/returns/giftcards/lookup?code=' + encodeURIComponent(gc.value.trim()), { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.found) { gm.className = j.state === 'blocked' ? 'bad' : 'ok'; gm.textContent = j.code + ' · υπόλοιπο ' + j.balance + (j.customer ? ' · ' + j.customer : '') + (j.state === 'blocked' ? ' · μπλοκαρισμένη' : (j.state === 'expired' ? ' · έληξε (ανανεώνεται με την επαναφόρτιση)' : '')); greg.hidden = true; }
+        if (j.found) { gm.className = j.state === 'blocked' ? 'bad' : 'ok'; gm.textContent = j.code + ' · υπόλοιπο ' + j.balance + (j.customer ? ' · ' + j.customer : '') + (j.state === 'blocked' ? ' · μπλοκαρισμένη' : (j.state === 'expired' ? ' · έληξε (ανανεώνεται)' : '')); greg.hidden = true; }
         else { gm.className = 'warn'; gm.textContent = 'Δεν βρέθηκε στο μητρώο.'; greg.hidden = false; }
       });
     }
-    if (gc) { gc.addEventListener('change', check); pf.querySelector('[data-gc-check]').addEventListener('click', check); }
     pf.addEventListener('submit', function (e) {
-      var m = sel(); if (!m) { e.preventDefault(); return; }
-      var t = m.parentNode.querySelector('b').textContent + ' ' + fmt(num(amt.value));
-      if (m.getAttribute('data-kind') === 'api' && m.getAttribute('data-api') === '1' && !pf.querySelector('[data-api-manual] input').checked && !confirm('Επιστροφή ' + t + ' μέσω API στον πελάτη; Η κίνηση χρημάτων δεν αναιρείται.')) { e.preventDefault(); return; }
+      all().forEach(function (row) { if (amt(row) <= 0) row.remove(); });
+      var apis = all().filter(function (row) { var m = row.querySelector('[data-manual]'); return row.getAttribute('data-kind') === 'api' && m && !m.checked; });
+      var lines = all().map(function (row) { return '• ' + row.querySelector('.rt-row-h b').textContent + ' ' + fmt(amt(row)); }).join('\n');
+      if (!confirm('Επιστροφή χρημάτων ' + fmt(sum()) + ':\n' + lines + (apis.length ? '\n\nΗ επιστροφή μέσω API κινεί χρήματα και δεν αναιρείται.' : ''))) { e.preventDefault(); update(); return; }
       pf.querySelector('[data-pay-go]').disabled = true;
     });
+    JSON.parse(pf.getAttribute('data-init') || '[]').forEach(function (v) { addRow(v.method, num(v.amount), v); });
+    var err = pf.getAttribute('data-err'); if (err !== '' && all()[+err]) all()[+err].classList.add('err');
     update();
-    if (location.hash === '#refund') { var c = sel() || pf.querySelector('[name=method]'); if (c) c.focus(); }
   }
 })();
 </script>

@@ -240,7 +240,7 @@ final class Refunds
      * Νέα επιστροφή χρημάτων. $in: method, amount, now (έγινε τώρα), reference, iban, beneficiary, alias, code (gift card), email, txn, note.
      * @return array{ok:bool, error?:string, id?:int, status?:string, msg?:string}
      */
-    public static function add(int $returnId, array $in): array
+    public static function add(int $returnId, array $in, bool $dry = false): array
     {
         $r = Returns::get($returnId) ?? throw new \RuntimeException('Η επιστροφή δεν βρέθηκε.');
         if ($r['status'] !== 'refund') {
@@ -316,6 +316,9 @@ final class Refunds
             $details['note'] = $s('note', 250);
         }
         $needs = $cfg['approve_over'] > 0 && $amount > $cfg['approve_over'] && !can('returns.approve');
+        if ($dry) {
+            return ['ok' => true, 'amount' => $amount, 'bonus' => $bonus, 'needs' => $needs, 'label' => $m['label']];
+        }
         $id = App::db()->insert('rt_refunds', ['return_id' => $returnId, 'method' => $code, 'amount' => $amount, 'bonus' => $bonus, 'status' => 'pending',
             'reference' => $reference !== '' ? $reference : null, 'details' => json_encode($details, JSON_UNESCAPED_UNICODE), 'giftcard_id' => $gcId,
             'needs_approval' => $needs ? 1 : 0, 'created_by' => Auth::id(), 'created_at' => now()]);
@@ -327,6 +330,53 @@ final class Refunds
             return ['ok' => true, 'id' => $id, 'status' => 'pending', 'msg' => 'Το ποσό είναι πάνω από ' . money($cfg['approve_over']) . '· περιμένει έγκριση.'];
         }
         return self::execute($id, !empty($in['now']));
+    }
+
+    /**
+     * Πολλοί τρόποι μαζί (π.χ. 30 € σε gift card + 20 € μετρητά + υπόλοιπο στην κάρτα): ελέγχονται όλοι πριν καταχωριστεί
+     * οποιοσδήποτε· αν ένας έχει λάθος, δεν γίνεται τίποτα. Μετά εκτελούνται με τη σειρά (gift cards πρώτα, API τελευταία).
+     * @param list<array> $rows όπως στο add()
+     * @return array{ok:bool, error?:string, row?:int, results?:list<array>, msg?:string}
+     */
+    public static function addMany(int $returnId, array $rows): array
+    {
+        $r = Returns::get($returnId) ?? throw new \RuntimeException('Η επιστροφή δεν βρέθηκε.');
+        $rows = array_values(array_filter($rows, static fn($x) => is_array($x) && (string) ($x['method'] ?? '') !== ''
+            && round((float) str_replace(',', '.', (string) ($x['amount'] ?? 0)), 2) > 0));
+        if (!$rows) {
+            return ['ok' => false, 'error' => 'Προσθέστε τουλάχιστον έναν τρόπο με ποσό.'];
+        }
+        $cfg = Returns::config();
+        $sum = 0.0;
+        $cash = (float) App::db()->value("SELECT COALESCE(SUM(amount), 0) FROM rt_refunds WHERE tenant_id = {T} AND return_id = ? AND method = 'cash' AND status <> 'cancelled'", [$returnId]);
+        foreach ($rows as $i => $x) {
+            $chk = self::add($returnId, $x, true);
+            if (!$chk['ok']) {
+                return ['ok' => false, 'row' => $i, 'error' => (count($rows) > 1 ? self::label((string) $x['method']) . ': ' : '') . $chk['error']] + array_intersect_key($chk, ['unknown_card' => 1]);
+            }
+            $sum += $chk['amount'];
+            if ($x['method'] === 'cash') {
+                $cash += $chk['amount'];
+            }
+        }
+        $left = self::remaining($r);
+        if ($sum > $left + 0.001) {
+            return ['ok' => false, 'error' => 'Το σύνολο ' . money($sum) . ' ξεπερνά όσα μένουν (' . money($left) . ').'];
+        }
+        if ($cfg['cash_max'] > 0 && $cash > $cfg['cash_max'] + 0.001) {
+            return ['ok' => false, 'error' => 'Το όριο μετρητών είναι ' . money($cfg['cash_max']) . ' ανά συναλλαγή· το υπόλοιπο με άλλον τρόπο.'];
+        }
+        // Πρώτα όσα δεν κινούν χρήματα εκτός εφαρμογής, τελευταία τα API: αν αποτύχει πάροχος, τα υπόλοιπα έχουν ήδη καταγραφεί σωστά
+        $rank = static fn($x) => ['giftcard' => 0, 'instant' => 1, 'transfer' => 2, 'api' => 3][self::method((string) $x['method'])['kind'] ?? 'instant'] ?? 1;
+        usort($rows, static fn($a, $b) => $rank($a) <=> $rank($b));
+        $results = [];
+        foreach ($rows as $x) {
+            $res = self::add($returnId, $x);
+            $results[] = $res + ['method' => (string) $x['method'], 'label' => self::label((string) $x['method'])];
+        }
+        $bad = array_filter($results, static fn($x) => !$x['ok']);
+        $msgs = array_map(static fn($x) => $x['label'] . ': ' . ($x['ok'] ? ($x['msg'] ?? (($x['status'] ?? '') === 'done' ? 'έγινε' : 'σε αναμονή')) : $x['error']), $results);
+        return ['ok' => !$bad, 'results' => $results, 'msg' => implode(' · ', $msgs), 'error' => $bad ? implode(' · ', array_map(static fn($x) => $x['label'] . ': ' . $x['error'], $bad)) : null];
     }
 
     /** Στοιχεία για το audit χωρίς ολόκληρο IBAN. */
