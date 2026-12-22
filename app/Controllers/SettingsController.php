@@ -39,7 +39,7 @@ final class SettingsController
         foreach (self::SOFT1 as $k) {
             $v[$k] = App::config('soft1.' . $k);
         }
-        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => '', 'image' => '', 'transfer' => '', 'purchases' => '', 'receive' => '', 'orderedit' => ''];
+        $v['endpoints'] = (array) App::config('soft1.endpoints', []) + ['orders' => '', 'convert' => '', 'print' => '', 'stock' => '', 'image' => '', 'transfer' => '', 'purchases' => '', 'receive' => '', 'orderedit' => '', 'returns' => ''];
         $plan = (new \App\Services\Fifo())->plan()['orders'];
         $cnt = static fn(string $av) => count(array_filter($plan, static fn($o) => $o['av'] === $av));
         $user = user();
@@ -185,7 +185,7 @@ final class SettingsController
         Settings::set('soft1.custom_session', in_array(input('custom_session'), ['auto', 'client', 'none'], true) ? input('custom_session') : 'auto');
         Settings::set('soft1.auth', input('auth') === 'authenticate' ? 'authenticate' : 'login');
         $ep = [];
-        foreach (['orders', 'convert', 'print', 'stock', 'image', 'series', 'transfer', 'purchases', 'receive', 'orderedit'] as $k) {
+        foreach (['orders', 'convert', 'print', 'stock', 'image', 'series', 'transfer', 'purchases', 'receive', 'orderedit', 'returns'] as $k) {
             $ep[$k] = mb_substr(trim((string) input('ep_' . $k, ''), " /"), 0, 150);
         }
         Settings::set('soft1.endpoints', $ep);
@@ -683,6 +683,13 @@ final class SettingsController
                 abort(403, 'Χρειάζεται δικαίωμα έγκρισης αλλαγών παραγγελιών.');
             }
             flash('success', \Modules\Orderedit\Edits::resolveJob($j, in_array($action, ['done', 'resend'], true) ? $action : 'cancel'));
+            redirect('/soft1');
+        }
+        if ($j['kind'] === 'returns') {
+            if (!can('returns.run')) {
+                abort(403, 'Χρειάζεται δικαίωμα επιστροφών.');
+            }
+            flash('success', \Modules\Returns\Returns::resolveJob($j, $action === 'done' ? 'done' : 'cancel'));
             redirect('/soft1');
         }
         if ($j['kind'] === 'stockfix' && !can('stock.adjust')) {

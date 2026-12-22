@@ -1826,6 +1826,7 @@ try {
     require __DIR__ . '/license_change.php';
     require __DIR__ . '/exec_multi.php';
     require __DIR__ . '/menus.php';
+    require __DIR__ . '/returns.php';
 } finally {
     @unlink($stateFile);
     if ($backup !== null) {

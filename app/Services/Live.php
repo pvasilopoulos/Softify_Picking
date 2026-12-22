@@ -33,6 +33,7 @@ final class Live
         '/stock/replenish' => ['stock'],
         '/team' => ['batches'],
         '/m/orderedit' => ['orderedit'],
+        '/m/returns' => ['returns'],
     ];
 
     public static function seconds(): int
@@ -77,6 +78,7 @@ final class Live
             str_starts_with($type, 'order.') => array_merge(['orders', 'batches', 'issues'], $o, $b($data['batch_id'] ?? null)),
             $type === 'orderedit' || $type === 'orderedit.manual_done' => array_merge(['orders', 'batches', 'ship', 'orderedit'], $o, $b($data['batch_id'] ?? null)),
             str_starts_with($type, 'orderedit.') => array_merge(['orderedit'], $o),
+            str_starts_with($type, 'returns.') => ['returns'],
             $type === 'sync' => ($data['new'] ?? 0) || ($data['closed'] ?? 0) || ($data['changed'] ?? 0) ? ['orders', 'batches', 'issues', 'stock'] : [],
             str_starts_with($type, 'sync.') => ['orders', 'batches'],
             str_starts_with($type, 'stock.issue') || str_starts_with($type, 'stock.fix') => ['issues', 'stock'],

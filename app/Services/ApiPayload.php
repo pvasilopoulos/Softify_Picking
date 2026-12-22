@@ -32,6 +32,7 @@ final class ApiPayload
         'purchases' => ['Παραγγελίες σε προμηθευτή', 'Στην οθόνη «Παραλαβή»'],
         'receive'  => ['Παραλαβή εμπορευμάτων', 'Στην καταχώριση παραλαβής'],
         'orderedit' => ['Αλλαγή παραγγελίας', 'Στην αποθήκευση ή έγκριση αλλαγής (module «Επεξεργασία παραγγελιών»)'],
+        'returns' => ['Επιστροφή (πιστωτικό)', 'Στον έλεγχο επιστροφής ή με «Αποστολή στο SoftOne» (module «Επιστροφές & αλλαγές»)'],
     ];
 
     public const TYPES = ['auto' => 'Αυτόματο', 'string' => 'Κείμενο', 'int' => 'Ακέραιος', 'float' => 'Δεκαδικός', 'bool' => 'Ναι/Όχι (1/0)',
@@ -63,6 +64,9 @@ final class ApiPayload
                 'Γραμμή (σε διαδρομές με *)' => ['LINE.MTRL', 'LINE.QTY1', 'LINE.FINDOCS', 'LINE.MTRLINESS', 'LINE.ITEM_CODE', 'LINE.ITEM_NAME', 'LINE.COLOR', 'LINE.SIZE', 'LINE.BIN', 'LINE.ORDERED', 'LINE.EXTRA']],
             'orderedit' => $v + ['Αλλαγή' => ['EDIT.REQUEST', 'EDIT.FINDOC', 'EDIT.FINCODE', 'EDIT.USER', 'EDIT.USER_ID', 'EDIT.REASON', 'EDIT.FIELDS', 'EDIT.LINES'],
                 'Παραγγελία (τρέχουσες τιμές)' => ['DB.fincode', 'DB.customer_name', 'DB.ship_address', 'DB.ship_zip', 'DB.ship_city', 'DB.phone', 'DB.email', 'DB.courier_code', 'DB.status']],
+            'returns' => $v + ['Επιστροφή' => ['RETURN.ID', 'RETURN.CODE', 'RETURN.KIND', 'RETURN.FINDOC', 'RETURN.FINCODE', 'RETURN.ORIGINAL_FINDOC', 'RETURN.ORIGINAL_DOC', 'RETURN.CUSTOMER',
+                'RETURN.ITEMS_VALUE', 'RETURN.EXCHANGE_VALUE', 'RETURN.SHIPPING', 'RETURN.FEE', 'RETURN.DUE', 'RETURN.USER', 'RETURN.DAMAGED_WHOUSE'],
+                'Γραμμή (σε διαδρομές με *)' => ['LINE.MTRL', 'LINE.QTY1', 'LINE.PRICE', 'LINE.COMMENTS1']],
             default    => $v,
         };
     }
@@ -85,6 +89,8 @@ final class ApiPayload
                 'data.ITELINES.*.PRICE'], $custom ? ['data.SOFTIFY.SOURCE'] : []),
             'orderedit' => array_merge($custom ? ['OBJECT', 'FINDOC', 'COMPANY', 'CHANGES', 'USER', 'REASON'] : ['OBJECT', 'KEY'], ['data.SALDOC.COMMENTS', 'data.SALDOC.REMARKS', 'data.SALDOC.SHIPMENT',
                 'data.MTRDOC.SHIPPINGADDR', 'data.MTRDOC.SHPZIP', 'data.MTRDOC.SHPCITY', 'data.ITELINES.*.MTRLINES', 'data.ITELINES.*.MTRL', 'data.ITELINES.*.QTY1']),
+            'returns' => array_merge($custom ? ['OBJECT', 'COMPANY', 'RETURN'] : ['OBJECT'], ['data.SALDOC.SERIES', 'data.SALDOC.TRDR', 'data.SALDOC.COMMENTS', 'data.SALDOC.TRNDATE',
+                'data.MTRDOC.WHOUSE', 'data.ITELINES.*.MTRL', 'data.ITELINES.*.QTY1', 'data.ITELINES.*.PRICE', 'data.ITELINES.*.COMMENTS1']),
             default    => [],
         };
     }
@@ -447,6 +453,16 @@ final class ApiPayload
                 return [$custom ? ['OBJECT' => $obj, 'FINDOC' => $f, 'COMPANY' => $company, 'CHANGES' => array_values((array) ($ed['CHANGES'] ?? [])),
                     'USER' => (string) ($ed['USER'] ?? ''), 'REASON' => (string) ($ed['REASON'] ?? ''), 'data' => $data]
                     : ['service' => 'setData', 'OBJECT' => $obj, 'KEY' => (string) $f, 'data' => $data], $ctx];
+            case 'returns':
+                // Πιστωτικό / δελτίο επιστροφής (module «Επιστροφές & αλλαγές»)
+                $data = (array) ($a['data'] ?? []);
+                $obj = (string) ($a['object'] ?? 'SALDOC');
+                $rt = (array) ($data['SOFTIFY']['RETURN'] ?? []);
+                $ctx = self::flat(['RETURN' => array_diff_key($rt, ['LINES' => 1, 'EXCHANGE' => 1, 'REFUNDS' => 1])]);
+                $ctx['@header'] = $obj;
+                $ctx['@lines'] = array_values((array) ($data['ITELINES'] ?? []));
+                unset($data['SOFTIFY']);
+                return [$custom ? ['OBJECT' => $obj, 'COMPANY' => $company, 'RETURN' => $rt, 'data' => $data] : ['service' => 'setData', 'OBJECT' => $obj, 'data' => $data], $ctx];
         }
         return [[], []];
     }
@@ -503,6 +519,8 @@ final class ApiPayload
                 $rc = $db->one('SELECT * FROM receipts WHERE tenant_id = {T} ORDER BY id DESC LIMIT 1');
                 return $rc ? ['args' => ['object' => Receiving::config()['object'], 'data' => (new Receiving())->payload($rc)], 'note' => 'Από την παραλαβή R' . $rc['id']]
                     : ['args' => ['object' => Receiving::config()['object'], 'data' => Receiving::samplePayload()], 'note' => 'Ενδεικτική παραλαβή'];
+            case 'returns':
+                return class_exists(\Modules\Returns\Returns::class) && \App\Core\Modules::on('returns') ? \Modules\Returns\Returns::sample() : ['args' => [], 'note' => 'Το module «Επιστροφές & αλλαγές» δεν είναι ενεργό'];
             case 'orderedit':
                 return class_exists(\Modules\Orderedit\Edits::class) ? \Modules\Orderedit\Edits::sample() : ['args' => [], 'note' => 'Το module «Επεξεργασία παραγγελιών» δεν υπάρχει'];
         }

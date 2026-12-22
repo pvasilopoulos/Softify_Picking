@@ -231,7 +231,8 @@ final class Modules
                 if (($it[5] ?? 'Ροή εργασίας') !== $group) {
                     continue;
                 }
-                $allowed = $perm === null ? true : (is_callable($perm) ? (bool) $perm() : can((string) $perm));
+                $allowed = $perm === null ? true : ($perm instanceof \Closure ? (bool) $perm()
+                    : (bool) array_filter((array) $perm, static fn($p) => can((string) $p)));   // λίστα = αρκεί ένα από τα δικαιώματα
                 $cnt = null;
                 if ($allowed && isset($it[6]) && is_callable($it[6])) {
                     try {

@@ -116,23 +116,28 @@ $secs = static fn($ms) => $ms === null ? '—' : ((int) $ms >= 1000 ? number_for
         <thead><tr><th>#</th><th>Παραγγελία</th><th>Κατάσταση</th><th class="hide-m">Χρόνος</th><th>Αποτέλεσμα</th><th></th></tr></thead>
         <tbody>
         <?php foreach ($jobs as $j): [$tone, $label] = $st[$j['status']] ?? ['', $j['status']]; $resp = json_decode((string) $j['response'], true) ?: []; $doc = (string) ($resp['fincode'] ?? $resp['manual'] ?? $resp['id'] ?? ''); $no = (string) ($j['fincode'] ?: $j['findoc']);
-          $fix = $j['kind'] === 'stockfix'; $tra = $j['kind'] === 'transfer'; if ($j['kind'] === 'orderedit') { $no = 'Αλλαγή · ' . $no; }
+          $fix = $j['kind'] === 'stockfix'; $tra = $j['kind'] === 'transfer'; if ($j['kind'] === 'orderedit') { $no = 'Αλλαγή · ' . $no; } $rt = $j['kind'] === 'returns'; $rtId = 0;
+          if ($rt) { $pl = json_decode((string) $j['payload'], true) ?: []; $rtId = (int) ($pl['return'] ?? 0); $no = 'Επιστροφή · ' . (string) (($pl['data']['SOFTIFY']['RETURN']['CODE'] ?? '') ?: $rtId); }
           if ($tra) { $pl = json_decode((string) $j['payload'], true) ?: []; $no = 'Ενδοδιακίνηση · T' . (int) ($pl['transfer'] ?? 0); }
           if ($fix) { $pl = json_decode((string) $j['payload'], true) ?: []; $no = 'Απόθεμα · ' . preg_replace('/^.*καταμέτρηση (\S+).*$/u', '$1', (string) (($pl['data'][$pl['object'] ?? ''][0]['COMMENTS'] ?? '') ?: '—')); } ?>
           <tr data-f="<?= $grp($j['status']) ?>" data-q="<?= e(mb_strtolower($no . ' ' . $doc . ' ' . $j['last_error'] . ' ' . $label)) ?>" class="<?= $grp($j['status']) === 'open' ? 's1-open' : '' ?>">
             <td class="muted num"><?= (int) $j['id'] ?></td>
-            <td><a class="s1-ord" href="<?= $tra ? '/stock/stores#transfers' : ($fix ? '/issues#counts' : ($j['kind'] === 'orderedit' ? '/orders/' . (int) $j['findoc'] . '/edit?back=%2Fsoft1' : '/orders?q=' . urlencode($no) . '&tab=all')) ?>"><b class="num"><?= e($no) ?></b></a><?php if ((int) $j['attempts'] > 1): ?> <small class="muted"><?= (int) $j['attempts'] ?> προσπάθειες</small><?php endif; ?></td>
+            <td><a class="s1-ord" href="<?= $rt ? '/m/returns/' . $rtId : ($tra ? '/stock/stores#transfers' : ($fix ? '/issues#counts' : ($j['kind'] === 'orderedit' ? '/orders/' . (int) $j['findoc'] . '/edit?back=%2Fsoft1' : '/orders?q=' . urlencode($no) . '&tab=all'))) ?>"><b class="num"><?= e($no) ?></b></a><?php if ((int) $j['attempts'] > 1): ?> <small class="muted"><?= (int) $j['attempts'] ?> προσπάθειες</small><?php endif; ?></td>
             <td><span class="badge <?= $tone ?>"><?= e($label) ?></span></td>
             <td class="hide-m muted num" title="<?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m/Y H:i:s')) ?>"><?= e(dt($j['sent_at'] ?: $j['created_at'], 'd/m H:i')) ?></td>
             <td class="job-det"><?= $j['status'] === 'done' ? '<span class="s1-doc">' . icon('check', 13) . '<b class="mono">' . e($doc) . '</b>' . (isset($resp['manual']) ? ' <small class="muted">χειροκίνητα</small>' : '') . '</span>' : ($j['last_error'] ? '<span class="err-clamp" title="' . e((string) $j['last_error']) . '">' . icon('alert', 14) . '<span>' . e((string) $j['last_error']) . '</span></span>' : '<span class="muted">—</span>') ?></td>
             <td class="job-act-cell">
               <?php if ($j['last_error'] && $grp($j['status']) === 'open' && ai_on('outbox')): ?><button type="button" class="btn ghost sm ai-btn" data-ai-run="/ai/outbox/<?= (int) $j['id'] ?>" data-ai-out="#aiJob<?= (int) $j['id'] ?>" title="Το AI εξηγεί το σφάλμα σε απλά ελληνικά και προτείνει τι να ελέγξετε"><?= icon('sparkles', 14) ?> Εξήγηση</button><div class="ai-result ai-pop" id="aiJob<?= (int) $j['id'] ?>" hidden></div><?php endif; ?>
-              <?php $oe = $j['kind'] === 'orderedit'; if ($grp($j['status']) === 'open' && ($oe ? can('orderedit.approve') || can('orderedit.manage') : ($tra ? can('stock.transfer') : ($fix ? can('stock.adjust') : can('execute.run'))))): ?>
+              <?php $oe = $j['kind'] === 'orderedit'; if ($grp($j['status']) === 'open' && ($rt ? can('returns.run') : ($oe ? can('orderedit.approve') || can('orderedit.manage') : ($tra ? can('stock.transfer') : ($fix ? can('stock.adjust') : can('execute.run')))))): ?>
                 <details class="xmore s1-fix"><summary class="btn sm primary">Επίλυση</summary>
                   <div class="xmore-m">
                     <form method="post" action="/soft1/jobs/<?= (int) $j['id'] ?>" class="s1-fix-f">
                       <?= csrf_field() ?>
-                      <?php if ($oe): ?>
+                      <?php if ($rt): ?>
+                      <p class="muted">Ελέγξτε στο SoftOne αν δημιουργήθηκε το πιστωτικό της <b><?= e(substr($no, strlen('Επιστροφή · '))) ?></b>.</p>
+                      <button class="xm-item" name="do" value="done"><?= icon('check', 16) ?><span><b>Δημιουργήθηκε στο SoftOne</b><small>Η επιστροφή σημειώνεται ως καταχωρημένη</small></span></button>
+                      <button class="xm-item bad" name="do" value="cancel"><?= icon('x', 16) ?><span><b>Δεν δημιουργήθηκε</b><small>Η επιστροφή μπορεί να σταλεί ξανά από τη σελίδα της</small></span></button>
+                      <?php elseif ($oe): ?>
                       <p class="muted">Ελέγξτε στο SoftOne αν πέρασε η αλλαγή στην παραγγελία <b><?= e(substr($no, strlen('Αλλαγή · '))) ?></b>.</p>
                       <button class="xm-item" name="do" value="done"><?= icon('check', 16) ?><span><b>Πέρασε στο SoftOne</b><small>Η αλλαγή εφαρμόζεται και στην εφαρμογή</small></span></button>
                       <button class="xm-item" name="do" value="resend" onclick="return confirm('Ξανά αποστολή της αλλαγής στο SoftOne;')"><?= icon('sync', 16) ?><span><b>Αποστολή ξανά</b><small>Η αλλαγή ξαναστέλνεται (ίδιες τιμές)</small></span></button>
